@@ -27,6 +27,12 @@ export function fmtRelative(iso: string | null, now = new Date()): string {
   return dateFmt.format(d)
 }
 
+/** fmtRelative for use mid-sentence: "today", "yesterday", "3 days ago", "4 Dec". */
+export function fmtRelativeInline(iso: string | null, now = new Date()): string {
+  const r = fmtRelative(iso, now)
+  return r === 'Today' || r === 'Yesterday' ? r.toLowerCase() : r
+}
+
 /** 75 → "1m 15s", 3700 → "1h 1m" */
 export function fmtDuration(seconds: number): string {
   const s = Math.max(0, Math.round(seconds))

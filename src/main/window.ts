@@ -128,10 +128,10 @@ function saveState(win: BrowserWindow): void {
 // ---------------------------------------------------------------------------
 // Title bar
 
-export const TITLE_BAR_HEIGHT = 64
+export const TITLE_BAR_HEIGHT = 48
 const COLOURS = {
-  light: { bg: '#F5F1E8', ink: '#16181D' },
-  dark: { bg: '#131418', ink: '#EFEBE1' }
+  light: { bg: '#EEF1F3', ink: '#14171F' },
+  dark: { bg: '#101318', ink: '#E8EBF0' }
 }
 
 export function applyTitleBarTheme(win: BrowserWindow, dark: boolean): void {
@@ -163,7 +163,7 @@ export function createMainWindow(): BrowserWindow {
     backgroundColor: c.bg,
     titleBarStyle: 'hidden',
     ...(isMac
-      ? { trafficLightPosition: { x: 22, y: 24 } }
+      ? { trafficLightPosition: { x: 20, y: 20 } }
       : { titleBarOverlay: { color: c.bg, symbolColor: c.ink, height: TITLE_BAR_HEIGHT } }),
     ...(process.platform === 'linux' ? { icon: path.join(__dirname, '../../resources/icon.png') } : {}),
     webPreferences: {

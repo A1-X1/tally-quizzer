@@ -7,12 +7,12 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 40px;
+  height: 42px;
   padding: 0 18px;
-  border-radius: var(--radius-pill);
-  border: 1.5px solid transparent;
+  border-radius: var(--radius-m);
+  border: 1px solid transparent;
   background: transparent;
-  font-weight: 620;
+  font-weight: 600;
   font-size: 14.5px;
   letter-spacing: -0.005em;
   text-decoration: none;
@@ -26,7 +26,7 @@
 }
 
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: scale(0.97);
 }
 
 .btn:disabled {
@@ -42,12 +42,24 @@
 }
 
 .btn-secondary {
-  border-color: var(--ink);
+  border-color: var(--rule-2);
+  background: var(--surface);
   color: var(--ink);
+  font-weight: 560;
+  box-shadow: var(--shadow-btn);
 }
 .btn-secondary:hover:not(:disabled) {
+  border-color: var(--ink-4);
+  background: var(--bg-quiet);
+}
+
+/* The dark button: one per screen at most, for the main action in a quiet area. */
+.btn-ink {
   background: var(--ink);
-  color: var(--bg);
+  color: var(--surface);
+}
+.btn-ink:hover:not(:disabled) {
+  background: var(--ink-2);
 }
 
 .btn-ghost {
@@ -78,20 +90,23 @@
 }
 
 .btn-sm {
-  height: 32px;
+  height: 34px;
   padding: 0 12px;
+  border-radius: 8px;
   font-size: 13.5px;
   gap: 6px;
 }
 
 .btn-lg {
   height: 48px;
+  border-radius: 12px;
   padding: 0 24px;
   font-size: 15.5px;
 }
 
 .btn-xl {
   height: 56px;
+  border-radius: 12px;
   padding: 0 30px;
   font-size: 17px;
   font-weight: 650;
@@ -103,7 +118,7 @@
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-pill);
+  border-radius: 8px;
   border: 0;
   background: transparent;
   color: var(--ink-2);
@@ -118,14 +133,13 @@ kbd {
   min-width: 20px;
   padding: 0 5px;
   border: 1px solid var(--rule-2);
-  border-bottom-width: 2px;
-  border-radius: 4px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 16px;
+  border-radius: 6px;
+  font-family: var(--font-text);
+  font-size: 12px;
+  line-height: 18px;
   text-align: center;
-  color: var(--ink-2);
-  background: var(--surface);
+  color: var(--ink-3);
+  background: var(--sidebar);
 }
 
 .kbd-on {
@@ -141,10 +155,10 @@ kbd {
 
 .input,
 .select {
-  height: 40px;
+  height: 42px;
   padding: 0 12px;
-  border: 1.5px solid var(--rule-2);
-  border-radius: var(--radius-s);
+  border: 1px solid var(--rule-2);
+  border-radius: var(--radius-m);
   background: var(--surface);
   font-size: 14.5px;
   min-width: 0;
@@ -153,7 +167,7 @@ kbd {
 
 .input:hover,
 .select:hover {
-  border-color: var(--ink-3);
+  border-color: var(--ink-4);
 }
 
 .input:focus-visible,
@@ -189,7 +203,8 @@ kbd {
 }
 
 input[type='date'].input {
-  font-family: var(--font-mono);
+  font-family: var(--font-text);
+  font-variant-numeric: tabular-nums;
   font-size: 13.5px;
 }
 
@@ -298,7 +313,7 @@ input[type='date'].input {
   display: inline-flex;
   padding: 3px;
   gap: 2px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-m);
   background: var(--bg-sunk);
   border: 1px solid var(--rule);
 }
@@ -307,7 +322,7 @@ input[type='date'].input {
   height: 32px;
   padding: 0 14px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: 7px;
   background: transparent;
   color: var(--ink-2);
   font-size: 13.5px;
@@ -323,8 +338,9 @@ input[type='date'].input {
 }
 
 .segmented button.on {
-  background: var(--ink);
-  color: var(--bg);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px var(--rule-2), var(--shadow-btn);
 }
 
 /* Toggle switch */
@@ -366,12 +382,12 @@ input[type='date'].input {
 }
 
 .toggle input:checked + .toggle-track {
-  background: var(--ink);
+  background: var(--accent);
 }
 
 .toggle input:checked + .toggle-track .toggle-thumb {
   transform: translateX(16px);
-  background: var(--bg);
+  background: var(--accent-ink);
 }
 
 .toggle input:focus-visible + .toggle-track {
@@ -401,7 +417,7 @@ input[type='date'].input {
 .dialog {
   padding: 0;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--radius-xl);
   background: var(--surface);
   color: var(--ink);
   width: min(520px, calc(100vw - 48px));
@@ -418,13 +434,25 @@ input[type='date'].input {
 }
 
 .dialog[open] {
-  animation: pop var(--dur) var(--ease);
+  animation: pop 220ms var(--ease-out);
 }
 
 @keyframes pop {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog[open] {
+    animation-name: fade;
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
   }
 }
 
@@ -528,11 +556,11 @@ input[type='date'].input {
 
 .table th {
   text-align: left;
-  font-weight: 620;
-  font-size: 12.5px;
+  font-weight: 600;
+  font-size: 13px;
   color: var(--ink-3);
   padding: 0 12px 10px;
-  border-bottom: 1.5px solid var(--rule-strong);
+  border-bottom: 1px solid var(--rule-card);
   white-space: nowrap;
   letter-spacing: 0.01em;
 }
@@ -862,9 +890,9 @@ mark.hl,
   grid-template-columns: auto 1fr auto;
   gap: 18px;
   align-items: center;
-  padding: 26px 0;
-  border-top: 1px dashed var(--rule-2);
-  border-bottom: 1px dashed var(--rule-2);
+  padding: 20px 22px;
+  border: 2px dashed var(--rule-2);
+  border-radius: 12px;
 }
 
 .empty-mark {
@@ -872,8 +900,9 @@ mark.hl,
   place-items: center;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
-  border: 1.5px solid var(--rule-2);
+  border-radius: 12px;
+  border: 1px solid var(--rule-card);
+  background: var(--surface);
   color: var(--ink-3);
 }
 
@@ -895,8 +924,10 @@ mark.hl,
   display: flex;
   flex-wrap: wrap;
   margin: 0;
-  border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule);
+  padding: 4px 24px;
+  border: 1px solid var(--rule-card);
+  border-radius: var(--radius-l);
+  background: var(--surface);
 }
 
 .stat-strip > div {
@@ -917,34 +948,43 @@ mark.hl,
 
 .stat-strip dd {
   margin: 2px 0 0;
-  font-size: 22px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 24px;
+  font-weight: 700;
   letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-strip-wide {
   margin: 8px 0 8px;
 }
 
-/* Sections: a heavy rule above, then the heading. */
+/* Sections: white answer-sheet cards on the grey page. */
+.card,
 .section {
-  margin-top: 56px;
+  min-width: 0;
+  padding: 24px 28px 26px;
+  border: 1px solid var(--rule-card);
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+}
+
+.section {
+  margin-top: 20px;
 }
 
 .section-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px 16px;
   flex-wrap: wrap;
-  padding-top: 14px;
-  border-top: 2px solid var(--rule-strong);
   margin-bottom: 18px;
 }
 
 .section-head h2 {
-  font-size: 26px;
-  letter-spacing: -0.025em;
+  font-size: 22px;
+  letter-spacing: -0.015em;
 }
 
 .section-head .h-small,
@@ -973,7 +1013,7 @@ mark.hl,
 .split {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
-  gap: 0 56px;
+  gap: 0 20px;
 }
 
 .split-3 {
@@ -1036,8 +1076,8 @@ mark.hl,
 
 .bar-track {
   position: relative;
-  height: 8px;
-  border-radius: 2px;
+  height: 10px;
+  border-radius: 5px;
   background: var(--bg-sunk);
   overflow: hidden;
 }
@@ -1045,10 +1085,13 @@ mark.hl,
 .bar-fill {
   position: absolute;
   inset: 0 auto 0 0;
-  border-radius: 2px;
+  border-radius: 5px;
   background: var(--ink);
 }
 
+.bar-accent {
+  background: var(--accent);
+}
 .bar-good {
   background: var(--good);
 }
@@ -1088,7 +1131,8 @@ mark.hl,
 }
 
 .chart-tick {
-  font-family: var(--font-mono);
+  font-family: var(--font-text);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   fill: var(--ink-3);
 }
@@ -1115,7 +1159,8 @@ mark.hl,
 }
 
 .chart-label-value {
-  font-family: var(--font-mono);
+  font-family: var(--font-text);
+  font-variant-numeric: tabular-nums;
   font-weight: 650;
   font-size: 14px;
   fill: currentColor;
@@ -1218,7 +1263,8 @@ mark.hl,
   width: 28px;
   height: 28px;
   border: 1.5px solid var(--rule-2);
-  font-family: var(--font-mono);
+  font-family: var(--font-text);
+  font-variant-numeric: tabular-nums;
   font-size: 13px;
   font-weight: 650;
   color: var(--ink-2);
@@ -1291,7 +1337,8 @@ mark.hl,
 }
 
 .chart-bar-value {
-  font-family: var(--font-mono);
+  font-family: var(--font-text);
+  font-variant-numeric: tabular-nums;
   font-size: 11px;
   font-weight: 600;
   fill: var(--ink-2);

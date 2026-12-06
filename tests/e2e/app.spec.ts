@@ -52,7 +52,7 @@ const nav = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true })
 
 async function onQuestion(page: Page, n: number): Promise<void> {
-  await expect(page.locator('.question-n')).toHaveText(String(n).padStart(2, '0'))
+  await expect(page.locator('.question-n')).toHaveText(new RegExp(`^Question ${n} of \\d+$`))
 }
 
 /** Answer with the keyboard: letters are pressed in turn, then Enter moves on. */

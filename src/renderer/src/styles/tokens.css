@@ -7,43 +7,58 @@
   --font-text: 'Instrument Sans Variable', 'Instrument Sans', system-ui, sans-serif;
   --font-mono: 'Spline Sans Mono Variable', 'Spline Sans Mono', ui-monospace, monospace;
 
-  /* Light theme: warm paper, near-black ink, one cobalt accent. */
-  --bg: #f5f1e8;
-  --bg-sunk: #ece6d8;
-  --bg-hover: #efe9dc;
-  --surface: #fbf9f4;
-  --ink: #16181d;
-  --ink-2: #464a52;
-  --ink-3: #5f636b;
-  --rule: rgba(22, 24, 29, 0.13);
-  --rule-2: rgba(22, 24, 29, 0.24);
-  --rule-strong: #16181d;
+  /* Light theme: cool paper-grey page, white answer-sheet cards, near-black ink, one cobalt accent. */
+  --bg: #eef1f3;
+  --bg-sunk: #e4e8ec;
+  --bg-hover: #e7ebef;
+  --bg-quiet: #f3f5f7;
+  --surface: #ffffff;
+  --sidebar: #f7f8f9;
+  --ink: #14171f;
+  --ink-2: #3b4150;
+  --ink-3: #5a6170;
+  --ink-4: #8a919e;
+  --rule: #e4e8ec;
+  --rule-2: #c9cfd6;
+  --rule-card: #d5dae0;
+  --rule-strong: #14171f;
 
   --accent: #2447f9;
   --accent-hover: #1a37d6;
   --accent-ink: #ffffff;
   --accent-soft: #e1e6fe;
-  --accent-text: #1f3ee0;
+  --accent-tint: #f1f4ff;
+  --accent-text: #1d3bd8;
 
   --highlight: #ffd84d;
-  --highlight-ink: #16181d;
+  --highlight-ink: #14171f;
 
   --good: #0e8a5f;
-  --good-text: #0a7150;
+  --good-text: #0b7a53;
   --good-soft: #dcefe4;
   --bad: #d6402f;
-  --bad-text: #b53223;
+  --bad-text: #b5361f;
   --bad-soft: #f8e0da;
+  --bad-bar: #e8826f;
+  --flag: #c77700;
+  --flag-soft: #fff1d6;
 
-  --nav-bg: #16181d;
-  --nav-ink: #f5f1e8;
-  --nav-ink-2: rgba(245, 241, 232, 0.72);
-  --nav-active-bg: #f5f1e8;
-  --nav-active-ink: #16181d;
-  --nav-border: transparent;
+  --dark-card: #14171f;
+  --dark-card-ink: #ffffff;
+  --dark-card-ink-2: #d3d8e0;
+  --dark-card-ink-3: #b9c0cc;
+  --dark-card-rule: #4a5060;
 
-  --shadow-pop: 0 1px 0 rgba(22, 24, 29, 0.06), 0 12px 32px -12px rgba(22, 24, 29, 0.28);
-  --scrim: rgba(22, 24, 29, 0.42);
+  --nav-bg: var(--sidebar);
+  --nav-ink: var(--ink);
+  --nav-ink-2: var(--ink-2);
+  --nav-active-bg: var(--accent-soft);
+  --nav-active-ink: var(--ink);
+  --nav-border: var(--rule-card);
+
+  --shadow-pop: 0 1px 2px rgba(20, 23, 31, 0.06), 0 16px 40px -16px rgba(20, 23, 31, 0.3);
+  --shadow-btn: 0 1px 2px rgba(20, 23, 31, 0.08);
+  --scrim: rgba(20, 23, 31, 0.42);
 
   /* Module colours: six hues validated for colour-blind separation and 3:1 contrast. */
   --mod-cobalt: #2447f9;
@@ -55,40 +70,50 @@
 
   --radius-s: 6px;
   --radius-m: 10px;
+  --radius-l: 14px;
+  --radius-xl: 16px;
   --radius-pill: 999px;
 
-  --titlebar: 64px;
-  --content-max: 1240px;
-  --gutter: clamp(28px, 4.2vw, 64px);
+  --titlebar: 48px;
+  --sidebar-w: 240px;
+  --take-bar: 64px;
+  --content-max: 1180px;
+  --gutter: clamp(24px, 3vw, 40px);
 
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --dur: 160ms;
 
   color-scheme: light;
 }
 
-/* Dark theme: a deliberate night palette, not an inversion. Warm charcoal paper,
-   bone ink, a lifted cobalt that holds AA contrast, and a raised graphite navbar. */
+/* Dark theme: a night version of the same answer sheet. Graphite page, raised slate
+   cards, soft white ink and a lifted cobalt that keeps AA contrast. */
 :root[data-theme='dark'] {
-  --bg: #131418;
-  --bg-sunk: #1a1c21;
-  --bg-hover: #1d1f25;
-  --surface: #1c1e24;
-  --ink: #efebe1;
-  --ink-2: #c4c0b6;
-  --ink-3: #9c9890;
-  --rule: rgba(239, 235, 225, 0.12);
-  --rule-2: rgba(239, 235, 225, 0.22);
-  --rule-strong: #efebe1;
+  --bg: #101318;
+  --bg-sunk: #1d222b;
+  --bg-hover: #1a1f27;
+  --bg-quiet: #1b2029;
+  --surface: #161a21;
+  --sidebar: #13171d;
+  --ink: #e8ebf0;
+  --ink-2: #bfc5cf;
+  --ink-3: #969eab;
+  --ink-4: #6f7783;
+  --rule: #242a33;
+  --rule-2: #3a414d;
+  --rule-card: #2a303a;
+  --rule-strong: #e8ebf0;
 
   --accent: #7d95ff;
   --accent-hover: #98abff;
   --accent-ink: #0c1029;
   --accent-soft: #222a4d;
+  --accent-tint: #1a2140;
   --accent-text: #93a7ff;
 
   --highlight: #ffd84d;
-  --highlight-ink: #16181d;
+  --highlight-ink: #14171f;
 
   --good: #36c48c;
   --good-text: #4fd39d;
@@ -96,15 +121,25 @@
   --bad: #ff6f5c;
   --bad-text: #ff8a7a;
   --bad-soft: #3a1e1b;
+  --bad-bar: #d9705e;
+  --flag: #f0a531;
+  --flag-soft: #3a2c12;
 
-  --nav-bg: #23252c;
-  --nav-ink: #efebe1;
-  --nav-ink-2: rgba(239, 235, 225, 0.7);
-  --nav-active-bg: #efebe1;
-  --nav-active-ink: #131418;
-  --nav-border: rgba(239, 235, 225, 0.08);
+  --dark-card: #232936;
+  --dark-card-ink: #f2f4f7;
+  --dark-card-ink-2: #c9cfd8;
+  --dark-card-ink-3: #a3abb8;
+  --dark-card-rule: #4a5262;
+
+  --nav-bg: var(--sidebar);
+  --nav-ink: var(--ink);
+  --nav-ink-2: var(--ink-2);
+  --nav-active-bg: var(--accent-soft);
+  --nav-active-ink: var(--ink);
+  --nav-border: var(--rule-card);
 
   --shadow-pop: 0 1px 0 rgba(0, 0, 0, 0.3), 0 16px 40px -14px rgba(0, 0, 0, 0.7);
+  --shadow-btn: none;
   --scrim: rgba(5, 6, 8, 0.62);
 
   --mod-cobalt: #5f7cf0;

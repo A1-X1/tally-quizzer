@@ -8,7 +8,7 @@ import { Bars, CountUp, Donut, HBars, Heatmap, Scatter } from '../components/Cha
 import { ModuleDialog, nextColour } from '../components/ModuleForm'
 import { RichText } from '../components/RichText'
 import { Empty, ErrorNote, Loading, Score, Segmented, Swatch, Trend, useLoad, useToast } from '../components/ui'
-import { fmtDuration, fmtNumber, fmtPct, fmtRelative, plural } from '../lib/format'
+import { fmtDuration, fmtNumber, fmtPct, fmtRelative, fmtRelativeInline, plural } from '../lib/format'
 import { go, href } from '../lib/router'
 
 const RANGES: { value: DateRange; label: string }[] = [
@@ -22,11 +22,9 @@ function Headline({ d }: { d: DashboardData }) {
   const h = d.headline
   if (h.kind === 'empty') {
     return (
-      <h1 className="headline">
-        Your quizzes are ready.
-        <br />
-        <span className="muted">Take one to start the tally.</span>
-      </h1>
+      <p className="headline">
+        Your quizzes are ready. <span className="muted">Take one to start the tally.</span>
+      </p>
     )
   }
   const avg = <mark className="hl num-display">{fmtPct(h.average)}</mark>
@@ -44,23 +42,23 @@ function Headline({ d }: { d: DashboardData }) {
         </>
       )
     return (
-      <h1 className="headline">
+      <p className="headline">
         You’ve averaged {avg} over the last 30 days, {tail}
-      </h1>
+      </p>
     )
   }
   if (h.kind === 'recent') {
     return (
-      <h1 className="headline">
+      <p className="headline">
         You’ve averaged {avg} across {plural(h.attemptsInWindow, 'attempt')} in the last 30 days.
-      </h1>
+      </p>
     )
   }
   return (
-    <h1 className="headline">
+    <p className="headline">
       Your last attempt was {h.daysSinceLast === 1 ? 'yesterday' : `${h.daysSinceLast} days ago`}. Overall you
       average {avg}.
-    </h1>
+    </p>
   )
 }
 
@@ -144,6 +142,155 @@ function FirstRun({ onChanged, hasModule }: { onChanged: () => void; hasModule: 
   )
 }
 
+const TARGET = 70
+
+const isoDay = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** Finished attempts per day for this week (Monday first) and the week before. */
+function weekCounts(p: DashboardPatterns, now = new Date()): { days: { label: string; long: string; count: number; future: boolean; today: boolean }[]; thisWeek: number; lastWeek: number } {
+  const byDate = new Map(p.activity.map((a) => [a.date, a.attempts]))
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7))
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i)
+    const key = isoDay(d)
+    return {
+      label: d.toLocaleDateString(undefined, { weekday: 'short' }),
+      long: d.toLocaleDateString(undefined, { weekday: 'long' }),
+      count: byDate.get(key) ?? 0,
+      future: key > isoDay(now),
+      today: key === isoDay(now)
+    }
+  })
+  let lastWeek = 0
+  for (let i = 1; i <= 7; i++) {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - i)
+    lastWeek += byDate.get(isoDay(d)) ?? 0
+  }
+  return { days, thisWeek: days.reduce((n, d) => n + d.count, 0), lastWeek }
+}
+
+/** One day's count as tally marks: gates of five, then the remaining strokes. */
+function DayTally({ count, index }: { count: number; index: number }) {
+  const gates = Math.floor(count / 5)
+  const rest = count % 5
+  const shown = Math.min(gates, 3)
+  let stroke = 0
+  const delay = (): React.CSSProperties => ({ animationDelay: `${index * 120 + stroke++ * 40}ms` })
+  return (
+    <div className="day-tally">
+      {gates > shown ? <span className="day-more num">+{(gates - shown) * 5}</span> : null}
+      {Array.from({ length: shown }, (_, g) => (
+        <svg key={g} width="34" height="28" viewBox="0 0 34 28" aria-hidden="true">
+          {[6, 13, 20, 27].map((x) => (
+            <line key={x} x1={x} y1="3" x2={x} y2="25" pathLength={1} className="stroke" style={delay()} />
+          ))}
+          <line x1="2" y1="21" x2="32" y2="7" pathLength={1} className="stroke stroke-gate" style={delay()} />
+        </svg>
+      ))}
+      {rest > 0 || count === 0 ? (
+        <svg width="34" height="28" viewBox="0 0 34 28" aria-hidden="true">
+          {[6, 13, 20, 27].map((x, i) =>
+            i < rest ? (
+              <line key={x} x1={x} y1="3" x2={x} y2="25" pathLength={1} className="stroke" style={delay()} />
+            ) : (
+              <line key={x} x1={x} y1="3" x2={x} y2="25" className="stroke-empty" />
+            )
+          )}
+        </svg>
+      ) : null}
+    </div>
+  )
+}
+
+function WeekCard({ d }: { d: DashboardData }) {
+  const w = weekCounts(d.patterns)
+  const diff = w.thisWeek - w.lastWeek
+  const compare =
+    w.lastWeek === 0 && w.thisWeek === 0
+      ? 'None yet. Finish a quiz to make the first mark.'
+      : diff === 0
+        ? 'the same as last week'
+        : diff > 0
+          ? `${plural(diff, 'more')} than last week`.replace(/mores$/, 'more')
+          : `${plural(-diff, 'fewer')} than last week`.replace(/fewers$/, 'fewer')
+  const summary = w.days.map((day) => `${day.long} ${day.future ? 'not yet' : day.count}`).join(', ')
+  return (
+    <section className="card week-card" aria-labelledby="week-h">
+      <div className="week-count">
+        <h2 id="week-h" className="week-n num">
+          <CountUp value={w.thisWeek} format={(n) => fmtNumber(Math.round(n))} />
+        </h2>
+        <p className="week-caption">
+          {w.thisWeek === 1 ? 'quiz' : 'quizzes'} finished this week{w.lastWeek === 0 && w.thisWeek === 0 ? '. ' : ', '}
+          {compare}
+        </p>
+      </div>
+      <div className="week-days" role="img" aria-label={`Quizzes finished by day: ${summary}`}>
+        {w.days.map((day, i) => (
+          <div key={day.long} className={day.today ? 'week-day is-today' : day.future ? 'week-day is-future' : 'week-day'}>
+            {day.future ? <div className="day-tally" /> : <DayTally count={day.count} index={i} />}
+            <span className="week-day-label">{day.label}</span>
+          </div>
+        ))}
+      </div>
+      <Headline d={d} />
+    </section>
+  )
+}
+
+/** The weakest topic, and a quiz to practise it with. */
+function ReviseNext({ d }: { d: DashboardData }) {
+  const topic = [...d.topics].filter((t) => t.answered > 0).sort((a, b) => a.percentage - b.percentage)[0]
+  if (!topic) {
+    return (
+      <section className="card revise-card" aria-labelledby="revise-h">
+        <h2 id="revise-h" className="revise-h">Revise next</h2>
+        <p className="revise-topic">Nothing to revise yet</p>
+        <p className="revise-body">Give questions a topic in your quizzes. Tally then points you at the one you score lowest on.</p>
+        <div className="revise-actions">
+          <a className="btn btn-on-dark" href={href({ name: 'help', section: 'csv' })}>
+            How topics work
+          </a>
+        </div>
+      </section>
+    )
+  }
+  const quizId = d.missed.find((m) => m.topic === topic.topic && m.moduleName === topic.moduleName)?.quizId ?? null
+  return (
+    <section className="card revise-card" aria-labelledby="revise-h">
+      <h2 id="revise-h" className="revise-h">Revise next</h2>
+      <p className="revise-topic">{topic.topic}</p>
+      <p className="revise-body">
+        {topic.moduleName}. You scored {fmtPct(topic.percentage)} on it, {fmtNumber(topic.awarded)} of {plural(topic.available, 'mark')} across{' '}
+        {plural(topic.answered, 'question')}.
+      </p>
+      <div className="revise-actions">
+        <a className="btn btn-on-dark" href={quizId ? href({ name: 'quiz', id: quizId }) : href({ name: 'module', id: topic.moduleId })}>
+          {quizId ? 'Practise it' : 'Open the module'}
+        </a>
+        <a className="btn btn-on-dark-ghost" href="#needs-h" onClick={(e) => {
+          e.preventDefault()
+          document.getElementById('needs-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        }}>
+          See all weak topics
+        </a>
+      </div>
+    </section>
+  )
+}
+
+function TargetBar({ value, colour }: { value: number | null; colour: string }) {
+  return (
+    <div className="target-bar" aria-hidden="true">
+      {value !== null ? <span className="target-fill" style={{ width: `${Math.max(2, value)}%`, background: `var(--mod-${colour})` }} /> : null}
+      <span className="target-line" style={{ left: `${TARGET}%` }} />
+    </div>
+  )
+}
+
+const today = (): string => new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
+
 export function Dashboard() {
   const [moduleId, setModuleId] = useState<number | null>(null)
   const [range, setRange] = useState<DateRange>('90d')
@@ -162,27 +309,17 @@ export function Dashboard() {
   const t = data.totals
   return (
     <div className="page dashboard">
-      <header className="dash-head">
-        <Headline d={data} />
-        <dl className="stat-strip" aria-label="Totals">
-          <div>
-            <dt>Attempts</dt>
-            <dd className="num"><CountUp value={t.attempts} format={(n) => fmtNumber(Math.round(n))} /></dd>
-          </div>
-          <div>
-            <dt>Questions answered</dt>
-            <dd className="num"><CountUp value={t.questionsAnswered} format={(n) => fmtNumber(Math.round(n))} /></dd>
-          </div>
-          <div>
-            <dt>Time studied</dt>
-            <dd className="num"><CountUp value={t.secondsStudied} format={(n) => fmtDuration(n)} /></dd>
-          </div>
-          <div>
-            <dt>Modules</dt>
-            <dd className="num">{fmtNumber(data.modules.length)}</dd>
-          </div>
-        </dl>
+      <header className="page-head dash-head">
+        <div>
+          <p className="muted">{today()}</p>
+          <h1 className="page-title">Revision this week</h1>
+        </div>
       </header>
+
+      <div className="dash-hero">
+        <WeekCard d={data} />
+        <ReviseNext d={data} />
+      </div>
 
       {data.inProgress.length > 0 ? (
         <section className="resume" aria-label="Unfinished attempts">
@@ -192,7 +329,7 @@ export function Dashboard() {
               <div className="resume-what">
                 <span className="resume-title">{a.quizTitle}</span>
                 <span className="muted">
-                  <Swatch colour={a.moduleColour} /> {a.moduleName} · started {fmtRelative(a.startedAt).toLowerCase()} ·{' '}
+                  <Swatch colour={a.moduleColour} /> {a.moduleName} · started {fmtRelativeInline(a.startedAt)} ·{' '}
                   {fmtDuration(a.durationSeconds)} so far
                 </span>
               </div>
@@ -203,6 +340,25 @@ export function Dashboard() {
           ))}
         </section>
       ) : null}
+
+      <dl className="stat-strip stat-strip-wide" aria-label="Totals">
+        <div>
+          <dt>Attempts</dt>
+          <dd className="num"><CountUp value={t.attempts} format={(n) => fmtNumber(Math.round(n))} /></dd>
+        </div>
+        <div>
+          <dt>Questions answered</dt>
+          <dd className="num"><CountUp value={t.questionsAnswered} format={(n) => fmtNumber(Math.round(n))} /></dd>
+        </div>
+        <div>
+          <dt>Time studied</dt>
+          <dd className="num"><CountUp value={t.secondsStudied} format={(n) => fmtDuration(n)} /></dd>
+        </div>
+        <div>
+          <dt>Modules</dt>
+          <dd className="num">{fmtNumber(data.modules.length)}</dd>
+        </div>
+      </dl>
 
       <section className="section" aria-labelledby="chart-h">
         <div className="section-head">
@@ -254,54 +410,64 @@ export function Dashboard() {
         )}
       </section>
 
-      <div className="split">
-        <section className="section" aria-labelledby="mods-h">
-          <div className="section-head">
-            <h2 id="mods-h">Modules</h2>
-            <div className="section-tools">
-              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCreating(true)}>
-                <Icon name="plus" size={16} /> New module
-              </button>
-            </div>
+      <section className="section" aria-labelledby="mods-h">
+        <div className="section-head">
+          <h2 id="mods-h">Modules against your {TARGET}% target</h2>
+          <div className="section-tools">
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCreating(true)}>
+              <Icon name="plus" size={16} /> New module
+            </button>
+            <a className="btn btn-ghost btn-sm" href={href({ name: 'modules' })}>
+              All modules
+            </a>
           </div>
-          {data.modules.length > 0 ? (
-            <div className="table-wrap">
-              <table className="table table-click">
-                <caption className="sr-only">Modules</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Module</th>
-                    <th scope="col" className="num-col">Attempts</th>
-                    <th scope="col" className="num-col">Average</th>
-                    <th scope="col" className="num-col">Latest</th>
-                    <th scope="col" className="num-col">Trend</th>
-                    <th scope="col" className="num-col">Studied</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.modules.map((m) => (
+        </div>
+        {data.modules.length > 0 ? (
+          <div className="table-wrap">
+            <table className="table table-click target-table">
+              <caption className="sr-only">Modules against a {TARGET}% target</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Module</th>
+                  <th scope="col" className="target-col">Average score</th>
+                  <th scope="col" className="num-col">Trend</th>
+                  <th scope="col" className="num-col">Attempts</th>
+                  <th scope="col" className="num-col">Last studied</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.modules.map((m) => {
+                  const gap = m.average === null ? null : Math.round(m.average - TARGET)
+                  return (
                     <tr key={m.id} onClick={() => go({ name: 'module', id: m.id })}>
                       <td className="cell-module">
                         <Swatch colour={m.colour} />
                         <a href={href({ name: 'module', id: m.id })} onClick={(e) => e.stopPropagation()}>
                           {m.name}
                         </a>
-                        {m.code ? <span className="faint mono code-tag">{m.code}</span> : null}
                       </td>
-                      <td className="num-col num">{m.attemptCount}</td>
-                      <td className="num-col"><Score value={m.average} /></td>
-                      <td className="num-col"><Score value={m.latest} /></td>
+                      <td className="target-col">
+                        <div className="target-cell">
+                          <TargetBar value={m.average} colour={m.colour} />
+                          <span className="num target-score">{fmtPct(m.average)}</span>
+                          <span className={gap === null ? 'target-status faint' : gap >= 0 ? 'target-status good' : 'target-status bad'}>
+                            {gap === null ? 'No attempts' : gap >= 0 ? 'On target' : `${-gap} below`}
+                          </span>
+                        </div>
+                      </td>
                       <td className="num-col"><Trend value={m.trend} /></td>
+                      <td className="num-col num">{m.attemptCount}</td>
                       <td className="num-col nowrap muted">{m.lastStudied ? fmtRelative(m.lastStudied) : '—'}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <Empty title="No modules yet." action={<button className="btn btn-secondary btn-sm" onClick={() => setCreating(true)}>Create a module</button>} />
-          )}
-        </section>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty title="No modules yet." action={<button className="btn btn-secondary btn-sm" onClick={() => setCreating(true)}>Create a module</button>} />
+        )}
+      </section>
 
         <section className="section needs" aria-labelledby="needs-h">
           <div className="section-head">
@@ -355,7 +521,6 @@ export function Dashboard() {
             </>
           )}
         </section>
-      </div>
 
       <TimeSections p={data.patterns} />
 

@@ -5,7 +5,7 @@ import { api, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
 import { TypeBadge } from '../components/QuestionView'
 import { RichText } from '../components/RichText'
-import { ErrorNote, Loading, Score, Segmented, Swatch, useLoad, useToast } from '../components/ui'
+import { ErrorNote, Loading, Segmented, Swatch, useLoad, useToast } from '../components/ui'
 import { Bars, Donut, HBars } from '../components/Charts'
 import { band, fmtDateTime, fmtDuration, fmtMarks, plural, signed } from '../lib/format'
 import { go, href } from '../lib/router'
@@ -32,6 +32,7 @@ export function ResultsPage({ id }: { id: number }) {
   const vsPrev = data.previous ? pct - data.previous.percentage : null
   const isBest = data.best !== null && a.attemptNumber === data.best.attemptNumber
   const s = data.settings
+  const rightCount = data.questions.filter((q) => q.isCorrect).length
 
   const practise = async (): Promise<void> => {
     setBusy(true)
@@ -55,12 +56,13 @@ export function ResultsPage({ id }: { id: number }) {
 
   return (
     <div className="page results">
-      <p className="eyebrow">
-        <Swatch colour={a.moduleColour} size={12} />
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <Swatch colour={a.moduleColour} size={10} />
         <a href={href({ name: 'module', id: a.moduleId })}>{a.moduleName}</a>
+        <span className="crumb-sep" aria-hidden="true">/</span>
         <a href={href({ name: 'quiz', id: a.quizId })}>{a.quizTitle}</a>
         <span className="faint num">v{a.versionNo}</span>
-      </p>
+      </nav>
 
       {data.needsMarking > 0 ? (
         <div className="marking-banner" role="status" data-testid="needs-marking">
@@ -103,150 +105,98 @@ export function ResultsPage({ id }: { id: number }) {
         </div>
       ) : null}
 
-      <section className="result-hero" aria-labelledby="result-h">
-        <div className="result-score">
-          <h1 id="result-h" className="sr-only">
-            {a.isPractice ? 'Practice result' : `Attempt ${a.attemptNumber} result`}: {pct.toFixed(1)} percent
-          </h1>
-          <p className={`result-pct result-${band(pct)}`} aria-hidden="true" data-testid="result-pct">
-            {Math.round(pct)}
-            <span className="result-pct-sign">%</span>
-          </p>
-          <p className="result-caption">
-            {a.isPractice ? <span className="tag tag-practice">Practice · not counted</span> : null}
-            {isBest && !a.isPractice ? <mark className="hl">Your best on this quiz</mark> : null}
-          </p>
-        </div>
-        <dl className="result-facts">
+      <div className="result-grid">
+        <section className="card result-main" aria-labelledby="result-h">
           <div>
-            <dt>Mark</dt>
-            <dd className="num" data-testid="result-mark">
-              {fmtMarks(a.marksAwarded)} <span className="faint">/ {fmtMarks(a.marksAvailable)}</span>
-            </dd>
+            <h1 id="result-h" className="result-big num">
+              {rightCount} of {data.questions.length}
+              <span className="sr-only"> questions right</span>
+            </h1>
+            <p className="result-caption">
+              <span className={`result-pct-inline result-${band(pct)}`} data-testid="result-pct">
+                {Math.round(pct)}%
+              </span>
+              {a.isPractice ? ', practice, not counted' : isBest ? ', your best on this quiz' : ''}.
+              {data.previous && !a.isPractice ? ` Last time you got ${Math.round(data.previous.percentage)}%.` : ''}
+            </p>
           </div>
-          <div>
-            <dt>{a.isPractice ? 'Run' : 'Attempt'}</dt>
-            <dd className="num" data-testid="result-attempt">
-              {a.isPractice ? 'Practice' : `#${a.attemptNumber}`}
-            </dd>
+          <AnswerSheet questions={data.questions} />
+          <dl className="result-facts">
+            <div>
+              <dt>Mark</dt>
+              <dd className="num" data-testid="result-mark">
+                {fmtMarks(a.marksAwarded)} <span className="faint">/ {fmtMarks(a.marksAvailable)}</span>
+              </dd>
+            </div>
+            <div>
+              <dt>{a.isPractice ? 'Run' : 'Attempt'}</dt>
+              <dd className="num" data-testid="result-attempt">
+                {a.isPractice ? 'Practice' : `#${a.attemptNumber}`}
+              </dd>
+            </div>
+            <div>
+              <dt>Time</dt>
+              <dd className="num" data-testid="result-time">{fmtDuration(a.durationSeconds)}</dd>
+            </div>
+            <div>
+              <dt>vs previous</dt>
+              <dd className="num">
+                {vsPrev === null ? (
+                  <span className="faint">—</span>
+                ) : (
+                  <span className={vsPrev > 0 ? 'good' : vsPrev < 0 ? 'bad' : ''}>{signed(vsPrev, 0)} pts</span>
+                )}
+              </dd>
+            </div>
+            <div>
+              <dt>Best</dt>
+              <dd className="num">{data.best ? `${Math.round(data.best.percentage)}%` : <span className="faint">—</span>}</dd>
+            </div>
+          </dl>
+          <div className="result-actions">
+            {data.wrongCount > 0 ? (
+              <button type="button" className="btn btn-primary" onClick={practise} disabled={busy}>
+                Retry the {data.wrongCount === 1 ? 'one' : data.wrongCount} you got wrong
+              </button>
+            ) : null}
+            <a className={data.wrongCount > 0 ? 'btn btn-secondary' : 'btn btn-primary'} href={href({ name: 'quiz', id: a.quizId })}>
+              Retry quiz
+            </a>
           </div>
-          <div>
-            <dt>Time</dt>
-            <dd className="num" data-testid="result-time">{fmtDuration(a.durationSeconds)}</dd>
-          </div>
-          <div>
-            <dt>vs previous</dt>
-            <dd className="num">
-              {vsPrev === null ? (
-                <span className="faint">—</span>
-              ) : (
-                <span className={vsPrev > 0 ? 'good' : vsPrev < 0 ? 'bad' : ''}>{signed(vsPrev, 0)} pts</span>
-              )}
-              {data.previous ? (
-                <span className="fact-sub faint">
-                  vs #{data.previous.attemptNumber} at {Math.round(data.previous.percentage)}%
-                </span>
-              ) : null}
-            </dd>
-          </div>
-          <div>
-            <dt>Best</dt>
-            <dd className="num">
-              {data.best ? (
-                <>
-                  {Math.round(data.best.percentage)}%
-                  <span className="fact-sub faint">attempt #{data.best.attemptNumber}</span>
-                </>
-              ) : (
-                <span className="faint">—</span>
-              )}
-            </dd>
-          </div>
-        </dl>
-        <div className="result-actions">
-          <a className="btn btn-primary" href={href({ name: 'quiz', id: a.quizId })}>
-            <Icon name="retry" size={16} /> Retry quiz
-          </a>
-          <button type="button" className="btn btn-secondary" onClick={practise} disabled={busy || data.wrongCount === 0}>
-            Practise {data.wrongCount === 0 ? 'wrong answers' : `${data.wrongCount} wrong ${data.wrongCount === 1 ? 'answer' : 'answers'}`}
-          </button>
-        </div>
-      </section>
+        </section>
 
-      <section className="section" aria-labelledby="details-h">
-        <div className="section-head">
-          <h2 id="details-h" className="h-small">Attempt details</h2>
-        </div>
-        <dl className="details">
-          <div>
-            <dt>Started</dt>
-            <dd>{fmtDateTime(a.startedAt)}</dd>
-          </div>
-          <div>
-            <dt>Finished</dt>
-            <dd>{fmtDateTime(a.submittedAt)}</dd>
-          </div>
-          <div>
-            <dt>Marking</dt>
-            <dd>{s.marking === 'strict' ? 'Strict' : 'Partial'}</dd>
-          </div>
-          <div>
-            <dt>Feedback</dt>
-            <dd>{s.feedback === 'end' ? 'At the end' : 'After each question'}</dd>
-          </div>
-          <div>
-            <dt>Order</dt>
-            <dd>
-              {s.shuffleQuestions ? 'Questions shuffled' : 'Questions in order'}
-              {s.shuffleOptions ? ', answers shuffled' : ''}
-            </dd>
-          </div>
-          <div>
-            <dt>Time limit</dt>
-            <dd>{s.timeLimitMinutes ? `${s.timeLimitMinutes} min` : 'None'}</dd>
-          </div>
-        </dl>
-      </section>
+        {data.topics.length > 0 ? (
+          <section className="card result-topics" aria-labelledby="topics-h">
+            <h2 id="topics-h" className="card-h">By topic</h2>
+            <ul className="topic-rows">
+              {data.topics.map((t) => {
+                const time = data.timing.topics.find((x) => x.topic === t.topic)
+                return (
+                  <li key={t.topic} className="topic-row">
+                    <span className="topic-name">{t.topic}</span>
+                    <div className="bar-track" aria-hidden="true">
+                      <span className="bar-fill bar-accent" style={{ width: `${Math.max(2, t.percentage)}%` }} />
+                    </div>
+                    <span className="num topic-score">
+                      {fmtMarks(t.awarded)} of {fmtMarks(t.available)}
+                    </span>
+                    <span className="num faint topic-time" title="Average time per question">
+                      {time ? fmtDuration(time.perQuestion) : '—'}
+                    </span>
+                  </li>
+                )
+              })}
+            </ul>
+            <p className="small muted">Marks, then the average time per question on that topic.</p>
+          </section>
+        ) : (
+          <AttemptDetails a={a} s={s} />
+        )}
+      </div>
+
+      {data.topics.length > 0 ? <AttemptDetails a={a} s={s} section /> : null}
 
       <TimeBreakdown data={data} />
-
-      {data.topics.length > 0 ? (
-        <section className="section" aria-labelledby="topics-h">
-          <div className="section-head">
-            <h2 id="topics-h">By topic</h2>
-          </div>
-          <table className="table topic-table">
-            <caption className="sr-only">Marks by topic</caption>
-            <thead>
-              <tr>
-                <th scope="col">Topic</th>
-                <th scope="col" className="num-col">Questions</th>
-                <th scope="col" className="num-col">Marks</th>
-                <th scope="col" className="bar-col"><span className="sr-only">Bar</span></th>
-                <th scope="col" className="num-col">Score</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.topics.map((t) => (
-                <tr key={t.topic}>
-                  <td>{t.topic}</td>
-                  <td className="num-col num">{t.questions}</td>
-                  <td className="num-col num">
-                    {fmtMarks(t.awarded)}
-                    <span className="faint">/{fmtMarks(t.available)}</span>
-                  </td>
-                  <td className="bar-col">
-                    <div className="bar-track" aria-hidden="true">
-                      <span className={`bar-fill bar-${t.percentage >= 70 ? 'good' : t.percentage >= 50 ? 'mid' : 'low'}`} style={{ width: `${Math.max(2, t.percentage)}%` }} />
-                    </div>
-                  </td>
-                  <td className="num-col"><Score value={t.percentage} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
-      ) : null}
 
       <section className="section" aria-labelledby="review-h">
         <div className="section-head">
@@ -274,6 +224,68 @@ export function ResultsPage({ id }: { id: number }) {
           </ol>
         )}
       </section>
+    </div>
+  )
+}
+
+function AttemptDetails({ a, s, section }: { a: AttemptResult['attempt']; s: AttemptResult['settings']; section?: boolean }) {
+  return (
+    <section className={section ? 'section' : 'card'} aria-labelledby="details-h">
+      <h2 id="details-h" className="card-h">
+        Attempt details
+      </h2>
+        <dl className="details">
+        <div>
+          <dt>Started</dt>
+          <dd>{fmtDateTime(a.startedAt)}</dd>
+        </div>
+        <div>
+          <dt>Finished</dt>
+          <dd>{fmtDateTime(a.submittedAt)}</dd>
+        </div>
+        <div>
+          <dt>Marking</dt>
+          <dd>{s.marking === 'strict' ? 'Strict' : 'Partial'}</dd>
+        </div>
+        <div>
+          <dt>Feedback</dt>
+          <dd>{s.feedback === 'end' ? 'At the end' : 'After each question'}</dd>
+        </div>
+        <div>
+          <dt>Order</dt>
+          <dd>
+            {s.shuffleQuestions ? 'Questions shuffled' : 'Questions in order'}
+            {s.shuffleOptions ? ', answers shuffled' : ''}
+          </dd>
+        </div>
+        <div>
+          <dt>Time limit</dt>
+          <dd>{s.timeLimitMinutes ? `${s.timeLimitMinutes} min` : 'None'}</dd>
+        </div>
+      </dl>
+    </section>
+  )
+}
+
+/** Every question as a bubble on an answer sheet: filled right, red cross wrong. */
+function AnswerSheet({ questions }: { questions: ReviewQuestion[] }) {
+  const state = (q: ReviewQuestion): 'right' | 'part' | 'wrong' | 'pending' =>
+    q.written && !q.written.marking ? 'pending' : q.isCorrect ? 'right' : q.marksAwarded > 0 ? 'part' : 'wrong'
+  const wrong = questions.filter((q) => state(q) === 'wrong').map((q) => q.displayPosition)
+  const label =
+    wrong.length === 0
+      ? 'Answer sheet: every question right'
+      : `Answer sheet: question${wrong.length === 1 ? '' : 's'} ${wrong.join(', ')} wrong`
+  return (
+    <div className="answer-sheet" role="img" aria-label={label}>
+      {questions.map((q) => {
+        const st = state(q)
+        return (
+          <span key={q.id} className={`sheet-mark sheet-${st}`} title={`Question ${q.displayPosition}`}>
+            {st === 'right' ? <Icon name="check" size={14} weight={2.8} /> : st === 'wrong' ? <Icon name="cross" size={13} weight={2.8} /> : st === 'pending' ? <Icon name="edit" size={12} weight={2.4} /> : null}
+          </span>
+        )
+      })}
     </div>
   )
 }

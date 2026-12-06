@@ -7,8 +7,8 @@ import { HBars } from '../components/Charts'
 import { MaterialsSection } from '../components/Materials'
 import { ModuleDialog } from '../components/ModuleForm'
 import { RichText } from '../components/RichText'
-import { Dialog, Empty, ErrorNote, Field, Loading, Score, Swatch, Toggle, Trend, useLoad, useToast } from '../components/ui'
-import { fmtNumber, fmtRelative } from '../lib/format'
+import { Dialog, Empty, ErrorNote, Field, Loading, Score, Toggle, Trend, useLoad, useToast } from '../components/ui'
+import { fmtNumber, fmtPct, fmtRelative, fmtRelativeInline, plural } from '../lib/format'
 import { go, href } from '../lib/router'
 
 export function ModulePage({ id }: { id: number }) {
@@ -46,32 +46,35 @@ export function ModulePage({ id }: { id: number }) {
 
   return (
     <div className="page">
-      <header className="page-head module-head">
-        <div>
-          <p className="eyebrow">
-            <Swatch colour={m.colour} size={12} />
+      <header className="page-head module-head" style={{ borderBottomColor: `var(--mod-${m.colour})` }}>
+        <div className="module-head-text">
+          <p className="muted">
             <a href={href({ name: 'modules' })}>Modules</a>
-            {m.code ? <span className="mono">{m.code}</span> : null}
             {m.archivedAt ? <span className="tag">Archived</span> : null}
           </p>
           <h1 className="page-title">{m.name}</h1>
-          {m.description ? <p className="lede">{m.description}</p> : null}
+          <p className="module-meta">
+            {[m.code, m.description?.replace(/[.\s]+$/, '')].filter(Boolean).join('. ')}
+            {m.code || m.description ? '. ' : ''}
+            {plural(m.quizCount, 'quiz', 'quizzes')}, {plural(m.attemptCount, 'attempt')}
+            {m.average !== null ? `, ${fmtPct(m.average)} average` : ''}.
+          </p>
         </div>
         <div className="page-actions">
-          {!m.archivedAt ? (
-            <a className="btn btn-primary" href={href({ name: 'upload', moduleId: m.id })}>
-              <Icon name="plus" size={16} /> New quiz
-            </a>
-          ) : null}
-          <button type="button" className="btn btn-secondary" onClick={() => setEditing(true)}>
-            <Icon name="edit" size={16} /> Edit
-          </button>
-          <button type="button" className="btn btn-ghost" onClick={archive}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={archive}>
             <Icon name="archive" size={16} /> {m.archivedAt ? 'Unarchive' : 'Archive'}
           </button>
-          <button type="button" className="btn btn-ghost btn-danger" onClick={() => setDeleting(true)}>
+          <button type="button" className="btn btn-ghost btn-sm btn-danger" onClick={() => setDeleting(true)}>
             <Icon name="trash" size={16} /> Delete
           </button>
+          <button type="button" className="btn btn-secondary" onClick={() => setEditing(true)}>
+            Edit module
+          </button>
+          {!m.archivedAt ? (
+            <a className="btn btn-primary" href={href({ name: 'upload', moduleId: m.id })}>
+              New quiz
+            </a>
+          ) : null}
         </div>
       </header>
 
@@ -126,52 +129,32 @@ export function ModulePage({ id }: { id: number }) {
             Create a quiz of questions on this subject. <a href={href({ name: 'help', section: 'csv' })}>See the format.</a>
           </Empty>
         ) : (
-          <div className="table-wrap">
-            <table className="table table-click table-roomy">
-              <caption className="sr-only">Quizzes in {m.name}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Quiz</th>
-                  <th scope="col" className="num-col">Questions</th>
-                  <th scope="col" className="num-col">Attempts</th>
-                  <th scope="col" className="num-col">Best</th>
-                  <th scope="col" className="num-col">Latest</th>
-                  <th scope="col" className="num-col">Average</th>
-                  <th scope="col" className="num-col">Last taken</th>
-                  <th scope="col"><span className="sr-only">Action</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {quizzes.map((q) => (
-                  <tr key={q.id} onClick={() => go({ name: 'quiz', id: q.id })} className={q.archivedAt ? 'is-archived' : ''}>
-                    <td>
-                      <a className="quiz-name" href={href({ name: 'quiz', id: q.id })} onClick={(e) => e.stopPropagation()}>
-                        {q.title}
-                      </a>
-                      <span className="faint num quiz-v">v{q.versionNo}</span>
-                      {q.archivedAt ? <span className="tag">Archived</span> : null}
+          <ul className="quiz-cards">
+            {quizzes.map((q) => (
+              <li key={q.id}>
+                <a className={q.archivedAt ? 'quiz-card is-archived' : 'quiz-card'} href={href({ name: 'quiz', id: q.id })}>
+                  <span className="quiz-card-title">
+                    {q.title}
+                    <span className="faint num quiz-v">v{q.versionNo}</span>
+                  </span>
+                  <span className="quiz-card-meta">
+                    {plural(q.questionCount, 'question')}, {q.attemptCount === 0 ? 'not taken yet' : `${plural(q.attemptCount, 'attempt')}, last ${fmtRelativeInline(q.lastAttempted)}`}
+                  </span>
+                  <span className="quiz-card-foot">
+                    <span className="quiz-card-tags">
                       {q.inProgressAttemptId ? <span className="tag tag-live">Unfinished</span> : null}
-                    </td>
-                    <td className="num-col num">{q.questionCount}</td>
-                    <td className="num-col num">{q.attemptCount}</td>
-                    <td className="num-col"><Score value={q.best} /></td>
-                    <td className="num-col"><Score value={q.latest} /></td>
-                    <td className="num-col"><Score value={q.average} /></td>
-                    <td className="num-col nowrap muted">{fmtRelative(q.lastAttempted)}</td>
-                    <td className="td-action">
-                      <a
-                        className="btn btn-sm btn-secondary"
-                        href={href({ name: 'quiz', id: q.id })}
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {q.inProgressAttemptId ? 'Resume' : 'Start'}
-                      </a>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                      {q.archivedAt ? <span className="tag">Archived</span> : null}
+                    </span>
+                    {q.best !== null ? (
+                      <span className="quiz-card-best">
+                        <span className="faint">Best</span> <Score value={q.best} />
+                      </span>
+                    ) : null}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 

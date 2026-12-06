@@ -1,51 +1,89 @@
+import { useEffect, useState } from 'react'
+import type { ModuleRow } from '../../../shared/types'
+import { api } from '../api'
 import { href, type Route } from '../lib/router'
-import { Icon, TallyMark } from './Icon'
+import { Icon, TallyMark, type IconName } from './Icon'
+import { Swatch } from './ui'
 
-const ITEMS: { label: string; route: Route; match: Route['name'][] }[] = [
-  { label: 'Dashboard', route: { name: 'dashboard' }, match: ['dashboard', 'result'] },
-  { label: 'Modules', route: { name: 'modules' }, match: ['modules', 'module', 'quiz'] },
-  { label: 'History', route: { name: 'history', moduleId: null, quizId: null }, match: ['history'] },
-  { label: 'Help', route: { name: 'help', section: null }, match: ['help'] }
+const ITEMS: { label: string; icon: IconName; route: Route; match: Route['name'][] }[] = [
+  { label: 'Dashboard', icon: 'grid', route: { name: 'dashboard' }, match: ['dashboard', 'result'] },
+  { label: 'Modules', icon: 'folder', route: { name: 'modules' }, match: ['modules', 'quiz'] },
+  { label: 'History', icon: 'clock', route: { name: 'history', moduleId: null, quizId: null }, match: ['history'] },
+  { label: 'Help', icon: 'info', route: { name: 'help', section: null }, match: ['help'] },
+  { label: 'Settings', icon: 'settings', route: { name: 'settings' }, match: ['settings'] }
 ]
 
+/** The module list in the sidebar, re-read on navigation and when the window regains focus. */
+function useSidebarModules(route: Route): ModuleRow[] {
+  const [modules, setModules] = useState<ModuleRow[]>([])
+  const key = route.name === 'module' ? `module-${route.id}` : route.name
+  useEffect(() => {
+    const load = (): void => {
+      api('modules:list', { includeArchived: false })
+        .then(setModules)
+        .catch(() => undefined)
+    }
+    load()
+    window.addEventListener('focus', load)
+    return () => window.removeEventListener('focus', load)
+  }, [key])
+  return modules
+}
+
 export function Navbar({ route }: { route: Route }) {
+  const modules = useSidebarModules(route)
+  const currentModule = route.name === 'module' ? route.id : null
   return (
-    <header className="titlebar">
-      <nav className="nav" aria-label="Main">
-        <a className="nav-brand" href={href({ name: 'dashboard' })} aria-label="Tally, go to dashboard">
-          <TallyMark size={22} />
+    <aside className="sidebar">
+      <div className="sidebar-top">
+        <a className="sidebar-brand" href={href({ name: 'dashboard' })} aria-label="Tally, go to dashboard">
+          <TallyMark size={24} />
           <span>Tally</span>
         </a>
-        <ul className="nav-items">
+      </div>
+      <nav className="sidebar-nav" aria-label="Main">
+        <ul className="sidebar-items">
           {ITEMS.map((item) => {
-            const current = item.match.includes(route.name)
+            const current = item.match.includes(route.name) || (item.label === 'Modules' && route.name === 'module' && !modules.some((m) => m.id === currentModule))
             return (
               <li key={item.label}>
-                <a
-                  className={current ? 'nav-item is-current' : 'nav-item'}
-                  href={href(item.route)}
-                  aria-current={current ? 'page' : undefined}
-                >
+                <a className={current ? 'sidebar-item is-current' : 'sidebar-item'} href={href(item.route)} aria-current={current ? 'page' : undefined}>
+                  <Icon name={item.icon} size={18} />
                   {item.label}
                 </a>
               </li>
             )
           })}
         </ul>
-        <a
-          className={route.name === 'settings' ? 'nav-icon is-current' : 'nav-icon'}
-          href={href({ name: 'settings' })}
-          aria-label="Settings"
-          title="Settings"
-          aria-current={route.name === 'settings' ? 'page' : undefined}
-        >
-          <Icon name="settings" size={18} />
-        </a>
-        <a className="nav-cta" href={href({ name: 'upload', moduleId: route.name === 'module' ? route.id : null })}>
-          <Icon name="plus" size={16} weight={2.4} />
-          <span>New quiz</span>
-        </a>
+        {modules.length > 0 ? (
+          <div className="sidebar-modules">
+            <h2 className="sidebar-h">Your modules</h2>
+            <ul className="sidebar-items">
+              {modules.map((m) => {
+                const current = m.id === currentModule
+                return (
+                  <li key={m.id}>
+                    <a
+                      className={current ? 'sidebar-module is-current' : 'sidebar-module'}
+                      href={href({ name: 'module', id: m.id })}
+                      aria-current={current ? 'page' : undefined}
+                    >
+                      <Swatch colour={m.colour} size={10} />
+                      <span className="sidebar-module-name">{m.name}</span>
+                    </a>
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        ) : null}
       </nav>
-    </header>
+      <div className="sidebar-foot">
+        <a className="btn btn-ink sidebar-cta" href={href({ name: 'upload', moduleId: currentModule })}>
+          <Icon name="plus" size={16} weight={2.4} />
+          New quiz
+        </a>
+      </div>
+    </aside>
   )
 }

@@ -2,14 +2,19 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { AttemptSession, QuestionFeedback, SessionQuestion } from '../../../shared/types'
 import { api, errorCode, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
-import { TypeBadge } from '../components/QuestionView'
 import { MarkingTable } from '../components/Marking'
 import { RichText } from '../components/RichText'
-import { Dialog, ErrorNote, Loading, useToast } from '../components/ui'
+import { Dialog, ErrorNote, Loading, Swatch, useToast } from '../components/ui'
 import { fmtClock, fmtMarks } from '../lib/format'
 import { go } from '../lib/router'
 
 const FLUSH_EVERY = 5
+
+const TYPE_WORDS: Record<SessionQuestion['type'], string> = {
+  single: 'choose one',
+  multi: 'select all that apply',
+  written: 'written answer'
+}
 
 export function TakeQuiz({ id }: { id: number }) {
   const [session, setSession] = useState<AttemptSession | null>(null)
@@ -263,28 +268,22 @@ export function TakeQuiz({ id }: { id: number }) {
   return (
     <div className="take">
       <header className="take-bar">
-        <button type="button" className="take-exit" onClick={() => setExitOpen(true)} aria-label="Exit quiz">
-          <Icon name="close" size={18} />
-          <span>Exit</span>
+        <button type="button" className="btn btn-secondary take-exit" onClick={() => setExitOpen(true)} aria-label="Exit quiz">
+          Save and exit
         </button>
         <div className="take-title">
+          <Swatch colour={session.moduleColour} />
           <span className="take-quiz">{session.quizTitle}</span>
-          <span className="take-sub">
-            {session.isPractice ? (
-              <span className="tag tag-practice">Practice</span>
-            ) : (
-              <span className="faint">Attempt {session.projectedAttemptNumber}</span>
-            )}
-          </span>
+          <span className="take-sub muted">{session.moduleName}</span>
+          {session.isPractice ? (
+            <span className="tag tag-practice">Practice</span>
+          ) : (
+            <span className="take-sub faint">Attempt {session.projectedAttemptNumber}</span>
+          )}
         </div>
-        <div className="take-progress" aria-label={`${answered} of ${total} answered`}>
-          <span className="num">
-            {onReview ? 'Review' : `${index + 1} / ${total}`}
-          </span>
-          <span className="take-progress-track" aria-hidden="true">
-            <span className="take-progress-fill" style={{ width: `${(answered / total) * 100}%` }} />
-          </span>
-        </div>
+        <span className="take-progress muted num" aria-label={`${answered} of ${total} answered`}>
+          {answered} of {total} answered
+        </span>
         <div
           className={remaining !== null && remaining <= 60 ? 'take-timer is-low' : 'take-timer'}
           role="timer"
@@ -341,24 +340,13 @@ export function TakeQuiz({ id }: { id: number }) {
 
         {q ? (
           <article className="question" aria-labelledby="q-prompt" key={q.id}>
-            <div className="question-meta">
-              <span className="question-n num">{String(index + 1).padStart(2, '0')}</span>
-              <TypeBadge type={q.type} />
-              <span className="faint num">
-                {fmtMarks(q.marks)} {q.marks === 1 ? 'mark' : 'marks'}
+            <p className="question-meta">
+              <span className="question-n num">
+                Question {index + 1} of {total}
               </span>
-              {q.topic ? <span className="tag">{q.topic}</span> : null}
-              <button
-                type="button"
-                className={q.flagged ? 'flag-btn is-on' : 'flag-btn'}
-                aria-pressed={q.flagged}
-                onClick={() => toggleFlag(q)}
-              >
-                <Icon name="flag" size={16} />
-                {q.flagged ? 'Flagged' : 'Flag'}
-                <kbd>F</kbd>
-              </button>
-            </div>
+              {q.topic ? `, ${q.topic}` : ''}, {TYPE_WORDS[q.type]}, {fmtMarks(q.marks)} {q.marks === 1 ? 'mark' : 'marks'}
+              {q.flagged ? <span className="tag tag-flag">Flagged</span> : null}
+            </p>
             <h1 id="q-prompt" className="question-prompt">
               <RichText text={q.prompt} />
             </h1>
@@ -403,7 +391,11 @@ export function TakeQuiz({ id }: { id: number }) {
                       <span className="opt-verdict">
                         {isRight ? (on ? 'Correct' : 'Correct answer') : 'Not correct'}
                       </span>
-                    ) : null}
+                    ) : (
+                      <kbd className="opt-hint" aria-hidden="true">
+                        {'ABCDE'.indexOf(o.label) + 1}
+                      </kbd>
+                    )}
                   </button>
                 )
               })}
@@ -431,27 +423,38 @@ export function TakeQuiz({ id }: { id: number }) {
             ) : null}
 
             <footer className="question-foot">
-              <button type="button" className="btn btn-ghost" onClick={() => goTo(index - 1)} disabled={index === 0}>
-                <Icon name="arrowLeft" size={16} /> Previous
+              <button type="button" className="btn btn-secondary btn-lg" onClick={() => goTo(index - 1)} disabled={index === 0}>
+                Previous
               </button>
-              <span className="faint small hint-keys">
-                <kbd>A</kbd>–<kbd>E</kbd> answer · <kbd>←</kbd> <kbd>→</kbd> move
-              </span>
+              <button
+                type="button"
+                className={q.flagged ? 'btn btn-secondary btn-lg flag-btn is-on' : 'btn btn-secondary btn-lg flag-btn'}
+                aria-pressed={q.flagged}
+                onClick={() => toggleFlag(q)}
+              >
+                <Icon name="flag" size={16} />
+                {q.flagged ? 'Flagged' : 'Flag to review'}
+              </button>
               {session.settings.feedback === 'each' && !q.feedback ? (
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className="btn btn-primary btn-lg question-next"
                   disabled={!isAnswered(q) || checking}
                   onClick={() => void reveal(q)}
                 >
-                  {checking ? 'Marking…' : 'Check answer'} <kbd className="kbd-on">Enter</kbd>
+                  {checking ? 'Marking…' : 'Check answer'}
                 </button>
               ) : (
-                <button type="button" className="btn btn-primary" onClick={() => goTo(index + 1)} data-testid="next">
-                  {index === total - 1 ? 'Review answers' : 'Next'} <kbd className="kbd-on">Enter</kbd>
+                <button type="button" className="btn btn-primary btn-lg question-next" onClick={() => goTo(index + 1)} data-testid="next">
+                  {index === total - 1 ? 'Review answers' : 'Next question'}
                 </button>
               )}
             </footer>
+            <p className="hint-keys muted small">
+              {q.type === 'written'
+                ? 'Keys: Esc leaves the answer box, then the arrow keys move between questions and F flags.'
+                : `Keys: 1 to ${q.options.length} or A to ${'ABCDE'[q.options.length - 1]} choose an option, Enter goes ${session.settings.feedback === 'each' && !q.feedback ? 'on' : 'to the next question'}, F flags it.`}
+            </p>
           </article>
         ) : (
           <section className="review-submit" aria-labelledby="submit-h">

@@ -111,6 +111,7 @@ function Shell({ onDataChanged, upgrade }: { onDataChanged: () => void; upgrade:
 
   return (
     <div className={focused ? 'shell shell-focused' : 'shell'}>
+      {focused ? null : <div className="titlebar" aria-hidden="true" />}
       {focused ? null : <Navbar route={route} />}
       {available && !focused && route.name !== 'settings' ? (
         <div className="update-pill" role="status">
