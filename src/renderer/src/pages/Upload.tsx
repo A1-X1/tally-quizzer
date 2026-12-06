@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { MAX_CSV_BYTES } from '../../../shared/api'
 import type { GenerateResult, ImportPreview, ModuleRow } from '../../../shared/types'
 import { GenerateForm, type GenerateBase } from '../components/GenerateForm'
+import { ClaudeLogo } from '../components/Brand'
+import { MakeWithClaude } from '../components/Claude'
 import { api, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
 import { ModuleDialog, nextColour } from '../components/ModuleForm'
@@ -40,7 +42,7 @@ export function UploadPage({
   const [busy, setBusy] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [method, setMethod] = useState<'ai' | 'file' | null>(materialIds.length || quizId ? 'ai' : null)
+  const [method, setMethod] = useState<'ai' | 'file' | 'claude' | null>(materialIds.length || quizId ? 'ai' : null)
   const [aiInfo, setAiInfo] = useState<GenerateResult | null>(null)
   const toast = useToast()
   const dropRef = useRef<HTMLDivElement>(null)
@@ -205,7 +207,23 @@ export function UploadPage({
                   A CSV in Tally’s format, from a spreadsheet or an AI chat. <a href={href({ name: 'help', section: 'csv' })} onClick={(e) => e.stopPropagation()}>Format</a>
                 </span>
               </button>
+              {!quizId ? (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={method === 'claude'}
+                  className={method === 'claude' ? 'method-card is-on' : 'method-card'}
+                  onClick={() => setMethod('claude')}
+                  data-testid="method-claude"
+                >
+                  <span className="method-title method-title-brand">
+                    <ClaudeLogo size={16} /> Make it with Claude
+                  </span>
+                  <span className="method-body">Ask Claude to write it from this module’s materials. It comes back here for you to check.</span>
+                </button>
+              ) : null}
             </div>
+            {method === 'claude' && moduleId && mod ? <MakeWithClaude moduleId={moduleId} moduleName={mod.name} /> : null}
             {method === 'ai' && moduleId && (!quizId || base) ? (
               <GenerateForm
                 moduleId={moduleId}

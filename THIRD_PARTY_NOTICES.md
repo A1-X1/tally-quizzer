@@ -377,3 +377,7 @@ Reading PowerPoint (.pptx) files. Used under the MIT licence option. Licence: (M
 ### SQLite
 
 SQLite is in the public domain: https://www.sqlite.org/copyright.html
+
+### Brand marks
+
+The Claude mark is the path from Simple Icons 15.0.0 (https://simpleicons.org), released under CC0 1.0. The Google "G" follows Google's sign-in branding guidelines. Claude is a trademark of Anthropic and Google is a trademark of Google LLC; the marks are used only on buttons that connect to their services.

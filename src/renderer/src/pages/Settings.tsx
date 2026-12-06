@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { RestoreCheck, UpdateInfo } from '../../../shared/types'
 import { Toggle } from '../components/ui'
 import { AiConnection } from '../components/AiSetup'
+import { ClaudeSettings } from '../components/Claude'
 import { api, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
 import { Dialog, ErrorNote, Loading, Segmented, useLoad, useToast } from '../components/ui'
@@ -75,6 +76,13 @@ export function SettingsPage({ onDataChanged }: { onDataChanged: () => void }) {
             models, including free ones.
           </p>
           <AiConnection />
+        </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="s-claude" id="settings-claude">
+        <h2 id="s-claude" className="settings-h">Claude</h2>
+        <div className="settings-body">
+          <ClaudeSettings />
         </div>
       </section>
 
