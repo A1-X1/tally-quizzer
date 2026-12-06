@@ -5,6 +5,7 @@ import { Icon } from '../components/Icon'
 import { LineChart } from '../components/LineChart'
 import { HBars } from '../components/Charts'
 import { MaterialsSection } from '../components/Materials'
+import { DraftsBanner } from '../components/Claude'
 import { ModuleDialog } from '../components/ModuleForm'
 import { RichText } from '../components/RichText'
 import { Dialog, Empty, ErrorNote, Field, Loading, Score, Toggle, Trend, useLoad, useToast } from '../components/ui'
@@ -77,6 +78,8 @@ export function ModulePage({ id }: { id: number }) {
           ) : null}
         </div>
       </header>
+
+      {!m.archivedAt ? <DraftsBanner moduleId={m.id} onAdded={reload} /> : null}
 
       <dl className="stat-strip stat-strip-wide">
         <div>

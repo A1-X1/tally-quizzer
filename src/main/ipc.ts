@@ -37,6 +37,9 @@ import * as quizzes from './services/quizzes'
 import * as attempts from './services/attempts'
 import * as analytics from './services/analytics'
 import * as materials from './services/materials'
+import * as drafts from './services/drafts'
+import { claudeStatus, installInDesktop, openClaudeDesktop, removeFromDesktop } from './claude'
+import { writePermissions } from './mcp/permissions'
 import { UserError } from './services/rows'
 import { toCsv } from './csv/parse'
 import templateCsv from '../../samples/template.csv?raw'
@@ -657,6 +660,42 @@ export function registerIpc(): void {
     if (!p) throw new UserError('The copy of this file is no longer in the materials folder. Its text is still saved, so it can still be used.')
     shell.showItemInFolder(p)
   })
+
+  // ----- Connect to Claude -----
+  handle('claude:status', null, () => claudeStatus(requireDb().db))
+  handle(
+    'claude:setPermissions',
+    z.object({ progress: z.boolean(), materials: z.boolean(), createQuiz: z.boolean(), addMaterial: z.boolean() }).partial().strict(),
+    (req) => {
+      const { db } = requireDb()
+      writePermissions(db, req)
+      return claudeStatus(db)
+    }
+  )
+  handle('claude:installDesktop', null, () => {
+    installInDesktop()
+    return claudeStatus(requireDb().db)
+  })
+  handle('claude:removeDesktop', null, () => {
+    removeFromDesktop()
+    return claudeStatus(requireDb().db)
+  })
+  handle('claude:openDesktop', null, () => openClaudeDesktop())
+
+  handle('drafts:list', z.object({ moduleId: id.nullable() }).strict(), (req) => drafts.listDrafts(requireDb().db, req.moduleId))
+  handle('drafts:preview', z.object({ id }).strict(), (req) => {
+    const { db } = requireDb()
+    const d = drafts.draftCsv(db, req.id)
+    return { draft: drafts.getDraft(db, req.id), preview: quizzes.previewImport(db, d.moduleId, `${d.title}.csv`, d.csv) }
+  })
+  handle('drafts:approve', z.object({ id, title: text(200) }).strict(), (req) => {
+    const { db } = requireDb()
+    const d = drafts.draftCsv(db, req.id)
+    const result = drafts.approveDraft(db, req.id, req.title)
+    mirrorQuiz(result, d.moduleId, d.csv)
+    return result
+  })
+  handle('drafts:discard', z.object({ id }).strict(), (req) => drafts.discardDraft(requireDb().db, req.id))
 
   // ----- Onboarding -----
   handle('onboarding:get', null, () => {

@@ -116,7 +116,7 @@ test.describe('packaged app', () => {
     expect(fs.readFileSync(dbFile).equals(before)).toBe(true)
     await r.page.getByRole('button', { name: 'Use this existing data' }).click()
     await nav(r.page, 'Modules').click()
-    await expect(r.page.getByRole('link', { name: 'Organic Chemistry' })).toBeVisible()
+    await expect(r.page.locator('#main').getByRole('link', { name: 'Organic Chemistry' })).toBeVisible()
     await close(r)
   })
 
@@ -314,8 +314,8 @@ test.describe('packaged app', () => {
     await r.page.getByTestId('confirm-restore').click()
     await expect(r.page.getByText('Restored. Your previous data was backed up first.')).toBeVisible()
     await nav(r.page, 'Modules').click()
-    await expect(r.page.getByRole('link', { name: 'Kept module' })).toBeVisible()
-    await expect(r.page.getByRole('link', { name: 'Added later' })).toHaveCount(0)
+    await expect(r.page.locator('#main').getByRole('link', { name: 'Kept module' })).toBeVisible()
+    await expect(r.page.locator('#main').getByRole('link', { name: 'Added later' })).toHaveCount(0)
     expect(fs.readdirSync(path.join(dataDirOf(env), 'backups')).some((f) => f.endsWith('-pre-restore.sqlite'))).toBe(true)
 
     // Move.
@@ -334,7 +334,7 @@ test.describe('packaged app', () => {
 
     r = await launch(env)
     await nav(r.page, 'Modules').click()
-    await expect(r.page.getByRole('link', { name: 'Kept module' })).toBeVisible()
+    await expect(r.page.locator('#main').getByRole('link', { name: 'Kept module' })).toBeVisible()
     expect(r.consoleErrors).toEqual([])
     await close(r)
   })
@@ -409,7 +409,7 @@ test.describe('packaged app', () => {
     expect(backups).toHaveLength(1)
     expect(fs.readFileSync(path.join(dir, 'backups', backups[0])).equals(original)).toBe(true)
     await nav(r.page, 'Modules').click()
-    await expect(r.page.getByRole('link', { name: 'From v1' })).toBeVisible()
+    await expect(r.page.locator('#main').getByRole('link', { name: 'From v1' })).toBeVisible()
     expect(r.consoleErrors).toEqual([])
     await close(r)
   })
@@ -572,7 +572,7 @@ test.describe('packaged app', () => {
     const after = Number((await r.page.locator('.facts dd').first().textContent()) ?? 0)
     expect(after).toBeGreaterThan(before)
     await nav(r.page, 'Modules').click()
-    await r.page.getByRole('link', { name: 'Plant biology' }).click()
+    await r.page.locator('#main').getByRole('link', { name: 'Plant biology' }).click()
     await expect(r.page.getByTestId('materials')).toContainText('In 2 quiz versions')
     expect(await blockedRequests(r.app)).toEqual([])
     expect(r.consoleErrors).toEqual([])
@@ -618,13 +618,150 @@ test.describe('packaged app', () => {
     // Persisted after a restart; remove one.
     r = await launch(env)
     await nav(r.page, 'Modules').click()
-    await r.page.getByRole('link', { name: 'Cell Biology' }).click()
+    await r.page.locator('#main').getByRole('link', { name: 'Cell Biology' }).click()
     const again = r.page.getByTestId('materials')
     await expect(again).toContainText('2 files')
     await again.getByRole('button', { name: 'Remove Week2' }).click()
     await r.page.getByRole('button', { name: 'Remove material' }).click()
     await expect(again).toContainText('1 file')
     expect(fs.existsSync(path.join(dataDirOf(env), 'materials', 'Cell Biology', 'week2.txt'))).toBe(false)
+    expect(r.consoleErrors).toEqual([])
+    await close(r)
+  })
+  test('Claude: connect to Claude Desktop, Claude makes a draft quiz through the packaged MCP server, then review and add it', async () => {
+    const env = newEnv()
+    const claudeDir = path.join(env.root, 'Claude')
+    fs.mkdirSync(claudeDir)
+    const claudeConfig = path.join(claudeDir, 'claude_desktop_config.json')
+    fs.writeFileSync(claudeConfig, JSON.stringify({ mcpServers: { other: { command: 'other-server' } }, theme: 'dark' }))
+    const r = await launch(env, { TALLY_CLAUDE_DESKTOP_CONFIG: claudeConfig })
+    await r.app.evaluate(({ shell }) => {
+      shell.openExternal = (async () => undefined) as typeof shell.openExternal
+    })
+    await setupDefault(r.page)
+    await createModule(r.page, 'Cell Biology')
+
+    // New quiz offers Claude; it isn't connected yet.
+    await r.page.getByRole('link', { name: 'New quiz' }).first().click()
+    await r.page.getByTestId('method-claude').click()
+    const panel = r.page.getByTestId('make-with-claude')
+    await expect(panel).toContainText("isn't connected to Claude")
+    if (process.env.TALLY_SCREENSHOTS) await r.page.screenshot({ path: path.resolve(__dirname, '../../screenshots/claude-panel.png') })
+
+    // Connect: Tally is added to Claude Desktop's config, keeping what was there.
+    await panel.getByTestId('claude-connect').click()
+    await expect(r.page.getByText('Found on this computer')).toBeVisible()
+    if (process.env.TALLY_SCREENSHOTS) await r.page.screenshot({ path: path.resolve(__dirname, '../../screenshots/claude-connect.png') })
+    await r.page.getByTestId('claude-connect-go').click()
+    await expect(r.page.getByRole('heading', { name: 'Restart Claude Desktop' })).toBeVisible()
+    const config = JSON.parse(fs.readFileSync(claudeConfig, 'utf8')) as {
+      theme: string
+      mcpServers: Record<string, { command: string; args?: string[]; env?: Record<string, string> }>
+    }
+    expect(config.theme).toBe('dark')
+    expect(config.mcpServers.other.command).toBe('other-server')
+    const tally = config.mcpServers.tally
+    expect(tally.command).toBe(executablePath())
+    expect(tally.args?.[0]).toContain('app.asar')
+    expect(fs.existsSync(`${claudeConfig}.before-tally.bak`)).toBe(true)
+
+    // Start the server the way Claude Desktop would, from the packaged app.
+    const server = spawn(tally.command, tally.args ?? [], { env: { ...process.env, ...tally.env }, stdio: ['pipe', 'pipe', 'pipe'] })
+    const pending = new Map<number, (v: { result?: Record<string, unknown>; error?: unknown }) => void>()
+    let buffer = ''
+    server.stdout.on('data', (chunk: Buffer) => {
+      buffer += chunk.toString('utf8')
+      let nl: number
+      while ((nl = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, nl)
+        buffer = buffer.slice(nl + 1)
+        if (!line.trim()) continue
+        const msg = JSON.parse(line) as { id: number; result?: Record<string, unknown>; error?: unknown }
+        pending.get(msg.id)?.(msg)
+      }
+    })
+    let nextId = 1
+    const call = (method: string, params: unknown = {}): Promise<{ result?: Record<string, unknown>; error?: unknown }> => {
+      const id = nextId++
+      server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`)
+      return new Promise((resolve) => pending.set(id, resolve))
+    }
+    const tool = async (name: string, args: Record<string, unknown>): Promise<{ isError?: boolean; text: string }> => {
+      const res = (await call('tools/call', { name, arguments: args })).result as { isError?: boolean; content: { text: string }[] }
+      return { isError: res.isError, text: res.content[0].text }
+    }
+    try {
+      const init = await call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'claude-ai', version: '1' } })
+      expect((init.result?.serverInfo as { name: string }).name).toBe('tally')
+      server.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`)
+
+      // Tally notices Claude connecting.
+      await expect(r.page.getByRole('heading', { name: 'Claude is connected' })).toBeVisible({ timeout: 15_000 })
+      await r.page.getByRole('button', { name: 'Done' }).click()
+
+      const modules = await tool('list_modules', {})
+      expect(modules.text).toContain('Cell Biology')
+
+      // Creating quizzes is off until the person allows it.
+      const quiz = {
+        module: 'Cell Biology',
+        title: 'Membranes',
+        questions: [
+          { type: 'single', question: 'What does osmosis move?', options: ['Water', 'Glucose', 'Ions', 'Proteins', 'Lipids'], correct: ['A'], topic: 'Transport' },
+          { type: 'multi', question: 'Which use ATP?', options: ['Active transport', 'Diffusion', 'Endocytosis', 'Osmosis', 'Exocytosis'], correct: ['A', 'C', 'E'], marks: 2, topic: 'Transport' },
+          {
+            type: 'written',
+            question: 'Explain why the bilayer is selectively permeable.',
+            marks: 2,
+            model_answer: 'Its hydrophobic core blocks ions and polar molecules.',
+            mark_scheme: [
+              { point: 'Hydrophobic core', marks: 1 },
+              { point: 'Blocks ions and polar molecules', marks: 1 }
+            ],
+            topic: 'Membranes'
+          }
+        ]
+      }
+      const refused = await tool('create_quiz', quiz)
+      expect(refused.isError).toBe(true)
+      expect(refused.text).toContain('Settings')
+
+      // Allow it from the New quiz panel, which now shows the prompt to give Claude.
+      await expect(panel.getByTestId('claude-prompt')).toContainText('quiz for Cell Biology')
+      if (process.env.TALLY_SCREENSHOTS) await r.page.screenshot({ path: path.resolve(__dirname, '../../screenshots/claude-prompt.png') })
+      await panel.getByText('Let Claude save quizzes to Tally').click()
+      await expect(panel.getByRole('switch')).toHaveCount(0)
+
+      const made = await tool('create_quiz', quiz)
+      expect(made.isError).toBeFalsy()
+      expect(made.text).toContain('draft')
+    } finally {
+      server.kill()
+    }
+
+    // The draft waits in the module until it is reviewed.
+    await nav(r.page, 'Modules').click()
+    await r.page.locator('#main').getByRole('link', { name: 'Cell Biology' }).click()
+    const drafts = r.page.getByTestId('drafts')
+    await expect(drafts).toContainText('made a draft quiz: Membranes')
+    await expect(drafts).toContainText('3 questions')
+    if (process.env.TALLY_SCREENSHOTS) await r.page.screenshot({ path: path.resolve(__dirname, '../../screenshots/claude-draft-banner.png') })
+    await drafts.getByTestId('draft-review').click()
+    await expect(r.page.getByText('Explain why the bilayer is selectively permeable.')).toBeVisible()
+    if (process.env.TALLY_SCREENSHOTS) await r.page.screenshot({ path: path.resolve(__dirname, '../../screenshots/claude-draft-review.png') })
+    await r.page.getByTestId('draft-add').click()
+    await expect(drafts).toHaveCount(0)
+    await expect(r.page.getByRole('link', { name: 'Membranes' })).toBeVisible()
+
+    // Settings shows the connection and can remove Tally from Claude Desktop again.
+    await nav(r.page, 'Settings').click()
+    const settings = r.page.getByTestId('claude-settings')
+    await expect(settings.getByTestId('claude-status')).toContainText('Claude last used Tally: today')
+    await expect(settings.getByTestId('claude-code-command')).toContainText('claude mcp add tally')
+    await settings.getByRole('button', { name: 'Remove from Claude Desktop' }).click()
+    await expect(settings.getByRole('button', { name: 'Remove from Claude Desktop' })).toHaveCount(0)
+    const after = JSON.parse(fs.readFileSync(claudeConfig, 'utf8')) as { mcpServers: Record<string, unknown> }
+    expect(Object.keys(after.mcpServers)).toEqual(['other'])
     expect(r.consoleErrors).toEqual([])
     await close(r)
   })

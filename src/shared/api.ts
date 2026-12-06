@@ -1,5 +1,8 @@
 import type {
   AiModel,
+  ClaudeStatus,
+  McpPermissions,
+  QuizDraftRow,
   AiStatus,
   MaterialRow,
   GenerateRequest,
@@ -122,6 +125,16 @@ export interface IpcContract {
 
   'help:saveSample': [{ which: 'template' | 'example' }, { saved: boolean; path?: string }]
   'help:copy': [{ text: string }, void]
+
+  'claude:status': [void, ClaudeStatus]
+  'claude:setPermissions': [Partial<McpPermissions>, ClaudeStatus]
+  'claude:installDesktop': [void, ClaudeStatus]
+  'claude:removeDesktop': [void, ClaudeStatus]
+  'claude:openDesktop': [void, void]
+  'drafts:list': [{ moduleId: number | null }, QuizDraftRow[]]
+  'drafts:preview': [{ id: number }, { draft: QuizDraftRow; preview: ImportPreview }]
+  'drafts:approve': [{ id: number; title: string }, ImportResult]
+  'drafts:discard': [{ id: number }, void]
 }
 
 export type Channel = keyof IpcContract
@@ -206,7 +219,16 @@ export const CHANNELS = [
   'data:restore',
   'data:backupNow',
   'help:saveSample',
-  'help:copy'
+  'help:copy',
+  'claude:status',
+  'claude:setPermissions',
+  'claude:installDesktop',
+  'claude:removeDesktop',
+  'claude:openDesktop',
+  'drafts:list',
+  'drafts:preview',
+  'drafts:approve',
+  'drafts:discard'
 ] as const satisfies readonly Channel[]
 
 // Compile-time check that CHANNELS lists every channel in the contract.

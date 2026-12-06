@@ -276,6 +276,14 @@ export function HelpPage({ section }: { section: string | null }) {
                 </p>
               </div>
               <div>
+                <h3 className="h-small">With Claude, connected to Tally</h3>
+                <p className="muted">
+                  Connect Claude Desktop or Claude Code once in <a href={href({ name: 'settings' })}>Settings → Claude</a>. Then
+                  ask Claude to make a quiz from a module’s materials. It arrives in the module as a draft for you to
+                  review and add. Claude can also find your weak topics and go through questions you missed.
+                </p>
+              </div>
+              <div>
                 <h3 className="h-small">In the AI chat you already use</h3>
                 <p className="muted">No key needed. Copy the prompt, follow the steps for your assistant, and import the CSV it gives you.</p>
               </div>

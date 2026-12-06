@@ -144,6 +144,31 @@ When AI features are used, the topic, the text of your files and your written an
 
 **In the AI chat you already use.** Help → *Create quizzes with AI* has step-by-step guides for Claude, ChatGPT and Gemini (including reusable Projects and Gems) and two prompts to copy: multiple choice, and with written answers. Save the reply as a `.csv` file and choose **New quiz → Import a file**.
 
+## Connect to Claude
+
+Tally can connect to Claude Desktop or Claude Code on the same computer, so Claude can see your modules and quizzes, find your weak topics, read your study materials and write quizzes for you. Choose **Settings → Claude → Connect to Claude** (or **New quiz → Make it with Claude**).
+
+- **Claude Desktop.** Tally adds itself to Claude Desktop's settings file (keeping a copy of the old one next to it, ending `.before-tally.bak`). Quit Claude Desktop completely and open it again; Tally shows when Claude first connects.
+- **Claude Code.** Tally shows a `claude mcp add tally …` command to run once in a terminal.
+
+It works with free and paid Claude plans, and needs no key in Tally. Claude talks to Tally on your computer only (an MCP server that Claude starts from Tally's own program file); nothing is sent anywhere by Tally itself, though what Claude reads becomes part of your chat with Claude.
+
+**What Claude can do** is up to you, in Settings → Claude:
+
+| Permission | Default | Lets Claude |
+|---|---|---|
+| Always | | List modules and quizzes, read questions, search |
+| Read your attempts and scores | On | See attempts, weak topics and the questions you keep missing |
+| Read study materials | On | Read the text of the files in your modules |
+| Create quizzes and modules | Off | Save quizzes it writes, and make new modules |
+| Add study materials | Off | Save notes it writes, or files from a chat or Claude project, into a module |
+
+Quizzes from Claude never go straight into a module. They arrive as **drafts**: the module page shows *Claude made a draft quiz*, and **Review and add** shows the questions and lets you rename it before adding it (or discard it). Drafts are checked with the same rules as an imported CSV.
+
+Things to ask: *"Which topics am I weakest on?"*, *"Make a quiz from my newest lecture slides"*, *"Quiz me on my weakest topic, one question at a time"*, *"Go through the questions I got wrong in my last quiz."*
+
+To disconnect, choose **Remove from Claude Desktop** in Settings, or run `claude mcp remove tally` for Claude Code.
+
 ## Study materials
 
 Each module has a **Study materials** library. Add lecture slides, notes and handouts as the weeks go by (PDF, Word, PowerPoint or text; use *Add files…* or drop them onto the section), and give each a label such as "Week 3 – Membranes".

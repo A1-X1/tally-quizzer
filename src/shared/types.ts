@@ -610,3 +610,51 @@ export interface WrittenMarking {
   /** The student changed a mark after it was given. */
   edited: boolean
 }
+
+// ---------------------------------------------------------------------------
+// Connect to Claude (the MCP server)
+
+export interface QuizDraftRow {
+  id: number
+  moduleId: number
+  title: string
+  questionCount: number
+  singleCount: number
+  multiCount: number
+  writtenCount: number
+  topics: string[]
+  /** Who wrote it, e.g. "Claude". */
+  source: string
+  note: string | null
+  /** Labels of the module materials it was written from. */
+  materials: string[]
+  createdAt: string
+  valid: boolean
+}
+
+/** What Claude may do through the connection. Reading modules and quizzes is always allowed. */
+export interface McpPermissions {
+  progress: boolean
+  materials: boolean
+  createQuiz: boolean
+  addMaterial: boolean
+}
+
+export type ClaudeClient = 'desktop' | 'code'
+
+export interface ClaudeStatus {
+  permissions: McpPermissions
+  /** Claude Desktop's config folder exists on this computer. */
+  desktopFound: boolean
+  /** Tally is listed in Claude Desktop's config. */
+  desktopInstalled: boolean
+  /** Where Claude Desktop's config lives, for the help text. */
+  desktopConfigPath: string | null
+  /** The command to add Tally to Claude Code. */
+  codeCommand: string
+  /** The last time a Claude app connected, and which one. */
+  lastSeen: string | null
+  lastClient: string | null
+  /** False on platforms or builds where the server can't run (e.g. unpackaged without a build). */
+  available: boolean
+}
