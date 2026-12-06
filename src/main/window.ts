@@ -1,3 +1,4 @@
+import { isAllowedSyncRequest } from './sync/service'
 import { app, BrowserWindow, nativeTheme, net, protocol, screen, session, shell } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -58,7 +59,7 @@ export function hardenSession(): void {
       const origin = new URL(dev).host
       if (new URL(details.url).host === origin) return cb({})
     }
-    if (isAllowedUpdateRequest(details.url) || isAllowedAiRequest(details.url)) return cb({})
+    if (isAllowedUpdateRequest(details.url) || isAllowedAiRequest(details.url) || isAllowedSyncRequest(details.url)) return cb({})
     blockedRequests.push(details.url)
     console.warn('[net] blocked', details.url)
     cb({ cancel: true })

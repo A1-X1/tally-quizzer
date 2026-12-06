@@ -28,6 +28,8 @@ import type {
   QuizDetail,
   RestoreCheck,
   StartAttemptRequest,
+  SyncCopy,
+  SyncStatus,
   ThemePreference,
   TickRequest,
   UpdateInfo
@@ -135,6 +137,20 @@ export interface IpcContract {
   'drafts:preview': [{ id: number }, { draft: QuizDraftRow; preview: ImportPreview }]
   'drafts:approve': [{ id: number; title: string }, ImportResult]
   'drafts:discard': [{ id: number }, void]
+
+  'sync:status': [void, SyncStatus]
+  'sync:now': [void, SyncStatus]
+  'sync:resolve': [{ choice: 'combine' | 'keep-local' | 'replace' }, SyncStatus]
+  'sync:setupDrive': [void, SyncStatus]
+  'sync:cancelSignIn': [void, void]
+  'sync:signInAgain': [void, SyncStatus]
+  'sync:pickFolder': [void, SyncStatus | null]
+  'sync:stop': [void, SyncStatus]
+  'sync:setOptions': [{ auto?: boolean; includeMaterials?: boolean; keepCopies?: boolean }, SyncStatus]
+  'sync:copies': [void, SyncCopy[]]
+  'sync:restoreCopy': [{ rev: string }, SyncStatus]
+  'sync:open': [void, void]
+  'sync:ackCombined': [void, void]
 }
 
 export type Channel = keyof IpcContract
@@ -228,7 +244,20 @@ export const CHANNELS = [
   'drafts:list',
   'drafts:preview',
   'drafts:approve',
-  'drafts:discard'
+  'drafts:discard',
+  'sync:status',
+  'sync:now',
+  'sync:resolve',
+  'sync:setupDrive',
+  'sync:cancelSignIn',
+  'sync:signInAgain',
+  'sync:pickFolder',
+  'sync:stop',
+  'sync:setOptions',
+  'sync:copies',
+  'sync:restoreCopy',
+  'sync:open',
+  'sync:ackCombined'
 ] as const satisfies readonly Channel[]
 
 // Compile-time check that CHANNELS lists every channel in the contract.
@@ -242,9 +271,12 @@ export interface TallyBridge {
   invoke<C extends Channel>(channel: C, ...args: Req<C> extends void ? [] : [Req<C>]): Promise<Res<C>>
   /** Called when the operating system switches between light and dark. Returns an unsubscribe function. */
   onSystemTheme(listener: (dark: boolean) => void): () => void
+  /** Called whenever sync's status changes. Returns an unsubscribe function. */
+  onSync(listener: (status: SyncStatus) => void): () => void
 }
 
 export const THEME_EVENT = 'tally:system-theme'
+export const SYNC_EVENT = 'tally:sync'
 
 export const RELEASES_URL = 'https://github.com/A1-X1/tally-quizzer/releases'
 export const MAX_CSV_BYTES = 2 * 1024 * 1024

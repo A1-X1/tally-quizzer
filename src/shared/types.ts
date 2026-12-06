@@ -658,3 +658,70 @@ export interface ClaudeStatus {
   /** False on platforms or builds where the server can't run (e.g. unpackaged without a build). */
   available: boolean
 }
+
+// ---------------------------------------------------------------------------
+// Sync between computers
+
+export type SyncMode = 'off' | 'drive' | 'folder'
+
+/**
+ *  idle      set up, nothing checked yet
+ *  syncing   working (see `activity`)
+ *  synced    this computer matches the shared copy
+ *  behind    another computer saved newer progress; take it with "Get it now"
+ *  conflict  both computers changed; the person chooses
+ *  join      first connection to a folder that already has progress; the person chooses
+ *  offline   the folder or Google could not be reached; retried automatically
+ *  signin    Google needs signing in again
+ *  error     something needs attention (see `error`)
+ */
+export type SyncState = 'idle' | 'syncing' | 'synced' | 'behind' | 'conflict' | 'join' | 'offline' | 'signin' | 'error'
+
+export interface SyncDevice {
+  name: string
+  lastSyncAt: string
+  isThis: boolean
+}
+
+export interface SyncSide {
+  device: string
+  quizzes: { title: string; at: string }[]
+  savedAt: string | null
+  counts: DataSummary | null
+}
+
+export interface SyncCopy {
+  rev: string
+  savedAt: string
+  device: string
+  note: string | null
+  counts: DataSummary
+  current: boolean
+}
+
+export interface SyncStatus {
+  mode: SyncMode
+  state: SyncState
+  activity: 'checking' | 'saving' | 'getting' | 'combining' | 'signing-in' | null
+  /** Bumps whenever this computer's data is replaced or combined, so screens reload. */
+  generation: number
+  googleAvailable: boolean
+  email: string | null
+  folder: string | null
+  folderApp: string | null
+  driveUrl: string | null
+  lastSyncAt: string | null
+  lastNote: string | null
+  auto: boolean
+  includeMaterials: boolean
+  keepCopies: boolean
+  materialBytes: number
+  devices: SyncDevice[]
+  /** The other computer with the newest progress, for "Newer progress" and folder warnings. */
+  newestOther: { name: string; at: string } | null
+  here: SyncSide | null
+  there: SyncSide | null
+  error: string | null
+  /** What the last combine added, shown once. */
+  combined: { attempts: number; quizzes: number; modules: number } | null
+}

@@ -1,0 +1,220 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import zlib from 'node:zlib'
+import { describe, expect, it } from 'vitest'
+import { summarise, type DB } from '../../src/main/db/connection'
+import { createBackup, createDataFolder, DATA_FOLDER_NAME, DB_FILE } from '../../src/main/storage'
+import { createModule } from '../../src/main/services/modules'
+import { addMaterial } from '../../src/main/services/materials'
+import { getSession, saveAnswer, startAttempt, submitAttempt } from '../../src/main/services/attempts'
+import { commitImport } from '../../src/main/services/quizzes'
+import { NewerVersionError, SyncEngine, readClock, readHead, type Base } from '../../src/main/sync/engine'
+import { replaceLiveDatabase } from '../../src/main/sync/replace'
+import { FolderStore } from '../../src/main/sync/store'
+import { readSample, tmpDir } from './helpers'
+
+const SETTINGS = { shuffleQuestions: false, shuffleOptions: false, feedback: 'end', timeLimitMinutes: null, marking: 'strict' } as const
+
+class Computer {
+  db: DB
+  dataDir: string
+  base: Base = { rev: null, clock: 0 }
+  engine: SyncEngine
+  constructor(
+    readonly name: string,
+    folder: string,
+    opts: { includeMaterials?: boolean; keepCopies?: number } = {}
+  ) {
+    this.dataDir = path.join(tmpDir(), DATA_FOLDER_NAME)
+    this.db = createDataFolder(this.dataDir, '1.0.0')
+    this.engine = new SyncEngine({
+      store: new FolderStore(folder),
+      db: () => this.db,
+      dataDir: this.dataDir,
+      device: { id: name.toLowerCase().replace(/\W+/g, '-'), name },
+      appVersion: '1.0.0',
+      includeMaterials: opts.includeMaterials ?? false,
+      keepCopies: opts.keepCopies ?? 10,
+      backup: (reason) => createBackup(this.db, this.dataDir, reason),
+      replaceDatabase: async (staged) => {
+        this.db = replaceLiveDatabase(this.db, this.dataDir, staged, '1.0.0')
+      }
+    })
+  }
+
+  /** What Tally does when it syncs on its own: take newer data, save new data, report a clash. */
+  async sync(): Promise<string> {
+    const a = await this.engine.check(this.base)
+    if (a.kind === 'same') return 'same'
+    if (a.kind === 'empty' || a.kind === 'ahead') {
+      const r = await this.engine.push(a.kind === 'ahead' ? a.head : null)
+      if (!r) return 'raced'
+      this.base = r.base
+      return 'pushed'
+    }
+    if (a.kind === 'behind' || a.kind === 'join') {
+      this.base = await this.engine.pull(a.head)
+      return 'pulled'
+    }
+    return a.kind
+  }
+
+  async combine(): Promise<void> {
+    const a = await this.engine.check(this.base)
+    if (a.kind !== 'diverged' && a.kind !== 'join') throw new Error(`expected a clash, got ${a.kind}`)
+    const r = await this.engine.combine(a.head)
+    if (!r) throw new Error('raced')
+    this.base = r.base
+  }
+
+  quizId(title = 'Logic'): number {
+    return this.db.prepare('SELECT id FROM quizzes WHERE title = ?').pluck().get(title) as number
+  }
+
+  take(quizId: number, at: string): void {
+    const id = startAttempt(this.db, { quizId, settings: { ...SETTINGS }, practiceFromAttemptId: null, replaceInProgress: true })
+    for (const q of getSession(this.db, id).questions) {
+      if (q.type !== 'written') saveAnswer(this.db, { attemptId: id, questionId: q.id, selected: [q.options[0].id] })
+    }
+    submitAttempt(this.db, id, at)
+  }
+
+  attempts(): string[] {
+    return (this.db.prepare("SELECT submitted_at FROM attempts WHERE status = 'submitted' ORDER BY submitted_at").pluck().all() as string[]).map((s) =>
+      s.slice(0, 10)
+    )
+  }
+}
+
+function seed(c: Computer): void {
+  const m = createModule(c.db, { name: 'Discrete Mathematics', code: null, colour: 'violet', description: null })
+  commitImport(c.db, { moduleId: m.id, filename: 'logic.csv', text: readSample('example_quiz.csv'), title: 'Logic', mode: 'new', targetQuizId: null })
+}
+
+describe('sync between two computers through a shared folder', () => {
+  it('brings progress across, keeps each computer’s settings, and combines when both changed', async () => {
+    const folder = tmpDir()
+    const home = new Computer('Home desktop', folder)
+    const laptop = new Computer('Library laptop', folder)
+    seed(home)
+    home.db.prepare("INSERT INTO settings (key, value) VALUES ('theme', 'dark')").run()
+    laptop.db.prepare("INSERT INTO settings (key, value) VALUES ('theme', 'light')").run()
+
+    expect(await home.sync()).toBe('pushed')
+    expect(await home.sync()).toBe('same')
+
+    // The laptop joins and takes the home computer's data.
+    expect((await laptop.engine.check(laptop.base)).kind).toBe('join')
+    expect(await laptop.sync()).toBe('pulled')
+    expect(summarise(laptop.db).quizzes).toBe(1)
+    expect(laptop.db.prepare("SELECT value FROM settings WHERE key = 'theme'").pluck().get()).toBe('light')
+    expect(await laptop.sync()).toBe('same')
+
+    // A quiz on the laptop reaches home.
+    laptop.take(laptop.quizId(), '2026-11-02T10:00:00.000Z')
+    expect(await laptop.sync()).toBe('pushed')
+    expect(await home.sync()).toBe('pulled')
+    expect(home.attempts()).toEqual(['2026-11-02'])
+    expect(home.db.prepare("SELECT value FROM settings WHERE key = 'theme'").pluck().get()).toBe('dark')
+
+    // Both study before syncing: the second to sync is told, and combines.
+    home.take(home.quizId(), '2026-11-04T10:00:00.000Z')
+    laptop.take(laptop.quizId(), '2026-11-03T10:00:00.000Z')
+    expect(await home.sync()).toBe('pushed')
+    expect(await laptop.sync()).toBe('diverged')
+    await laptop.combine()
+    expect(laptop.attempts()).toEqual(['2026-11-02', '2026-11-03', '2026-11-04'])
+    expect(await home.sync()).toBe('pulled')
+    expect(home.attempts()).toEqual(['2026-11-02', '2026-11-03', '2026-11-04'])
+    expect(home.db.prepare('SELECT attempt_number FROM attempts ORDER BY submitted_at').pluck().all()).toEqual([1, 2, 3])
+
+    // Each sync left a backup of what was replaced.
+    expect(fs.readdirSync(path.join(home.dataDir, 'backups')).some((f) => f.includes('pre-sync'))).toBe(true)
+    const devices = await home.engine.devices()
+    expect(devices.map((d) => d.name).sort()).toEqual(['Home desktop', 'Library laptop'])
+    const head = await readHead(home.engine.store)
+    // The copy saved after combining brought nothing newer than the home computer's last quiz.
+    expect(head?.note).toBeNull()
+    expect(head?.history.filter((h) => h.note === 'after you finished “Logic”').map((h) => h.deviceName)).toEqual([
+      'Home desktop',
+      'Library laptop'
+    ])
+  })
+
+  it('does not overwrite a copy another computer saved while this one was uploading', async () => {
+    const folder = tmpDir()
+    const home = new Computer('Home', folder)
+    const laptop = new Computer('Laptop', folder)
+    seed(home)
+    await home.sync()
+    await laptop.sync()
+    const stale = await readHead(laptop.engine.store)
+    home.take(home.quizId(), '2026-11-02T10:00:00.000Z')
+    await home.sync()
+    laptop.take(laptop.quizId(), '2026-11-03T10:00:00.000Z')
+    expect(await laptop.engine.push(stale)).toBeNull()
+    expect((await laptop.engine.check(laptop.base)).kind).toBe('diverged')
+  })
+
+  it('keeps the requested number of earlier copies', async () => {
+    const folder = tmpDir()
+    const home = new Computer('Home', folder, { keepCopies: 2 })
+    seed(home)
+    for (let i = 0; i < 5; i++) {
+      home.take(home.quizId(), `2026-11-0${i + 1}T10:00:00.000Z`)
+      // Make earlier snapshots look old enough to remove.
+      for (const f of fs.readdirSync(folder)) fs.utimesSync(path.join(folder, f), new Date(0), new Date(0))
+      await home.sync()
+    }
+    const snapshots = fs.readdirSync(folder).filter((f) => f.startsWith('snapshot-'))
+    expect(snapshots).toHaveLength(3)
+    const head = (await readHead(home.engine.store))!
+    expect(snapshots).toContain(head.snapshot)
+  })
+
+  it('copies study files when asked, and checks them on arrival', async () => {
+    const folder = tmpDir()
+    const home = new Computer('Home', folder, { includeMaterials: true })
+    const laptop = new Computer('Laptop', folder)
+    const m = createModule(home.db, { name: 'Biology', code: null, colour: 'teal', description: null })
+    await addMaterial(home.db, home.dataDir, m.id, 'week1.txt', new TextEncoder().encode('Cells have membranes.'))
+    await home.sync()
+    expect(fs.readdirSync(folder).filter((f) => f.startsWith('material-'))).toHaveLength(1)
+    await laptop.sync()
+    expect(fs.readFileSync(path.join(laptop.dataDir, 'materials', 'Biology', 'week1.txt'), 'utf8')).toBe('Cells have membranes.')
+  })
+
+  it('refuses a copy from a newer version of Tally and leaves this computer as it was', async () => {
+    const folder = tmpDir()
+    const home = new Computer('Home', folder)
+    const laptop = new Computer('Laptop', folder)
+    seed(home)
+    await home.sync()
+    const head = (await readHead(home.engine.store))!
+    // Pretend the snapshot came from a future schema.
+    const raw = zlib.gunzipSync(fs.readFileSync(path.join(folder, head.snapshot)))
+    const tmp = path.join(tmpDir(), DB_FILE)
+    fs.writeFileSync(tmp, raw)
+    const Database = (await import('better-sqlite3')).default
+    const f = new Database(tmp)
+    f.pragma('user_version = 99')
+    f.close()
+    fs.writeFileSync(path.join(folder, head.snapshot), zlib.gzipSync(fs.readFileSync(tmp)))
+    await expect(laptop.sync()).rejects.toBeInstanceOf(NewerVersionError)
+    expect(summarise(laptop.db).quizzes).toBe(0)
+    expect(fs.readdirSync(laptop.dataDir).filter((f) => f.startsWith('incoming-'))).toEqual([])
+  })
+
+  it('counts any change as something to sync, but not settings', async () => {
+    const folder = tmpDir()
+    const home = new Computer('Home', folder)
+    seed(home)
+    await home.sync()
+    const before = readClock(home.db)
+    home.db.prepare("INSERT INTO settings (key, value) VALUES ('theme', 'dark')").run()
+    expect(readClock(home.db)).toBe(before)
+    expect(await home.sync()).toBe('same')
+    home.db.prepare('UPDATE modules SET description = ?').run('Logic and sets')
+    expect(await home.sync()).toBe('pushed')
+  })
+})

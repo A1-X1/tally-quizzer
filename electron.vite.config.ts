@@ -24,7 +24,14 @@ export default defineConfig({
       // mcp.js is Tally's MCP server, run by Claude apps on Tally's own Node runtime.
       rollupOptions: { input: { index: resolve(__dirname, 'src/main/index.ts'), mcp: resolve(__dirname, 'src/main/mcp/index.ts') } }
     },
-    define: { __TALLY_VERSION__: JSON.stringify(pkg.version) }
+    define: {
+      __TALLY_VERSION__: JSON.stringify(pkg.version),
+      // Tally's Google sign-in client for Drive sync, supplied by the release build. For a desktop
+      // app Google treats the "secret" as public; it is not a credential. Builds without it offer
+      // folder sync only.
+      __GOOGLE_CLIENT_ID__: JSON.stringify(process.env.TALLY_GOOGLE_CLIENT_ID ?? ''),
+      __GOOGLE_CLIENT_SECRET__: JSON.stringify(process.env.TALLY_GOOGLE_CLIENT_SECRET ?? '')
+    }
   },
   preload: {
     build: {

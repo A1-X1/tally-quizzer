@@ -89,3 +89,23 @@ export function band(pct: number | null): 'good' | 'mid' | 'low' | 'none' {
   if (pct >= 50) return 'mid'
   return 'low'
 }
+
+/** "just now", "2 minutes ago", "today at 14:05", "yesterday at 16:40", "3 Dec at 09:12". */
+export function fmtAgo(iso: string | null, now = new Date()): string {
+  if (!iso) return 'never'
+  const d = new Date(iso)
+  const mins = Math.floor((now.getTime() - d.getTime()) / 60_000)
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins} ${mins === 1 ? 'minute' : 'minutes'} ago`
+  const rel = fmtRelative(iso, now)
+  const time = timeFmt.format(d)
+  if (rel === 'Today') return `today at ${time}`
+  if (rel === 'Yesterday') return `yesterday at ${time}`
+  return `${shortDateFmt.format(d)} at ${time}`
+}
+
+/** 88_080_384 → "84 MB" */
+export function fmtSize(n: number): string {
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`
+  return `${Math.round(n / 1024 / 1024)} MB`
+}

@@ -51,6 +51,7 @@ import { aiSettings, forgetKey, loadKey, saveKey, setAiMarking, setModel } from 
 import { verifyKey } from './ai/openrouter'
 import { MAX_SOURCE_BYTES, SOURCE_EXTENSIONS } from './ai/extract'
 import type { DB } from './db/connection'
+import { sync } from './sync/service'
 
 /** Whether an attempt asked for AI marking and a key is available to do it. */
 function attemptUsesAi(db: DB, attemptId: number): boolean {
@@ -216,6 +217,7 @@ export function registerIpc(): void {
     const db = createDataFolder(now.dataDir, app.getVersion())
     adopt(db, now.dataDir, true)
     await afterOpen()
+    sync.start()
     return bootState()
   })
   handle('setup:useExisting', z.object({ token: z.string().max(64) }).strict(), async (req) => {
@@ -229,11 +231,13 @@ export function registerIpc(): void {
       ? { fromVersion: res.upgrade.fromVersion, toVersion: res.upgrade.toVersion, backup: res.upgrade.backup }
       : null
     await afterOpen()
+    sync.start()
     return bootState()
   })
   handle('setup:retry', null, async () => {
     const s = tryOpenConfigured()
     if (s.kind === 'ready') await afterOpen()
+    sync.start()
     return s
   })
 
@@ -375,9 +379,21 @@ export function registerIpc(): void {
         replaceInProgress: z.boolean()
       })
       .strict(),
-    (req) => {
+    async (req) => {
+      // Take newer progress from another computer first. A new copy can number things
+      // differently, so the quiz is found again by its uid.
+      const uidOf = (table: 'quizzes' | 'attempts', rowId: number | null): string | null =>
+        rowId === null ? null : ((requireDb().db.prepare(`SELECT uid FROM ${table} WHERE id = ?`).pluck().get(rowId) as string | undefined) ?? null)
+      const quizUid = uidOf('quizzes', req.quizId)
+      const practiceUid = uidOf('attempts', req.practiceFromAttemptId)
+      await sync.beforeQuiz()
       const { db } = requireDb()
-      const attemptId = attempts.startAttempt(db, req)
+      const idOf = (table: 'quizzes' | 'attempts', uid: string | null, fallback: number | null): number | null =>
+        uid === null ? fallback : ((db.prepare(`SELECT id FROM ${table} WHERE uid = ?`).pluck().get(uid) as number | undefined) ?? fallback)
+      const quizId = idOf('quizzes', quizUid, req.quizId) as number
+      const practiceFromAttemptId = idOf('attempts', practiceUid, req.practiceFromAttemptId)
+      const attemptId = attempts.startAttempt(db, { ...req, quizId, practiceFromAttemptId })
+      sync.noteQuizActivity()
       return attempts.getSession(db, attemptId)
     }
   )
@@ -437,7 +453,10 @@ export function registerIpc(): void {
         visit: z.boolean().optional()
       })
       .strict(),
-    (req) => attempts.tick(requireDb().db, req)
+    (req) => {
+      sync.noteQuizActivity()
+      attempts.tick(requireDb().db, req)
+    }
   )
   handle('attempts:submit', z.object({ id }).strict(), async (req) => {
     const { db } = requireDb()
@@ -446,9 +465,13 @@ export function registerIpc(): void {
       // Any answer the AI cannot mark stays pending for the student to mark.
       await ai.markAll(db, req.id).catch(() => undefined)
     }
+    sync.afterQuiz()
     return attempts.getResult(db, req.id)
   })
-  handle('attempts:abandon', z.object({ id }).strict(), (req) => attempts.abandonAttempt(requireDb().db, req.id))
+  handle('attempts:abandon', z.object({ id }).strict(), (req) => {
+    attempts.abandonAttempt(requireDb().db, req.id)
+    sync.afterQuiz()
+  })
   handle('attempts:result', z.object({ id }).strict(), (req) => attempts.getResult(requireDb().db, req.id))
   handle('attempts:inProgress', null, () => attempts.inProgress(requireDb().db))
 
@@ -775,6 +798,7 @@ export function registerIpc(): void {
     const oldDir = dataDir
     adopt(opened, target, true)
     removeOldData(oldDir)
+    sync.dataMoved(target)
     return { moved: true, dataDir: target }
   })
   handle('data:pickRestore', null, async (_r, e) => {
@@ -829,8 +853,32 @@ export function registerIpc(): void {
       adopt(openDatabase(live), dataDir, false)
       throw new UserError(`The restored data could not be opened, so your previous data was put back. (${String(err)})`)
     }
+    sync.markChanged()
     return { restored: true, backup }
   })
+
+  // ----- Sync -----
+  handle('sync:status', null, () => sync.getStatus())
+  handle('sync:now', null, () => sync.sync({ pull: true, reason: 'now' }))
+  handle('sync:resolve', z.object({ choice: z.enum(['combine', 'keep-local', 'replace']) }).strict(), (req) => sync.resolve(req.choice))
+  handle('sync:setupDrive', null, () => sync.setupDrive())
+  handle('sync:cancelSignIn', null, () => sync.cancelSignIn())
+  handle('sync:signInAgain', null, () => sync.signInAgain())
+  handle('sync:pickFolder', null, async (_r, e) => {
+    const picked = await pickFolder(e, 'Choose a folder your sync app keeps up to date')
+    if (!picked) return null
+    return sync.setupFolder(picked)
+  })
+  handle('sync:stop', null, () => sync.stop())
+  handle(
+    'sync:setOptions',
+    z.object({ auto: z.boolean().optional(), includeMaterials: z.boolean().optional(), keepCopies: z.boolean().optional() }).strict(),
+    (req) => sync.setOptions(req)
+  )
+  handle('sync:copies', null, () => sync.copies())
+  handle('sync:restoreCopy', z.object({ rev: z.string().uuid() }).strict(), (req) => sync.restoreCopy(req.rev))
+  handle('sync:open', null, () => sync.openTarget())
+  handle('sync:ackCombined', null, () => sync.acknowledgeCombined())
 
   // ----- Help -----
   handle('help:saveSample', z.object({ which: z.enum(['template', 'example']) }).strict(), async (req, e) => {
