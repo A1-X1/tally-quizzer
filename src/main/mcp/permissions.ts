@@ -1,0 +1,50 @@
+import type { DB } from '../db/connection'
+import { nowIso } from '../db/connection'
+import type { McpPermissions } from '../../shared/types'
+
+/**
+ * Settings shared by the app and the MCP server process. Both read them from the
+ * database, so a change in Tally's settings applies to Claude's next request.
+ */
+const KEYS: Record<keyof McpPermissions, string> = {
+  progress: 'mcp_progress',
+  materials: 'mcp_materials',
+  createQuiz: 'mcp_create_quiz',
+  addMaterial: 'mcp_add_material'
+}
+
+export const DEFAULT_PERMISSIONS: McpPermissions = { progress: true, materials: true, createQuiz: false, addMaterial: false }
+
+function get(db: DB, key: string): string | undefined {
+  return db.prepare('SELECT value FROM settings WHERE key = ?').pluck().get(key) as string | undefined
+}
+
+function set(db: DB, key: string, value: string): void {
+  db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value)
+}
+
+export function readPermissions(db: DB): McpPermissions {
+  const out = { ...DEFAULT_PERMISSIONS }
+  for (const k of Object.keys(KEYS) as (keyof McpPermissions)[]) {
+    const v = get(db, KEYS[k])
+    if (v === '1' || v === '0') out[k] = v === '1'
+  }
+  return out
+}
+
+export function writePermissions(db: DB, p: Partial<McpPermissions>): McpPermissions {
+  for (const k of Object.keys(KEYS) as (keyof McpPermissions)[]) {
+    if (typeof p[k] === 'boolean') set(db, KEYS[k], p[k] ? '1' : '0')
+  }
+  return readPermissions(db)
+}
+
+/** Recorded by the server each time a Claude app connects, so the app can show it as connected. */
+export function recordConnection(db: DB, client: string): void {
+  set(db, 'mcp_last_seen', nowIso())
+  set(db, 'mcp_last_client', client.slice(0, 80))
+}
+
+export function lastConnection(db: DB): { at: string | null; client: string | null } {
+  return { at: get(db, 'mcp_last_seen') ?? null, client: get(db, 'mcp_last_client') ?? null }
+}

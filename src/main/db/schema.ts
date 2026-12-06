@@ -186,6 +186,24 @@ export const MIGRATIONS: ((db: Database.Database) => void)[] = [
 
       ALTER TABLE quiz_versions ADD COLUMN generation_json TEXT;
     `)
+  },
+  // 5: quizzes written outside the app (by Claude, through Tally's MCP server) wait here as
+  // drafts until the student reviews them. Nothing in a draft counts until it is added.
+  (db) => {
+    db.exec(`
+      CREATE TABLE quiz_drafts (
+        id INTEGER PRIMARY KEY,
+        module_id INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        csv_text TEXT NOT NULL,
+        question_count INTEGER NOT NULL,
+        source TEXT NOT NULL,
+        material_ids_json TEXT NOT NULL DEFAULT '[]',
+        note TEXT,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX quiz_drafts_module ON quiz_drafts(module_id);
+    `)
   }
 ]
 

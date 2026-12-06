@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import { CSP } from './src/main/window-csp'
+import pkg from './package.json'
 
 /** Add the Content Security Policy as a meta tag in production builds. */
 function cspMeta(): Plugin {
@@ -20,8 +21,10 @@ export default defineConfig({
     build: {
       // unpdf is ESM-only, so it is bundled into the main process; everything else stays external.
       externalizeDeps: { exclude: ['unpdf'] },
-      rollupOptions: { input: { index: resolve(__dirname, 'src/main/index.ts') } }
-    }
+      // mcp.js is Tally's MCP server, run by Claude apps on Tally's own Node runtime.
+      rollupOptions: { input: { index: resolve(__dirname, 'src/main/index.ts'), mcp: resolve(__dirname, 'src/main/mcp/index.ts') } }
+    },
+    define: { __TALLY_VERSION__: JSON.stringify(pkg.version) }
   },
   preload: {
     build: {
