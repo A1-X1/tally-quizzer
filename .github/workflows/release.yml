@@ -76,7 +76,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # The Google sign-in client for Drive sync. If the secrets are not set, the build offers folder sync only.
       - run: npm run build
+        env:
+          TALLY_GOOGLE_CLIENT_ID: ${{ secrets.TALLY_GOOGLE_CLIENT_ID }}
+          TALLY_GOOGLE_CLIENT_SECRET: ${{ secrets.TALLY_GOOGLE_CLIENT_SECRET }}
       # Each OS builds natively on its own runner; nothing is cross-compiled.
       - run: npx electron-builder ${{ matrix.builder }} --publish never
         env:

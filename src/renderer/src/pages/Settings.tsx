@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { RestoreCheck, UpdateInfo } from '../../../shared/types'
 import { Toggle } from '../components/ui'
 import { AiConnection } from '../components/AiSetup'
 import { ClaudeSettings } from '../components/Claude'
+import { SyncSettings } from '../components/Sync'
 import { api, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
 import { Dialog, ErrorNote, Loading, Segmented, useLoad, useToast } from '../components/ui'
@@ -15,10 +16,14 @@ const REASONS: Record<string, string> = {
   'pre-delete': 'Before deleting',
   'pre-restore': 'Before restoring',
   'pre-move': 'Before moving',
-  'pre-upgrade': 'Before updating'
+  'pre-upgrade': 'Before updating',
+  'pre-sync': 'Before syncing'
 }
 
-export function SettingsPage({ onDataChanged }: { onDataChanged: () => void }) {
+export function SettingsPage({ onDataChanged, section = null }: { onDataChanged: () => void; section?: string | null }) {
+  useEffect(() => {
+    if (section) document.getElementById(`settings-${section}`)?.scrollIntoView({ block: 'start' })
+  }, [section])
   const { pref, setPref } = useTheme()
   const { data: info, error, reload } = useLoad(() => api('data:info'), [])
   const { data: version } = useLoad(() => api('app:version'), [])
@@ -65,6 +70,13 @@ export function SettingsPage({ onDataChanged }: { onDataChanged: () => void }) {
               ]}
             />
           </div>
+        </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="s-sync" id="settings-sync">
+        <h2 id="s-sync" className="settings-h">Sync</h2>
+        <div>
+          <SyncSettings />
         </div>
       </section>
 

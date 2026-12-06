@@ -98,7 +98,10 @@ function saveRefreshToken(token: string | null): void {
 
 function loadRefreshToken(): string | null {
   try {
-    const raw = JSON.parse(fs.readFileSync(authFile(), 'utf8')) as { enc?: string; plain?: string }
+    const raw = JSON.parse(fs.readFileSync(authFile(), 'utf8')) as {
+      enc?: string
+      plain?: string
+    }
     if (raw.plain) return raw.plain
     if (raw.enc) return safeStorage.decryptString(Buffer.from(raw.enc, 'base64'))
   } catch {
@@ -201,7 +204,8 @@ class SyncService {
   getStatus(): SyncStatus {
     if (ctx.db) {
       try {
-        this.status.materialBytes = (ctx.db.prepare('SELECT COALESCE(SUM(bytes), 0) FROM materials WHERE copy_name IS NOT NULL').pluck().get() as number) ?? 0
+        this.status.materialBytes =
+          (ctx.db.prepare('SELECT COALESCE(SUM(bytes), 0) FROM materials WHERE copy_name IS NOT NULL').pluck().get() as number) ?? 0
       } catch {
         /* closed mid-swap */
       }
@@ -382,7 +386,11 @@ class SyncService {
     return this.serial(async () => {
       if (!this.configured || !ctx.db) return this.getStatus()
       this.lastCheck = Date.now()
-      this.set({ state: 'syncing', activity: opts.reason === 'save' ? 'saving' : 'checking', error: null })
+      this.set({
+        state: 'syncing',
+        activity: opts.reason === 'save' ? 'saving' : 'checking',
+        error: null
+      })
       try {
         const engine = this.eng()
         const a = await engine.check(this.cfg.base)
@@ -416,7 +424,11 @@ class SyncService {
       }
       case 'behind':
         if (!pull) {
-          this.set({ state: 'behind', activity: null, newestOther: { name: a.head.device.name, at: a.head.savedAt } })
+          this.set({
+            state: 'behind',
+            activity: null,
+            newestOther: { name: a.head.device.name, at: a.head.savedAt }
+          })
           return
         }
         this.set({ activity: 'getting' })
@@ -461,9 +473,25 @@ class SyncService {
       .filter((r) => !theirUids.has(r.uid) && (state === 'join' || r.at > since))
       .map((r) => ({ title: r.title, at: r.at }))
     const thereQuizzes = head.recent.filter((r) => !localUids.has(r.uid)).map((r) => ({ title: r.title, at: r.at }))
-    const here: SyncSide = { device: computerName(), quizzes: hereQuizzes, savedAt: null, counts: summarise(db) }
-    const there: SyncSide = { device: head.device.name, quizzes: thereQuizzes, savedAt: head.savedAt, counts: head.counts }
-    this.set({ state, activity: null, here, there, newestOther: { name: head.device.name, at: head.savedAt } })
+    const here: SyncSide = {
+      device: computerName(),
+      quizzes: hereQuizzes,
+      savedAt: null,
+      counts: summarise(db)
+    }
+    const there: SyncSide = {
+      device: head.device.name,
+      quizzes: thereQuizzes,
+      savedAt: head.savedAt,
+      counts: head.counts
+    }
+    this.set({
+      state,
+      activity: null,
+      here,
+      there,
+      newestOther: { name: head.device.name, at: head.savedAt }
+    })
   }
 
   private fail(e: unknown): void {
@@ -484,9 +512,16 @@ class SyncService {
     if (!this.configured || !this.engine) return
     try {
       const list = await this.engine.devices()
-      const devices: SyncDevice[] = list.map((d) => ({ name: d.name, lastSyncAt: d.lastSyncAt, isThis: d.id === this.cfg.deviceId }))
+      const devices: SyncDevice[] = list.map((d) => ({
+        name: d.name,
+        lastSyncAt: d.lastSyncAt,
+        isThis: d.id === this.cfg.deviceId
+      }))
       const other = list.find((d) => d.id !== this.cfg.deviceId)
-      this.set({ devices, newestOther: this.status.newestOther ?? (other ? { name: other.name, at: other.lastSyncAt } : null) })
+      this.set({
+        devices,
+        newestOther: this.status.newestOther ?? (other ? { name: other.name, at: other.lastSyncAt } : null)
+      })
     } catch {
       /* keep the last list */
     }
@@ -516,7 +551,13 @@ class SyncService {
           if (!r) throw new OfflineError('Another computer saved at the same moment. Try again.')
           this.cfg.base = r.base
           this.synced(r.head, true)
-          this.set({ combined: { attempts: r.report.attempts + r.report.updatedAttempts, quizzes: r.report.quizzes, modules: r.report.modules } })
+          this.set({
+            combined: {
+              attempts: r.report.attempts + r.report.updatedAttempts,
+              quizzes: r.report.quizzes,
+              modules: r.report.modules
+            }
+          })
         } else {
           this.set({ state: 'syncing', activity: 'saving' })
           const r = await engine.push(head)
@@ -537,7 +578,8 @@ class SyncService {
 
   /** Use a folder kept in sync by another app. `picked` is the folder chosen in the dialog. */
   async setupFolder(picked: string): Promise<SyncStatus> {
-    const dir = path.basename(picked) === SYNC_FOLDER_NAME || fs.existsSync(path.join(picked, 'state.json')) ? picked : path.join(picked, SYNC_FOLDER_NAME)
+    const dir =
+      path.basename(picked) === SYNC_FOLDER_NAME || fs.existsSync(path.join(picked, 'state.json')) ? picked : path.join(picked, SYNC_FOLDER_NAME)
     if (ctx.dataDir) {
       const rel = path.relative(path.resolve(ctx.dataDir), path.resolve(dir))
       const relBack = path.relative(path.resolve(dir), path.resolve(ctx.dataDir))
@@ -547,7 +589,7 @@ class SyncService {
     }
     fs.mkdirSync(dir, { recursive: true })
     this.begin('folder', { folder: dir })
-    return this.sync({ pull: false, reason: 'now' })
+    return this.sync({ pull: true, reason: 'now' })
   }
 
   /** Sign in with Google in the browser, then use the Tally sync folder in Drive. */
@@ -566,14 +608,17 @@ class SyncService {
       if (!store) throw new Error('Tally could not make its folder in your Drive.')
       saveRefreshToken(tokens.refreshToken)
       this.auth = auth
-      this.begin('drive', { driveFolderId: store.folderId, email: tokens.email })
+      this.begin('drive', {
+        driveFolderId: store.folderId,
+        email: tokens.email
+      })
     } catch (e) {
       this.set({ activity: null })
       throw e instanceof OfflineError || e instanceof Error ? new UserError(e.message) : e
     } finally {
       if (this.signInAbort === abort) this.signInAbort = null
     }
-    return this.sync({ pull: false, reason: 'now' })
+    return this.sync({ pull: true, reason: 'now' })
   }
 
   cancelSignIn(): void {
@@ -591,7 +636,7 @@ class SyncService {
       this.cfg.base = { rev: null, clock: -1 }
       this.save()
     }
-    return this.sync({ pull: false, reason: 'now' })
+    return this.sync({ pull: true, reason: 'now' })
   }
 
   private begin(mode: 'drive' | 'folder', patch: Partial<SyncConfig>): void {
@@ -620,7 +665,16 @@ class SyncService {
     }
     this.engine = null
     this.save()
-    this.set({ state: 'idle', activity: null, error: null, devices: [], newestOther: null, here: null, there: null, combined: null })
+    this.set({
+      state: 'idle',
+      activity: null,
+      error: null,
+      devices: [],
+      newestOther: null,
+      here: null,
+      there: null,
+      combined: null
+    })
     if (!this.timer) {
       this.timer = setInterval(() => void this.tick(), 30_000)
       this.timer.unref?.()
@@ -635,7 +689,13 @@ class SyncService {
       this.auth = null
       this.engine = null
       const deviceId = this.cfg.deviceId
-      this.cfg = { ...defaults(), deviceId, auto: this.cfg.auto, includeMaterials: this.cfg.includeMaterials, keepCopies: this.cfg.keepCopies }
+      this.cfg = {
+        ...defaults(),
+        deviceId,
+        auto: this.cfg.auto,
+        includeMaterials: this.cfg.includeMaterials,
+        keepCopies: this.cfg.keepCopies
+      }
       this.save()
       this.set({ ...this.blankStatus(), generation: this.status.generation })
       return this.getStatus()
@@ -672,7 +732,14 @@ class SyncService {
     const names = new Set((await engine.store.list()).map((f) => f.name))
     return head.history
       .filter((h) => names.has(h.snapshot))
-      .map((h) => ({ rev: h.rev, savedAt: h.savedAt, device: h.deviceName, note: h.note, counts: h.counts, current: h.rev === head.rev }))
+      .map((h) => ({
+        rev: h.rev,
+        savedAt: h.savedAt,
+        device: h.deviceName,
+        note: h.note,
+        counts: h.counts,
+        current: h.rev === head.rev
+      }))
   }
 
   restoreCopy(rev: string): Promise<SyncStatus> {

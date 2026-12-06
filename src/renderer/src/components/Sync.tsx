@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import type { SyncCopy, SyncSide, SyncStatus } from '../../../shared/types'
 import { api, errorMessage, platform } from '../api'
 import { fmtAgo, fmtSize, plural } from '../lib/format'
-import { href, navigate, useRoute } from '../lib/router'
+import { go, useRoute } from '../lib/router'
 import { GoogleLogo } from './Brand'
 import { Icon } from './Icon'
 import { Dialog, ErrorNote, Toggle, useToast } from './ui'
@@ -10,7 +10,13 @@ import { Dialog, ErrorNote, Toggle, useToast } from './ui'
 // ---------------------------------------------------------------------------
 // Status, shared by the sidebar, Settings and the dialogs
 
-const SyncCtx = createContext<{ status: SyncStatus | null; set: (s: SyncStatus) => void; ask: () => void; asking: boolean; dismiss: () => void }>({
+const SyncCtx = createContext<{
+  status: SyncStatus | null
+  set: (s: SyncStatus) => void
+  ask: () => void
+  asking: boolean
+  dismiss: () => void
+}>({
   status: null,
   set: () => undefined,
   ask: () => undefined,
@@ -51,7 +57,11 @@ const capital = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1)
 
 type Tone = 'good' | 'busy' | 'accent' | 'quiet' | 'warn'
 
-function sidebarText(s: SyncStatus): { title: string; sub: string; tone: Tone } {
+function sidebarText(s: SyncStatus): {
+  title: string
+  sub: string
+  tone: Tone
+} {
   switch (s.state) {
     case 'syncing': {
       const sub =
@@ -65,7 +75,11 @@ function sidebarText(s: SyncStatus): { title: string; sub: string; tone: Tone } 
       return { title: 'Syncing…', sub, tone: 'busy' }
     }
     case 'synced':
-      return { title: `Synced to ${where(s)}`, sub: capital(fmtAgo(s.lastSyncAt)), tone: 'good' }
+      return {
+        title: `Synced to ${where(s)}`,
+        sub: capital(fmtAgo(s.lastSyncAt)),
+        tone: 'good'
+      }
     case 'behind':
       return {
         title: s.mode === 'drive' ? 'Newer progress on Drive' : 'Newer progress in your folder',
@@ -73,19 +87,43 @@ function sidebarText(s: SyncStatus): { title: string; sub: string; tone: Tone } 
         tone: 'accent'
       }
     case 'conflict':
-      return { title: 'Both computers have new progress', sub: 'Choose what to keep', tone: 'accent' }
+      return {
+        title: 'Both computers have new progress',
+        sub: 'Choose what to keep',
+        tone: 'accent'
+      }
     case 'join':
-      return { title: 'Progress found', sub: 'Choose what to keep', tone: 'accent' }
+      return {
+        title: 'Progress found',
+        sub: 'Choose what to keep',
+        tone: 'accent'
+      }
     case 'offline':
       return s.mode === 'folder'
-        ? { title: 'Sync folder not found', sub: 'Will sync when it’s back', tone: 'quiet' }
-        : { title: 'Offline', sub: 'Will sync when you reconnect', tone: 'quiet' }
+        ? {
+            title: 'Sync folder not found',
+            sub: 'Will sync when it’s back',
+            tone: 'quiet'
+          }
+        : {
+            title: 'Offline',
+            sub: 'Will sync when you reconnect',
+            tone: 'quiet'
+          }
     case 'signin':
-      return { title: 'Sync paused', sub: 'Sign in to Google again', tone: 'warn' }
+      return {
+        title: 'Sync paused',
+        sub: 'Sign in to Google again',
+        tone: 'warn'
+      }
     case 'error':
       return { title: 'Sync stopped', sub: 'See Settings', tone: 'warn' }
     default:
-      return { title: `Sync with ${where(s)}`, sub: 'Not synced yet', tone: 'quiet' }
+      return {
+        title: `Sync with ${where(s)}`,
+        sub: 'Not synced yet',
+        tone: 'quiet'
+      }
   }
 }
 
@@ -107,7 +145,7 @@ export function SyncSidebar() {
         toast(errorMessage(e), 'bad')
       }
     } else if (status.state === 'conflict' || status.state === 'join') ask()
-    else navigate({ name: 'settings', section: 'sync' })
+    else go({ name: 'settings', section: 'sync' })
   }
   return (
     <button type="button" className={`sync-chip tone-${t.tone}`} onClick={onClick} data-testid="sync-sidebar">
@@ -157,13 +195,18 @@ export function SyncDialogs() {
     if (lastGeneration.current !== null && status.generation > lastGeneration.current) {
       if (status.combined) {
         const c = status.combined
-        toast(c.attempts || c.quizzes || c.modules ? `Combined. Added ${plural(c.attempts, 'attempt')} and ${plural(c.quizzes, 'quiz', 'quizzes')} from ${status.newestOther?.name ?? 'your other computer'}.` : 'Combined. Everything was already here.', 'good')
+        toast(
+          c.attempts || c.quizzes || c.modules
+            ? `Combined. Added ${plural(c.attempts, 'attempt')} and ${plural(c.quizzes, 'quiz', 'quizzes')} from ${status.newestOther?.name ?? 'your other computer'}.`
+            : 'Combined. Everything was already here.',
+          'good'
+        )
         void api('sync:ackCombined')
       } else if (status.newestOther) {
         toast(`Updated with progress from ${status.newestOther.name}.`, 'good')
       }
       const keep = ['dashboard', 'modules', 'history', 'help', 'settings', 'attempt']
-      if (!keep.includes(route.name)) navigate({ name: 'dashboard' })
+      if (!keep.includes(route.name)) go({ name: 'dashboard' })
       else window.dispatchEvent(new Event('tally:data-replaced'))
     }
     lastGeneration.current = status.generation
@@ -227,7 +270,8 @@ export function SyncDialogs() {
         ) : null}
         {mine ? (
           <p className="muted">
-            This computer already has {plural(mine.modules, 'module')}, {plural(mine.quizzes, 'quiz', 'quizzes')} and {plural(mine.attempts, 'attempt')}.
+            This computer already has {plural(mine.modules, 'module')}, {plural(mine.quizzes, 'quiz', 'quizzes')} and{' '}
+            {plural(mine.attempts, 'attempt')}.
           </p>
         ) : null}
       </Dialog>
@@ -338,7 +382,14 @@ function SetupChoice({ status }: { status: SyncStatus }) {
       <h3 className="settings-sub">How do you want to sync?</h3>
       <div className="method-cards" role="radiogroup" aria-label="How to sync">
         {status.googleAvailable ? (
-          <button type="button" role="radio" aria-checked={method === 'drive'} className={method === 'drive' ? 'method-card is-on' : 'method-card'} onClick={() => setMethod('drive')} data-testid="sync-method-drive">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={method === 'drive'}
+            className={method === 'drive' ? 'method-card is-on' : 'method-card'}
+            onClick={() => setMethod('drive')}
+            data-testid="sync-method-drive"
+          >
             <span className="path-tag">Recommended</span>
             <span className="method-title method-title-brand">
               <GoogleLogo size={20} />
@@ -347,7 +398,14 @@ function SetupChoice({ status }: { status: SyncStatus }) {
             <span className="method-body">Sign in once and Tally does the rest. Nothing else to install.</span>
           </button>
         ) : null}
-        <button type="button" role="radio" aria-checked={method === 'folder'} className={method === 'folder' ? 'method-card is-on' : 'method-card'} onClick={() => setMethod('folder')} data-testid="sync-method-folder">
+        <button
+          type="button"
+          role="radio"
+          aria-checked={method === 'folder'}
+          className={method === 'folder' ? 'method-card is-on' : 'method-card'}
+          onClick={() => setMethod('folder')}
+          data-testid="sync-method-folder"
+        >
           <span className="method-title method-title-brand">
             <Icon name="folder" size={20} />A folder you already sync
           </span>
@@ -360,7 +418,7 @@ function SetupChoice({ status }: { status: SyncStatus }) {
       {method === 'drive' ? (
         <div className="sync-how">
           <h3 className="settings-sub">What happens when you sign in</h3>
-          <ol className="steps">
+          <ol className="sync-steps">
             <li>Your browser opens Google’s sign-in page. Choose your account and allow access.</li>
             <li>Tally makes a folder called “Tally sync” in your Drive. It can only see that folder, never your other files.</li>
             <li>A copy of your progress is uploaded. On your other computer, sign in with the same account to pick it up.</li>
@@ -377,8 +435,8 @@ function SetupChoice({ status }: { status: SyncStatus }) {
       ) : (
         <div className="sync-how">
           <p className="muted">
-            Tally saves a complete copy of your progress into a “Tally sync” folder inside the one you choose, and your sync app carries it to
-            your other computers. Choose the same folder on each computer.
+            Tally saves a complete copy of your progress into a “Tally sync” folder inside the one you choose, and your sync app carries it to your
+            other computers. Choose the same folder on each computer.
           </p>
           <div className="row-wrap">
             <button type="button" className="btn btn-primary" onClick={() => void setup.folder()} data-testid="sync-choose-folder">
@@ -408,7 +466,10 @@ function pill(s: SyncStatus): { text: string; good: boolean } {
     case 'join':
       return { text: 'Needs your choice', good: false }
     case 'offline':
-      return { text: s.mode === 'folder' ? 'Folder not found' : 'Offline', good: false }
+      return {
+        text: s.mode === 'folder' ? 'Folder not found' : 'Offline',
+        good: false
+      }
     case 'signin':
       return { text: 'Signed out', good: false }
     case 'error':
@@ -469,7 +530,11 @@ export function SyncSettings() {
       ) : null}
       {(status.state === 'conflict' || status.state === 'join') && status.there ? (
         <div className="sync-alert" role="alert">
-          <p>{status.state === 'join' ? `There is already progress here from ${status.there.device}.` : `Both computers have new progress since they last synced.`}</p>
+          <p>
+            {status.state === 'join'
+              ? `There is already progress here from ${status.there.device}.`
+              : `Both computers have new progress since they last synced.`}
+          </p>
           <button type="button" className="btn btn-primary btn-sm" onClick={ask}>
             Choose what to keep
           </button>
@@ -480,8 +545,8 @@ export function SyncSettings() {
         <div className="sync-alert sync-warn" role="note" data-testid="sync-stale">
           <Icon name="warning" size={18} />
           <p>
-            Nothing new has reached this folder from {status.newestOther.name} for {staleDays} days. Check that {status.folderApp ?? 'your sync app'} is
-            open and signed in on both computers.
+            Nothing new has reached this folder from {status.newestOther.name} for {staleDays} days. Check that {status.folderApp ?? 'your sync app'}{' '}
+            is open and signed in on both computers.
           </p>
         </div>
       ) : null}
@@ -534,7 +599,13 @@ export function SyncSettings() {
       </dl>
 
       <div className="row-wrap">
-        <button type="button" className="btn btn-ink" disabled={busy || status.state === 'syncing'} onClick={() => run(() => api('sync:now'))} data-testid="sync-now">
+        <button
+          type="button"
+          className="btn btn-ink"
+          disabled={busy || status.state === 'syncing'}
+          onClick={() => run(() => api('sync:now'))}
+          data-testid="sync-now"
+        >
           <Icon name="retry" size={16} />
           Sync now
         </button>
@@ -595,9 +666,9 @@ export function SyncSettings() {
         <details className="sync-explain">
           <summary>How folder sync works</summary>
           <p>
-            Tally saves a complete copy of your progress into this folder after each quiz, and your sync app carries it to your other computers.
-            Tally never puts its live database here, so a file that is still half-copied can’t damage your progress. Changes take as long as your
-            sync app needs, usually under a minute.
+            Tally saves a complete copy of your progress into this folder after each quiz, and your sync app carries it to your other computers. Tally
+            never puts its live database here, so a file that is still half-copied can’t damage your progress. Changes take as long as your sync app
+            needs, usually under a minute.
           </p>
         </details>
       ) : null}
@@ -683,7 +754,7 @@ function RestoreCopy({ onClose }: { onClose: () => void }) {
         <>
           <p className="muted">Your data now is backed up first. Other computers get the copy you choose when they next sync.</p>
           <fieldset className="sync-copies">
-            <legend className="visually-hidden">Earlier copies</legend>
+            <legend className="sr-only">Earlier copies</legend>
             {earlier.map((c) => (
               <label key={c.rev} className={chosen === c.rev ? 'choice is-on' : 'choice'}>
                 <input type="radio" name="copy" checked={chosen === c.rev} onChange={() => setChosen(c.rev)} />
@@ -757,5 +828,3 @@ export function SyncFirstRun({ onNext }: { onNext: () => void }) {
     </div>
   )
 }
-
-export const syncSettingsHref = href({ name: 'settings', section: 'sync' })

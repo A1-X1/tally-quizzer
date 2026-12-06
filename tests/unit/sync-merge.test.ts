@@ -8,13 +8,29 @@ import { createDraft, approveDraft } from '../../src/main/services/drafts'
 import { deleteQuiz } from '../../src/main/services/quizzes'
 import { freshDb, seedQuiz, tmpDir } from './helpers'
 
-const SETTINGS = { shuffleQuestions: false, shuffleOptions: false, feedback: 'end', timeLimitMinutes: null, marking: 'strict' } as const
+const SETTINGS = {
+  shuffleQuestions: false,
+  shuffleOptions: false,
+  feedback: 'end',
+  timeLimitMinutes: null,
+  marking: 'strict'
+} as const
 
 /** Take a quiz, choosing option A for every choice question, and finish it at `at`. */
 function takeQuiz(db: DB, quizId: number, at: string): number {
-  const id = startAttempt(db, { quizId, settings: { ...SETTINGS }, practiceFromAttemptId: null, replaceInProgress: true })
+  const id = startAttempt(db, {
+    quizId,
+    settings: { ...SETTINGS },
+    practiceFromAttemptId: null,
+    replaceInProgress: true
+  })
   for (const q of getSession(db, id).questions) {
-    if (q.type !== 'written') saveAnswer(db, { attemptId: id, questionId: q.id, selected: [q.options[0].id] })
+    if (q.type !== 'written')
+      saveAnswer(db, {
+        attemptId: id,
+        questionId: q.id,
+        selected: [q.options[0].id]
+      })
   }
   submitAttempt(db, id, at)
   return id
@@ -27,7 +43,11 @@ async function cloneOf(db: DB): Promise<DB> {
   return openDatabase(file)
 }
 
-const count = (db: DB, sql: string, ...args: unknown[]): number => db.prepare(sql).pluck().get(...(args as never[])) as number
+const count = (db: DB, sql: string, ...args: unknown[]): number =>
+  db
+    .prepare(sql)
+    .pluck()
+    .get(...(args as never[])) as number
 
 describe('combining two computers', () => {
   it('keeps every attempt from both, numbers them by when they finished, and is safe to repeat', async () => {
@@ -39,7 +59,12 @@ describe('combining two computers', () => {
 
     takeQuiz(home, quizId, '2026-11-03T10:00:00.000Z')
     takeQuiz(laptop, laptopQuiz, '2026-11-02T10:00:00.000Z')
-    createModule(laptop, { name: 'Statistics', code: null, colour: 'teal', description: null })
+    createModule(laptop, {
+      name: 'Statistics',
+      code: null,
+      colour: 'teal',
+      description: null
+    })
 
     const report = mergeInto(home, laptop)
     expect(report.attempts).toBe(1)
@@ -60,11 +85,21 @@ describe('combining two computers', () => {
       merged
     )
     expect(bad).toBe(0)
-    const selected = home.prepare("SELECT selected_option_ids_json FROM responses WHERE attempt_id = ? AND selected_option_ids_json <> '[]'").pluck().all(merged) as string[]
+    const selected = home
+      .prepare("SELECT selected_option_ids_json FROM responses WHERE attempt_id = ? AND selected_option_ids_json <> '[]'")
+      .pluck()
+      .all(merged) as string[]
     expect(selected.length).toBeGreaterThan(0)
     for (const s of selected) {
       for (const optionId of JSON.parse(s) as number[]) {
-        expect(count(home, 'SELECT COUNT(*) FROM options o JOIN questions q ON q.id = o.question_id JOIN responses r ON r.question_id = q.id WHERE o.id = ? AND r.attempt_id = ?', optionId, merged)).toBe(1)
+        expect(
+          count(
+            home,
+            'SELECT COUNT(*) FROM options o JOIN questions q ON q.id = o.question_id JOIN responses r ON r.question_id = q.id WHERE o.id = ? AND r.attempt_id = ?',
+            optionId,
+            merged
+          )
+        ).toBe(1)
       }
     }
     const original = home.prepare("SELECT percentage FROM attempts WHERE submitted_at LIKE '2026-11-02%'").pluck().get()
@@ -72,7 +107,16 @@ describe('combining two computers', () => {
 
     // Combining again changes nothing.
     const again = mergeInto(home, laptop)
-    expect(again).toEqual({ modules: 0, quizzes: 0, versions: 0, attempts: 0, updatedAttempts: 0, materials: 0, drafts: 0, deleted: 0 })
+    expect(again).toEqual({
+      modules: 0,
+      quizzes: 0,
+      versions: 0,
+      attempts: 0,
+      updatedAttempts: 0,
+      materials: 0,
+      drafts: 0,
+      deleted: 0
+    })
     expect(count(home, 'SELECT COUNT(*) FROM attempts')).toBe(3)
     expect(count(home, 'SELECT COUNT(*) FROM modules')).toBe(2)
   })
@@ -101,8 +145,18 @@ describe('combining two computers', () => {
   it('treats modules with the same name as one module', async () => {
     const { db: home } = freshDb()
     const { db: laptop } = freshDb()
-    createModule(home, { name: 'Statistics', code: null, colour: 'teal', description: null })
-    createModule(laptop, { name: 'statistics', code: 'ST101', colour: 'violet', description: null })
+    createModule(home, {
+      name: 'Statistics',
+      code: null,
+      colour: 'teal',
+      description: null
+    })
+    createModule(laptop, {
+      name: 'statistics',
+      code: 'ST101',
+      colour: 'violet',
+      description: null
+    })
     const report = mergeInto(home, laptop)
     expect(report.modules).toBe(0)
     expect(home.prepare('SELECT name FROM modules').pluck().all()).toEqual(['Statistics'])
@@ -111,18 +165,37 @@ describe('combining two computers', () => {
   it('a quiz finished on the other computer replaces the unfinished copy here', async () => {
     const { db: home } = freshDb()
     const { quizId } = seedQuiz(home)
-    const id = startAttempt(home, { quizId, settings: { ...SETTINGS }, practiceFromAttemptId: null, replaceInProgress: true })
-    tick(home, { attemptId: id, questionId: getSession(home, id).questions[0].id, seconds: 5, position: 0 })
+    const id = startAttempt(home, {
+      quizId,
+      settings: { ...SETTINGS },
+      practiceFromAttemptId: null,
+      replaceInProgress: true
+    })
+    tick(home, {
+      attemptId: id,
+      questionId: getSession(home, id).questions[0].id,
+      seconds: 5,
+      position: 0
+    })
     const laptop = await cloneOf(home)
     const lid = laptop.prepare('SELECT id FROM attempts').pluck().get() as number
     for (const q of getSession(laptop, lid).questions) {
-      if (q.type !== 'written') saveAnswer(laptop, { attemptId: lid, questionId: q.id, selected: [q.options[0].id] })
+      if (q.type !== 'written')
+        saveAnswer(laptop, {
+          attemptId: lid,
+          questionId: q.id,
+          selected: [q.options[0].id]
+        })
     }
     submitAttempt(laptop, lid, '2026-11-05T09:00:00.000Z')
 
     const report = mergeInto(home, laptop)
     expect(report.updatedAttempts).toBe(1)
-    const a = home.prepare('SELECT status, attempt_number, percentage FROM attempts WHERE id = ?').get(id) as { status: string; attempt_number: number; percentage: number }
+    const a = home.prepare('SELECT status, attempt_number, percentage FROM attempts WHERE id = ?').get(id) as {
+      status: string
+      attempt_number: number
+      percentage: number
+    }
     expect(a.status).toBe('submitted')
     expect(a.attempt_number).toBe(1)
     expect(a.percentage).toBe(laptop.prepare('SELECT percentage FROM attempts').pluck().get())
@@ -135,7 +208,12 @@ describe('combining two computers', () => {
   it('an attempt abandoned here is not revived by an older unfinished copy', async () => {
     const { db: home } = freshDb()
     const { quizId } = seedQuiz(home)
-    const id = startAttempt(home, { quizId, settings: { ...SETTINGS }, practiceFromAttemptId: null, replaceInProgress: true })
+    const id = startAttempt(home, {
+      quizId,
+      settings: { ...SETTINGS },
+      practiceFromAttemptId: null,
+      replaceInProgress: true
+    })
     const laptop = await cloneOf(home)
     abandonAttempt(home, id)
     mergeInto(home, laptop)
@@ -144,12 +222,31 @@ describe('combining two computers', () => {
 
   it('brings drafts across, and an approved draft does not come back', async () => {
     const { db: home } = freshDb()
-    const m = createModule(home, { name: 'Biology', code: null, colour: 'teal', description: null })
+    const m = createModule(home, {
+      name: 'Biology',
+      code: null,
+      colour: 'teal',
+      description: null
+    })
     const csv = 'question,option_a,option_b,option_c,option_d,option_e,type,correct\nWhat is ATP?,Energy,Sugar,Fat,Salt,Water,single,A'
-    const draft = createDraft(home, { moduleId: m.id, title: 'ATP', csv, source: 'Claude', materialIds: [], note: null })
+    const draft = createDraft(home, {
+      moduleId: m.id,
+      title: 'ATP',
+      csv,
+      source: 'Claude',
+      materialIds: [],
+      note: null
+    })
     const laptop = await cloneOf(home)
     approveDraft(home, draft.id, 'ATP')
-    createDraft(laptop, { moduleId: laptop.prepare('SELECT id FROM modules').pluck().get() as number, title: 'Cells', csv, source: 'Claude', materialIds: [], note: null })
+    createDraft(laptop, {
+      moduleId: laptop.prepare('SELECT id FROM modules').pluck().get() as number,
+      title: 'Cells',
+      csv,
+      source: 'Claude',
+      materialIds: [],
+      note: null
+    })
 
     const report = mergeInto(home, laptop)
     expect(report.drafts).toBe(1)

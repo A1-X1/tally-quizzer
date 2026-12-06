@@ -208,14 +208,24 @@ Installing a new version of Tally, or uninstalling it, never touches your data f
 
 ## Using Tally on more than one computer
 
-Your whole history is in one file, so you can:
+Turn on sync in **Settings → Sync** (or on the first-run screen, under **Already use Tally on another computer?**). Each computer keeps its own copy of your data and syncs it, so Tally can run on two computers at once and still works offline.
 
-- **Move to a new computer:** copy the `Tally Data` folder across (or export your data and restore it on the new computer). Install Tally, and on the first screen choose that folder. Tally offers **Use this existing data**.
-- **Keep it in a synced folder** (Dropbox, OneDrive, iCloud Drive, Google Drive). Put `Tally Data` inside the synced folder, or move it there with **Move data folder**, and choose the same folder on your other computer.
+- **Google Drive:** sign in with Google. Tally makes one folder in your Drive, `Tally sync`, and can only see the files it made there. Nothing else in your Drive is visible to it.
+- **A folder you already sync:** choose a folder inside Dropbox, OneDrive, iCloud Drive or Google Drive for desktop. Tally keeps its sync files in a `Tally sync` folder there and your sync app moves them between computers.
 
-> **Only run Tally on one computer at a time** against the same synced folder. Close Tally on one computer and let syncing finish before you open it on another. Two copies of Tally writing to the same file at once can lose work or create sync conflicts.
+When sync happens:
 
-Tally uses SQLite's rollback journal rather than write-ahead logging, so the database stays a single file and is safe to sync while Tally is closed.
+- When Tally opens, and before a quiz starts, it picks up newer progress from your other computers.
+- After you finish or leave a quiz, every few minutes while you are not in a quiz, and when Tally closes, it saves your progress.
+- **Sync now** does both at any time.
+
+If both computers changed since they last synced, Tally asks what to do. **Combine both** keeps every quiz and attempt from both computers and numbers attempts by when they were finished. You can also keep either copy as it is. Tally backs up your data before it replaces anything (these backups are labelled **Before syncing**), and **Restore an earlier copy** brings back one of the last ten synced copies.
+
+Your settings, such as theme and AI keys, stay on each computer and are never synced. Study files are synced only if you turn on **Include study material files**. Stopping sync keeps your data on this computer and leaves the sync folder as it is.
+
+You can still move to a new computer by hand: copy the `Tally Data` folder across (or export your data and restore it there), install Tally, and choose that folder on the first screen. Tally offers **Use this existing data**.
+
+> Don't put the `Tally Data` folder itself inside a synced folder. Use **Settings → Sync** instead, which is safe while Tally is open on more than one computer.
 
 ## Building from source
 
@@ -245,6 +255,8 @@ npm run dist
 
 `npm run dev` starts Tally with live reloading. `npm run dist` builds the installer for the current operating system into `release/`.
 
+Google Drive sync needs a Google OAuth client. Without one, Tally builds normally and offers only folder sync. To include it, set `TALLY_GOOGLE_CLIENT_ID` and `TALLY_GOOGLE_CLIENT_SECRET` before `npm run build` or `npm run dist`. [docs/google-cloud-setup.md](docs/google-cloud-setup.md) shows how to create the client.
+
 ### Tests
 
 ```bash
@@ -259,7 +271,7 @@ npm run dist:dir
 npm run test:e2e
 ```
 
-`npm test` runs the unit and database tests with Vitest. They run inside Electron's own Node runtime, so the SQLite module is tested under the same ABI the app uses. `npm run test:e2e` drives the **packaged** app (built by `npm run dist:dir`) with Playwright: first run, recovery, importing, taking quizzes, resuming, export, restore, moving data and security settings. On Linux without a display, prefix it with `xvfb-run -a`. Set `TALLY_SCREENSHOTS=1` to also capture design-review screenshots into `screenshots/`.
+`npm test` runs the unit and database tests with Vitest. They run inside Electron's own Node runtime, so the SQLite module is tested under the same ABI the app uses. `npm run test:e2e` drives the **packaged** app (built by `npm run dist:dir`) with Playwright: first run, recovery, importing, taking quizzes, resuming, export, restore, moving data, security settings, and syncing two computers through a folder and through a stand-in for Google Drive. On Linux without a display, prefix it with `xvfb-run -a`. Set `TALLY_SCREENSHOTS=1` to also capture design-review screenshots into `screenshots/`.
 
 ### How it's built
 

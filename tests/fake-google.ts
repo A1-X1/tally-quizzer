@@ -7,7 +7,19 @@ import { createHash, randomBytes } from 'node:crypto'
  */
 export interface FakeGoogle {
   url: string
-  files: Map<string, { id: string; name: string; parents: string[]; mimeType: string; data: Buffer; modifiedTime: string; createdTime: string; trashed: boolean }>
+  files: Map<
+    string,
+    {
+      id: string
+      name: string
+      parents: string[]
+      mimeType: string
+      data: Buffer
+      modifiedTime: string
+      createdTime: string
+      trashed: boolean
+    }
+  >
   /** Make the next n Drive calls fail as if offline (connection refused is simulated with a 503). */
   failNext(n: number): void
   /** Invalidate every refresh token, as when access is removed in the Google account. */
@@ -53,7 +65,10 @@ export async function startFakeGoogle(email = 'student@example.com'): Promise<Fa
     // ----- Sign-in -----
     if (url.pathname === '/auth') {
       const code = id()
-      codes.set(code, { challenge: url.searchParams.get('code_challenge') ?? '', redirect: url.searchParams.get('redirect_uri') ?? '' })
+      codes.set(code, {
+        challenge: url.searchParams.get('code_challenge') ?? '',
+        redirect: url.searchParams.get('redirect_uri') ?? ''
+      })
       const back = new URL(url.searchParams.get('redirect_uri') ?? '')
       back.searchParams.set('code', code)
       back.searchParams.set('state', url.searchParams.get('state') ?? '')
@@ -74,7 +89,12 @@ export async function startFakeGoogle(email = 'student@example.com'): Promise<Fa
         refresh.add(r)
         access.add(a)
         const idToken = `x.${Buffer.from(JSON.stringify({ email })).toString('base64url')}.y`
-        return json(res, 200, { access_token: a, refresh_token: r, expires_in: 3600, id_token: idToken })
+        return json(res, 200, {
+          access_token: a,
+          refresh_token: r,
+          expires_in: 3600,
+          id_token: idToken
+        })
       }
       if (form.get('grant_type') === 'refresh_token') {
         if (!refresh.has(form.get('refresh_token') ?? '')) return json(res, 400, { error: 'invalid_grant' })
@@ -108,7 +128,11 @@ export async function startFakeGoogle(email = 'student@example.com'): Promise<Fa
       if (name) list = list.filter((f) => f.name === name[1])
       if (/mimeType = '([^']*)'/.test(q)) list = list.filter((f) => f.mimeType === /mimeType = '([^']*)'/.exec(q)![1])
       if (parent) list = list.filter((f) => f.parents.includes(parent[1]))
-      list.sort((a, b) => (url.searchParams.get('orderBy') === 'createdTime' ? a.createdTime : a.modifiedTime).localeCompare(url.searchParams.get('orderBy') === 'createdTime' ? b.createdTime : b.modifiedTime))
+      list.sort((a, b) =>
+        (url.searchParams.get('orderBy') === 'createdTime' ? a.createdTime : a.modifiedTime).localeCompare(
+          url.searchParams.get('orderBy') === 'createdTime' ? b.createdTime : b.modifiedTime
+        )
+      )
       return json(res, 200, { files: list.map(meta) })
     }
     if (req.method === 'GET' && fileId) {
@@ -122,8 +146,21 @@ export async function startFakeGoogle(email = 'student@example.com'): Promise<Fa
       return json(res, 200, meta(f))
     }
     if (req.method === 'POST' && !upload && !fileId) {
-      const m = JSON.parse(body.toString('utf8')) as { name: string; mimeType?: string; parents?: string[] }
-      const f = { id: id(), name: m.name, parents: m.parents ?? [], mimeType: m.mimeType ?? 'application/octet-stream', data: Buffer.alloc(0), modifiedTime: now(), createdTime: now(), trashed: false }
+      const m = JSON.parse(body.toString('utf8')) as {
+        name: string
+        mimeType?: string
+        parents?: string[]
+      }
+      const f = {
+        id: id(),
+        name: m.name,
+        parents: m.parents ?? [],
+        mimeType: m.mimeType ?? 'application/octet-stream',
+        data: Buffer.alloc(0),
+        modifiedTime: now(),
+        createdTime: now(),
+        trashed: false
+      }
       files.set(f.id, f)
       return json(res, 200, { id: f.id })
     }
@@ -134,7 +171,16 @@ export async function startFakeGoogle(email = 'student@example.com'): Promise<Fa
       const metaPart = parts[1].split('\r\n\r\n')[1].trim()
       const dataPart = parts[2].slice(parts[2].indexOf('\r\n\r\n') + 4, parts[2].length - 2)
       const m = JSON.parse(metaPart) as { name: string; parents?: string[] }
-      const f = { id: id(), name: m.name, parents: m.parents ?? [], mimeType: 'application/octet-stream', data: Buffer.from(dataPart, 'latin1'), modifiedTime: now(), createdTime: now(), trashed: false }
+      const f = {
+        id: id(),
+        name: m.name,
+        parents: m.parents ?? [],
+        mimeType: 'application/octet-stream',
+        data: Buffer.from(dataPart, 'latin1'),
+        modifiedTime: now(),
+        createdTime: now(),
+        trashed: false
+      }
       files.set(f.id, f)
       return json(res, 200, { id: f.id })
     }

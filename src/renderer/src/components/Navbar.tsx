@@ -4,6 +4,7 @@ import { api } from '../api'
 import { href, type Route } from '../lib/router'
 import { Icon, TallyMark, type IconName } from './Icon'
 import { Swatch } from './ui'
+import { SyncSidebar } from './Sync'
 
 const ITEMS: { label: string; icon: IconName; route: Route; match: Route['name'][] }[] = [
   { label: 'Dashboard', icon: 'grid', route: { name: 'dashboard' }, match: ['dashboard', 'result'] },
@@ -79,6 +80,7 @@ export function Navbar({ route }: { route: Route }) {
         ) : null}
       </nav>
       <div className="sidebar-foot">
+        <SyncSidebar />
         <a className="btn btn-ink sidebar-cta" href={href({ name: 'upload', moduleId: currentModule })}>
           <Icon name="plus" size={16} weight={2.4} />
           New quiz

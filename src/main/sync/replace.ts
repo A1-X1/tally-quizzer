@@ -10,7 +10,10 @@ import { DB_FILE } from '../storage'
  * If the copy cannot be opened, the previous file is put back and reopened.
  */
 export function replaceLiveDatabase(current: DB, dataDir: string, staged: string, appVersion: string): DB {
-  const settings = current.prepare('SELECT key, value FROM settings').all() as { key: string; value: string }[]
+  const settings = current.prepare('SELECT key, value FROM settings').all() as {
+    key: string
+    value: string
+  }[]
   const copy = new Database(staged)
   try {
     copy.pragma('foreign_keys = ON')

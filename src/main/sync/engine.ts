@@ -210,7 +210,10 @@ function latestFinished(db: DB, parent: Head | null): { uid: string | null; note
     )
     .get() as { uid: string; title: string } | undefined
   if (!row) return { uid: null, note: null }
-  return { uid: row.uid, note: row.uid !== (parent?.latestAttempt ?? null) ? `after you finished “${row.title}”` : null }
+  return {
+    uid: row.uid,
+    note: row.uid !== (parent?.latestAttempt ?? null) ? `after you finished “${row.title}”` : null
+  }
 }
 
 export class SyncEngine {
@@ -247,7 +250,15 @@ export class SyncEngine {
       await store.remove(snapshotName(rev)).catch(() => undefined)
       return null
     }
-    const entry: HistoryEntry = { rev, savedAt, deviceId: device.id, deviceName: device.name, note, snapshot: snapshotName(rev), counts }
+    const entry: HistoryEntry = {
+      rev,
+      savedAt,
+      deviceId: device.id,
+      deviceName: device.name,
+      note,
+      snapshot: snapshotName(rev),
+      counts
+    }
     const head: Head = {
       format: 1,
       rev,
@@ -336,7 +347,9 @@ export class SyncEngine {
   private async uploadMaterials(db: DB): Promise<void> {
     const have = new Set((await this.o.store.list()).map((f) => f.name))
     const rows = db
-      .prepare('SELECT m.content_sha256 AS sha, m.copy_name, mo.name AS module FROM materials m JOIN modules mo ON mo.id = m.module_id WHERE m.copy_name IS NOT NULL')
+      .prepare(
+        'SELECT m.content_sha256 AS sha, m.copy_name, mo.name AS module FROM materials m JOIN modules mo ON mo.id = m.module_id WHERE m.copy_name IS NOT NULL'
+      )
       .all() as { sha: string; copy_name: string; module: string }[]
     for (const r of rows) {
       if (have.has(materialName(r.sha))) continue
@@ -352,7 +365,9 @@ export class SyncEngine {
     const db = this.o.db()
     const have = new Set((await this.o.store.list()).map((f) => f.name))
     const rows = db
-      .prepare('SELECT m.content_sha256 AS sha, m.copy_name, mo.name AS module FROM materials m JOIN modules mo ON mo.id = m.module_id WHERE m.copy_name IS NOT NULL')
+      .prepare(
+        'SELECT m.content_sha256 AS sha, m.copy_name, mo.name AS module FROM materials m JOIN modules mo ON mo.id = m.module_id WHERE m.copy_name IS NOT NULL'
+      )
       .all() as { sha: string; copy_name: string; module: string }[]
     let n = 0
     const { createHash } = await import('node:crypto')
@@ -382,9 +397,7 @@ export class SyncEngine {
     for (const f of files) {
       if (/^snapshot-.+\.sqlite\.gz$/.test(f.name) && !keep.has(f.name) && old(f)) await this.o.store.remove(f.name)
     }
-    const used = new Set(
-      (this.o.db().prepare('SELECT DISTINCT content_sha256 FROM materials').pluck().all() as string[]).map(materialName)
-    )
+    const used = new Set((this.o.db().prepare('SELECT DISTINCT content_sha256 FROM materials').pluck().all() as string[]).map(materialName))
     for (const f of files) {
       if (/^material-[0-9a-f]{64}$/.test(f.name) && !used.has(f.name) && old(f)) await this.o.store.remove(f.name)
     }

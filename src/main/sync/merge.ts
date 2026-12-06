@@ -25,8 +25,7 @@ export interface MergeReport {
 
 type Row = Record<string, unknown> & { id: number; uid?: string }
 
-const cols = (db: DB, table: string): string[] =>
-  (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
+const cols = (db: DB, table: string): string[] => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name)
 
 function insert(db: DB, table: string, row: Row, overrides: Record<string, unknown> = {}): number {
   const names = cols(db, table).filter((c) => c !== 'id' && (c in row || c in overrides))
@@ -43,7 +42,11 @@ function update(db: DB, table: string, id: number, row: Row, overrides: Record<s
 
 const all = (db: DB, sql: string, ...args: unknown[]): Row[] => db.prepare(sql).all(...(args as never[])) as Row[]
 
-const STATUS_RANK: Record<string, number> = { in_progress: 1, abandoned: 2, submitted: 3 }
+const STATUS_RANK: Record<string, number> = {
+  in_progress: 1,
+  abandoned: 2,
+  submitted: 3
+}
 
 /** Whether the other computer's copy of an attempt got further than this one's. */
 function otherIsFurther(local: Row, other: Row): boolean {
@@ -68,7 +71,16 @@ function mapIds(json: unknown, map: Map<number, number>): string {
 }
 
 export function mergeInto(local: DB, other: DB): MergeReport {
-  const report: MergeReport = { modules: 0, quizzes: 0, versions: 0, attempts: 0, updatedAttempts: 0, materials: 0, drafts: 0, deleted: 0 }
+  const report: MergeReport = {
+    modules: 0,
+    quizzes: 0,
+    versions: 0,
+    attempts: 0,
+    updatedAttempts: 0,
+    materials: 0,
+    drafts: 0,
+    deleted: 0
+  }
 
   const run = local.transaction(() => {
     // 1. Deletions from both sides.
@@ -106,7 +118,9 @@ export function mergeInto(local: DB, other: DB): MergeReport {
       if (!alive(m) || moduleId === undefined) continue
       let id = localIdByUid('materials', m.uid)
       if (id === undefined) {
-        id = local.prepare('SELECT id FROM materials WHERE module_id = ? AND content_sha256 = ?').pluck().get(moduleId, m.content_sha256) as number | undefined
+        id = local.prepare('SELECT id FROM materials WHERE module_id = ? AND content_sha256 = ?').pluck().get(moduleId, m.content_sha256) as
+          | number
+          | undefined
       }
       if (id === undefined) {
         id = insert(local, 'materials', m, { module_id: moduleId })
@@ -142,7 +156,10 @@ export function mergeInto(local: DB, other: DB): MergeReport {
         const versionNo = taken
           ? ((local.prepare('SELECT MAX(version_no) FROM quiz_versions WHERE quiz_id = ?').pluck().get(quizId) as number) ?? 0) + 1
           : v.version_no
-        id = insert(local, 'quiz_versions', v, { quiz_id: quizId, version_no: versionNo })
+        id = insert(local, 'quiz_versions', v, {
+          quiz_id: quizId,
+          version_no: versionNo
+        })
         report.versions++
       }
       versionMap.set(v.id, id)
@@ -153,7 +170,9 @@ export function mergeInto(local: DB, other: DB): MergeReport {
         let qid = localQuestions.get(Number(q.position))
         if (qid === undefined) qid = insert(local, 'questions', q, { quiz_version_id: id })
         questionMap.set(q.id, qid)
-        const localOptions = new Map((all(local, 'SELECT id, label FROM options WHERE question_id = ?', qid) as Row[]).map((o) => [String(o.label), o.id]))
+        const localOptions = new Map(
+          (all(local, 'SELECT id, label FROM options WHERE question_id = ?', qid) as Row[]).map((o) => [String(o.label), o.id])
+        )
         for (const o of all(other, 'SELECT * FROM options WHERE question_id = ?', q.id)) {
           let oid = localOptions.get(String(o.label))
           if (oid === undefined) oid = insert(local, 'options', o, { question_id: qid })
@@ -163,7 +182,10 @@ export function mergeInto(local: DB, other: DB): MergeReport {
       if (isNew) {
         for (const s of all(other, 'SELECT * FROM quiz_version_materials WHERE quiz_version_id = ?', v.id)) {
           const mid = s.material_id === null ? null : (materialMap.get(Number(s.material_id)) ?? null)
-          insert(local, 'quiz_version_materials', s, { quiz_version_id: id, material_id: mid })
+          insert(local, 'quiz_version_materials', s, {
+            quiz_version_id: id,
+            material_id: mid
+          })
         }
       }
     }
@@ -178,7 +200,10 @@ export function mergeInto(local: DB, other: DB): MergeReport {
       } catch {
         /* keep none */
       }
-      insert(local, 'quiz_drafts', d, { module_id: moduleId, material_ids_json: JSON.stringify(ids) })
+      insert(local, 'quiz_drafts', d, {
+        module_id: moduleId,
+        material_ids_json: JSON.stringify(ids)
+      })
       report.drafts++
     }
 
@@ -207,14 +232,24 @@ export function mergeInto(local: DB, other: DB): MergeReport {
         attemptMap.set(a.id, existing.id)
         if (otherIsFurther(existing, a)) {
           local.prepare('DELETE FROM responses WHERE attempt_id = ?').run(existing.id)
-          update(local, 'attempts', existing.id, a, { quiz_id: quizId, quiz_version_id: versionId, attempt_number: null, parent_attempt_id: existing.parent_attempt_id })
+          update(local, 'attempts', existing.id, a, {
+            quiz_id: quizId,
+            quiz_version_id: versionId,
+            attempt_number: null,
+            parent_attempt_id: existing.parent_attempt_id
+          })
           copyResponses(a.id, existing.id)
           touchedQuizzes.add(quizId)
           report.updatedAttempts++
         }
         continue
       }
-      const id = insert(local, 'attempts', a, { quiz_id: quizId, quiz_version_id: versionId, attempt_number: null, parent_attempt_id: null })
+      const id = insert(local, 'attempts', a, {
+        quiz_id: quizId,
+        quiz_version_id: versionId,
+        attempt_number: null,
+        parent_attempt_id: null
+      })
       attemptMap.set(a.id, id)
       if (a.parent_attempt_id !== null) parents.push({ localId: id, otherParent: Number(a.parent_attempt_id) })
       copyResponses(a.id, id)
@@ -241,7 +276,10 @@ export function renumberAttempts(db: DB, quizId: number): void {
     )
     .pluck()
     .all(quizId) as number[]
-  const current = db.prepare('SELECT id FROM attempts WHERE quiz_id = ? AND attempt_number IS NOT NULL ORDER BY attempt_number').pluck().all(quizId) as number[]
+  const current = db
+    .prepare('SELECT id FROM attempts WHERE quiz_id = ? AND attempt_number IS NOT NULL ORDER BY attempt_number')
+    .pluck()
+    .all(quizId) as number[]
   if (current.length === official.length && current.every((id, i) => id === official[i])) return
   db.prepare('UPDATE attempts SET attempt_number = NULL WHERE quiz_id = ?').run(quizId)
   const set = db.prepare('UPDATE attempts SET attempt_number = ? WHERE id = ?')

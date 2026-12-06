@@ -133,7 +133,10 @@ export async function signIn(cfg: GoogleConfig, fetch: Fetch, openUrl: (url: str
         const got = url.searchParams.get('state')
         const error = url.searchParams.get('error')
         const value = url.searchParams.get('code')
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store'
+        })
         if (got !== state) {
           res.end(PAGE('Something went wrong', 'This sign-in link did not come from Tally. Go back to Tally and try again.'))
           return
@@ -142,7 +145,11 @@ export async function signIn(cfg: GoogleConfig, fetch: Fetch, openUrl: (url: str
         signal.removeEventListener('abort', stop)
         if (error || !value) {
           res.end(PAGE('Not signed in', 'You did not allow access, so nothing was set up. You can close this tab.'))
-          reject(new Error(error === 'access_denied' ? 'You did not allow Tally to use Google Drive, so sync was not set up.' : 'Google did not sign you in.'))
+          reject(
+            new Error(
+              error === 'access_denied' ? 'You did not allow Tally to use Google Drive, so sync was not set up.' : 'Google did not sign you in.'
+            )
+          )
           return
         }
         res.end(PAGE('Signed in', 'Tally is now syncing with Google Drive. You can close this tab and go back to Tally.'))
@@ -208,13 +215,18 @@ export class GoogleAuth {
     })
     if (status === 400 || status === 401) throw new AuthError('Google needs you to sign in again.')
     if (status !== 200 || !body.access_token) throw new OfflineError('Google did not answer. Tally will try again.')
-    this.access = { token: body.access_token, expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000 }
+    this.access = {
+      token: body.access_token,
+      expiresAt: Date.now() + (body.expires_in ?? 3600) * 1000
+    }
     return this.access.token
   }
 
   async revoke(): Promise<void> {
     try {
-      await postForm(this.fetch, this.cfg.revokeUrl, { token: this.refreshToken })
+      await postForm(this.fetch, this.cfg.revokeUrl, {
+        token: this.refreshToken
+      })
     } catch {
       /* best effort */
     }
@@ -246,7 +258,11 @@ export class DriveStore implements RemoteStore {
   /** Find the folder Tally made earlier (on this or another computer), or make it. */
   static async open(cfg: GoogleConfig, fetch: Fetch, auth: GoogleAuth, create: boolean): Promise<DriveStore | null> {
     const q = `name = '${SYNC_FOLDER_NAME}' and mimeType = '${FOLDER_MIME}' and trashed = false`
-    const res = await driveRequest(fetch, auth, `${cfg.apiBase}/drive/v3/files?${new URLSearchParams({ q, spaces: 'drive', fields: 'files(id,name,createdTime)', orderBy: 'createdTime' })}`)
+    const res = await driveRequest(
+      fetch,
+      auth,
+      `${cfg.apiBase}/drive/v3/files?${new URLSearchParams({ q, spaces: 'drive', fields: 'files(id,name,createdTime)', orderBy: 'createdTime' })}`
+    )
     const found = ((await res.json()) as { files?: DriveFile[] }).files ?? []
     if (found.length > 0) return new DriveStore(cfg, fetch, auth, found[0].id)
     if (!create) return null
@@ -272,11 +288,18 @@ export class DriveStore implements RemoteStore {
       })
       if (pageToken) params.set('pageToken', pageToken)
       const res = await driveRequest(this.fetch, this.auth, `${this.cfg.apiBase}/drive/v3/files?${params}`)
-      const body = (await res.json()) as { files?: DriveFile[]; nextPageToken?: string }
+      const body = (await res.json()) as {
+        files?: DriveFile[]
+        nextPageToken?: string
+      }
       for (const f of body.files ?? []) {
         // Oldest first, so if two computers made the same name at once the newest wins.
         this.ids.set(f.name, f.id)
-        out.push({ name: f.name, bytes: Number(f.size ?? 0), modifiedAt: f.modifiedTime ?? new Date(0).toISOString() })
+        out.push({
+          name: f.name,
+          bytes: Number(f.size ?? 0),
+          modifiedAt: f.modifiedTime ?? new Date(0).toISOString()
+        })
       }
       pageToken = body.nextPageToken
     } while (pageToken)
@@ -307,7 +330,11 @@ export class DriveStore implements RemoteStore {
         this.fetch,
         this.auth,
         `${this.cfg.uploadBase}/upload/drive/v3/files/${encodeURIComponent(id)}?uploadType=media&fields=id`,
-        { method: 'PATCH', headers: { 'Content-Type': 'application/octet-stream' }, body: data },
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/octet-stream' },
+          body: new Uint8Array(data)
+        },
         [404]
       )
       if (res.status !== 404) return
@@ -316,7 +343,9 @@ export class DriveStore implements RemoteStore {
     const boundary = `tally${b64url(randomBytes(12))}`
     const meta = JSON.stringify({ name, parents: [this.folderId] })
     const body = Buffer.concat([
-      Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`),
+      Buffer.from(
+        `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/octet-stream\r\n\r\n`
+      ),
       data,
       Buffer.from(`\r\n--${boundary}--\r\n`)
     ])
@@ -342,7 +371,13 @@ async function driveRequest(fetch: Fetch, auth: GoogleAuth, url: string, init: R
     const token = await auth.token(attempt > 0)
     let res: Response
     try {
-      res = await fetch(url, { ...init, headers: { ...(init.headers as Record<string, string>), Authorization: `Bearer ${token}` } })
+      res = await fetch(url, {
+        ...init,
+        headers: {
+          ...(init.headers as Record<string, string>),
+          Authorization: `Bearer ${token}`
+        }
+      })
     } catch {
       throw new OfflineError('Tally could not reach Google Drive. Check your internet connection.')
     }
@@ -350,8 +385,10 @@ async function driveRequest(fetch: Fetch, auth: GoogleAuth, url: string, init: R
     if (res.status === 401 && attempt === 0) continue
     const text = await res.text().catch(() => '')
     if (res.status === 401) throw new AuthError('Google needs you to sign in again.')
-    if (res.status === 403 && /storageQuotaExceeded/.test(text)) throw new Error('Your Google Drive is full, so Tally could not save a copy. Free up some space in Drive.')
-    if (res.status === 403 && /insufficient|scope/i.test(text)) throw new AuthError('Tally needs permission to use Google Drive. Sign in again and allow access.')
+    if (res.status === 403 && /storageQuotaExceeded/.test(text))
+      throw new Error('Your Google Drive is full, so Tally could not save a copy. Free up some space in Drive.')
+    if (res.status === 403 && /insufficient|scope/i.test(text))
+      throw new AuthError('Tally needs permission to use Google Drive. Sign in again and allow access.')
     if (res.status === 429 || res.status === 403 || res.status >= 500) throw new OfflineError('Google Drive is busy. Tally will try again shortly.')
     throw new Error(`Google Drive refused the request (${res.status}).`)
   }

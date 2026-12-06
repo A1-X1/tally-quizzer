@@ -53,7 +53,12 @@ export class FolderStore implements RemoteStore {
       if (name.endsWith('.partial') || name.startsWith('.') || !SAFE_NAME.test(name)) continue
       try {
         const st = fs.statSync(path.join(this.dir, name))
-        if (st.isFile()) out.push({ name, bytes: st.size, modifiedAt: st.mtime.toISOString() })
+        if (st.isFile())
+          out.push({
+            name,
+            bytes: st.size,
+            modifiedAt: st.mtime.toISOString()
+          })
       } catch {
         /* removed while listing */
       }

@@ -324,3 +324,78 @@
     display: none;
   }
 }
+
+/* Sync status in the sidebar */
+.sync-chip {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--rule-card);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color var(--dur) var(--ease);
+}
+.sync-chip:hover {
+  border-color: var(--ink-4);
+}
+.sync-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-top: 5px;
+  border-radius: 50%;
+  border: 2px solid var(--ink-3);
+  background: var(--surface);
+}
+.tone-good .sync-dot {
+  border-color: var(--good);
+  background: var(--good);
+}
+.tone-busy .sync-dot {
+  border-color: var(--accent);
+  animation: sync-pulse 1.2s var(--ease-out) infinite alternate;
+}
+.tone-accent .sync-dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.tone-warn .sync-dot {
+  border-color: var(--flag);
+  background: var(--flag);
+}
+.sync-chip-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.sync-chip-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.sync-chip-sub {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.tone-accent .sync-chip-sub {
+  color: var(--accent-text);
+}
+@keyframes sync-pulse {
+  from {
+    transform: scale(0.8);
+  }
+  to {
+    transform: scale(1.1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tone-busy .sync-dot {
+    animation: none;
+  }
+}

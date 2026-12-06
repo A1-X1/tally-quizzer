@@ -13,7 +13,13 @@ import { replaceLiveDatabase } from '../../src/main/sync/replace'
 import { FolderStore } from '../../src/main/sync/store'
 import { readSample, tmpDir } from './helpers'
 
-const SETTINGS = { shuffleQuestions: false, shuffleOptions: false, feedback: 'end', timeLimitMinutes: null, marking: 'strict' } as const
+const SETTINGS = {
+  shuffleQuestions: false,
+  shuffleOptions: false,
+  feedback: 'end',
+  timeLimitMinutes: null,
+  marking: 'strict'
+} as const
 
 class Computer {
   db: DB
@@ -72,23 +78,45 @@ class Computer {
   }
 
   take(quizId: number, at: string): void {
-    const id = startAttempt(this.db, { quizId, settings: { ...SETTINGS }, practiceFromAttemptId: null, replaceInProgress: true })
+    const id = startAttempt(this.db, {
+      quizId,
+      settings: { ...SETTINGS },
+      practiceFromAttemptId: null,
+      replaceInProgress: true
+    })
     for (const q of getSession(this.db, id).questions) {
-      if (q.type !== 'written') saveAnswer(this.db, { attemptId: id, questionId: q.id, selected: [q.options[0].id] })
+      if (q.type !== 'written')
+        saveAnswer(this.db, {
+          attemptId: id,
+          questionId: q.id,
+          selected: [q.options[0].id]
+        })
     }
     submitAttempt(this.db, id, at)
   }
 
   attempts(): string[] {
-    return (this.db.prepare("SELECT submitted_at FROM attempts WHERE status = 'submitted' ORDER BY submitted_at").pluck().all() as string[]).map((s) =>
-      s.slice(0, 10)
+    return (this.db.prepare("SELECT submitted_at FROM attempts WHERE status = 'submitted' ORDER BY submitted_at").pluck().all() as string[]).map(
+      (s) => s.slice(0, 10)
     )
   }
 }
 
 function seed(c: Computer): void {
-  const m = createModule(c.db, { name: 'Discrete Mathematics', code: null, colour: 'violet', description: null })
-  commitImport(c.db, { moduleId: m.id, filename: 'logic.csv', text: readSample('example_quiz.csv'), title: 'Logic', mode: 'new', targetQuizId: null })
+  const m = createModule(c.db, {
+    name: 'Discrete Mathematics',
+    code: null,
+    colour: 'violet',
+    description: null
+  })
+  commitImport(c.db, {
+    moduleId: m.id,
+    filename: 'logic.csv',
+    text: readSample('example_quiz.csv'),
+    title: 'Logic',
+    mode: 'new',
+    targetQuizId: null
+  })
 }
 
 describe('sync between two computers through a shared folder', () => {
@@ -135,10 +163,7 @@ describe('sync between two computers through a shared folder', () => {
     const head = await readHead(home.engine.store)
     // The copy saved after combining brought nothing newer than the home computer's last quiz.
     expect(head?.note).toBeNull()
-    expect(head?.history.filter((h) => h.note === 'after you finished “Logic”').map((h) => h.deviceName)).toEqual([
-      'Home desktop',
-      'Library laptop'
-    ])
+    expect(head?.history.filter((h) => h.note === 'after you finished “Logic”').map((h) => h.deviceName)).toEqual(['Home desktop', 'Library laptop'])
   })
 
   it('does not overwrite a copy another computer saved while this one was uploading', async () => {
@@ -176,7 +201,12 @@ describe('sync between two computers through a shared folder', () => {
     const folder = tmpDir()
     const home = new Computer('Home', folder, { includeMaterials: true })
     const laptop = new Computer('Laptop', folder)
-    const m = createModule(home.db, { name: 'Biology', code: null, colour: 'teal', description: null })
+    const m = createModule(home.db, {
+      name: 'Biology',
+      code: null,
+      colour: 'teal',
+      description: null
+    })
     await addMaterial(home.db, home.dataDir, m.id, 'week1.txt', new TextEncoder().encode('Cells have membranes.'))
     await home.sync()
     expect(fs.readdirSync(folder).filter((f) => f.startsWith('material-'))).toHaveLength(1)
