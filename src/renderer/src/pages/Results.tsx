@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { AiStatus, AttemptResult, ReviewQuestion } from '../../../shared/types'
 import { MarkEditor, MarkingTable } from '../components/Marking'
+import { MarkWithClaude } from '../components/Claude'
 import { api, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
 import { TypeBadge } from '../components/QuestionView'
@@ -74,10 +75,11 @@ export function ResultsPage({ id }: { id: number }) {
             The score below counts {data.needsMarking === 1 ? 'it' : 'them'} as zero until then.
           </p>
           <div className="row-actions">
+            <MarkWithClaude attemptId={a.id} quizTitle={a.quizTitle} pending={data.needsMarking} onResult={setOverride} />
             {aiStatus?.configured ? (
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="btn btn-secondary btn-sm"
                 disabled={markingAll}
                 onClick={async () => {
                   setMarkingAll(true)
@@ -91,7 +93,7 @@ export function ResultsPage({ id }: { id: number }) {
                   }
                 }}
               >
-                {markingAll ? 'Marking…' : 'Mark with AI'}
+                {markingAll ? 'Marking…' : 'Mark with my AI key'}
               </button>
             ) : null}
             <button
@@ -318,7 +320,7 @@ function ReviewItem({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId:
         ) : null}
       </header>
       <p className="review-prompt">
-        <RichText text={q.prompt} />
+        <RichText text={q.prompt} large />
       </p>
       {q.written ? <WrittenReviewBlock q={q} attemptId={attemptId} onUpdated={onUpdated} /> : null}
       <ul className="review-options">
@@ -329,7 +331,7 @@ function ReviewItem({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId:
             <li key={o.id} className={`ro ${cls}`}>
               <span className={`opt-key opt-key-${q.type}`}>{o.label}</span>
               <span className="ro-text">
-                <RichText text={o.text} />
+                <RichText text={o.text} large />
               </span>
               <span className="ro-notes">
                 {chosen ? <span className="ro-note">Your answer</span> : null}
@@ -475,6 +477,13 @@ function TimeBreakdown({ data }: { data: AttemptResult }) {
 function WrittenReviewBlock({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId: number; onUpdated: (r: AttemptResult) => void }) {
   const w = q.written!
   const [editing, setEditing] = useState(!w.marking && !!q.writtenAnswer?.trim())
+  // Marks saved elsewhere (by Claude or the AI) replace the open marking form.
+  const markedAt = w.marking?.markedAt ?? null
+  const lastMarkedAt = useRef(markedAt)
+  useEffect(() => {
+    if (markedAt && markedAt !== lastMarkedAt.current) setEditing(false)
+    lastMarkedAt.current = markedAt
+  }, [markedAt])
   const [busy, setBusy] = useState(false)
   const toast = useToast()
   const save = async (awarded: number[]): Promise<void> => {
@@ -506,11 +515,11 @@ function WrittenReviewBlock({ q, attemptId, onUpdated }: { q: ReviewQuestion; at
       ) : (
         <>
           <MarkingTable scheme={w.markScheme} marking={w.marking} />
-          {w.marking?.feedback ? <p className="marking-feedback">{w.marking.feedback}</p> : null}
+          {w.marking?.feedback ? <p className="marking-feedback"><RichText text={w.marking.feedback} /></p> : null}
           <p className="faint small marking-by">
             {w.marking
-              ? w.marking.markedBy === 'ai'
-                ? `Marked by ${w.marking.model ?? 'AI'} against the mark scheme${w.marking.edited ? ', then adjusted by you' : ''}.`
+              ? w.marking.markedBy === 'ai' || w.marking.markedBy === 'claude'
+                ? `Marked by ${w.marking.markedBy === 'claude' ? 'Claude' : (w.marking.model ?? 'AI')} against the mark scheme${w.marking.edited ? ', then adjusted by you' : ''}.`
                 : w.marking.markedBy === 'auto'
                   ? 'No answer, so no marks.'
                   : 'Marked by you.'

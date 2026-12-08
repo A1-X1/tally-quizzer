@@ -68,21 +68,21 @@ export function SettingsPage({ onDataChanged }: { onDataChanged: () => void }) {
         </div>
       </section>
 
-      <section className="settings-section" aria-labelledby="s-ai" id="settings-ai">
-        <h2 id="s-ai" className="settings-h">AI</h2>
-        <div className="settings-body">
-          <p className="muted small settings-intro">
-            Generate quizzes from your notes and mark written answers. Tally uses OpenRouter, which gives one key for many
-            models, including free ones.
-          </p>
-          <AiConnection />
-        </div>
-      </section>
-
       <section className="settings-section" aria-labelledby="s-claude" id="settings-claude">
         <h2 id="s-claude" className="settings-h">Claude</h2>
         <div className="settings-body">
           <ClaudeSettings />
+        </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="s-ai" id="settings-ai">
+        <h2 id="s-ai" className="settings-h">AI key</h2>
+        <div className="settings-body">
+          <p className="muted small settings-intro">
+            If you'd rather not connect Claude, Tally can generate quizzes and mark written answers itself with an OpenRouter
+            key, which gives one key for many models, including free ones.
+          </p>
+          <AiConnection />
         </div>
       </section>
 

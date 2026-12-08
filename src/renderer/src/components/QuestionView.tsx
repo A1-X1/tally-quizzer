@@ -52,7 +52,7 @@ export function QuestionPreview({ q }: { q: ParsedQuestion }) {
         {q.topic ? <span className="tag">{q.topic}</span> : null}
       </header>
       <p className="qpreview-prompt">
-        <RichText text={q.prompt} />
+        <RichText text={q.prompt} large />
       </p>
       {q.type === 'written' ? (
         <div className="qpreview-written">
@@ -69,7 +69,7 @@ export function QuestionPreview({ q }: { q: ParsedQuestion }) {
         {q.options.map((o) => (
           <li key={o.label} className={o.isCorrect ? 'is-correct' : ''}>
             <span className={`opt-key opt-key-${q.type}`}>{o.label}</span>
-            <RichText text={o.text} />
+            <RichText text={o.text} large />
             {o.isCorrect ? <span className="sr-only">(correct)</span> : null}
           </li>
         ))}

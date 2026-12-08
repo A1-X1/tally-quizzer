@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
+  AttemptResult,
   ClaudeStatus,
   ImportPreview,
   MaterialRow,
@@ -10,6 +11,7 @@ import { api, errorMessage } from "../api";
 import { fmtRelative, plural } from "../lib/format";
 import { ClaudeLogo } from "./Brand";
 import { Icon } from "./Icon";
+import { markingPrompt } from "../../../shared/claudeMarking";
 import { QuestionPreview } from "./QuestionView";
 import { Dialog, ErrorNote, Toggle, useToast } from "./ui";
 
@@ -53,16 +55,18 @@ export function ClaudeButton({
   onClick,
   disabled,
   testId,
+  small = false,
 }: {
   children: React.ReactNode;
   onClick: () => void;
   disabled?: boolean;
   testId?: string;
+  small?: boolean;
 }) {
   return (
     <button
       type="button"
-      className="btn btn-brand"
+      className={small ? "btn btn-brand btn-sm" : "btn btn-brand"}
       onClick={onClick}
       disabled={disabled}
       data-testid={testId}
@@ -362,6 +366,12 @@ const PERMISSIONS: {
     label: "Add study materials",
     description:
       "Claude can save notes it writes, or files from a chat or project, into a module.",
+  },
+  {
+    key: "markAnswers",
+    label: "Mark written answers",
+    description:
+      "Claude can mark written answers that are waiting for marks, against the mark scheme. Answers you've already marked are never changed. Pressing Mark with Claude turns this on.",
   },
 ];
 
@@ -845,5 +855,164 @@ function DraftReviewDialog({
         </div>
       ) : null}
     </Dialog>
+  );
+}
+
+type MarkState = "idle" | "code" | "desktop";
+
+/**
+ * Mark with Claude, from the Results page. With Claude Code installed, Claude marks in the
+ * background. Otherwise Claude Desktop does it from a prompt. Either way the marks appear
+ * here as Claude saves them.
+ */
+export function MarkWithClaude({
+  attemptId,
+  quizTitle,
+  pending,
+  onResult,
+}: {
+  attemptId: number;
+  quizTitle: string;
+  /** Written answers still waiting for marks. */
+  pending: number;
+  onResult: (r: AttemptResult) => void;
+}) {
+  const [state, setState] = useState<MarkState>("idle");
+  const [dialog, setDialog] = useState<"desktop" | "connect" | null>(null);
+  const [copied, setCopied] = useState(false);
+  const toast = useToast();
+  const prompt = markingPrompt(attemptId, quizTitle);
+  const started = useRef(pending);
+
+  // While Claude works, show each mark as it's saved.
+  useEffect(() => {
+    if (state === "idle") return;
+    let stop = false;
+    const deadline = Date.now() + 20 * 60_000;
+    const t = setInterval(async () => {
+      try {
+        const r = await api("attempts:result", { id: attemptId });
+        if (stop) return;
+        onResult(r);
+        if (state === "desktop" && r.needsMarking === 0) {
+          setState("idle");
+          setDialog(null);
+          const n = started.current;
+          toast(`Claude marked ${n} written ${n === 1 ? "answer" : "answers"}.`, "good");
+        }
+      } catch {
+        /* try again next tick */
+      }
+      if (Date.now() > deadline) setState("idle");
+    }, 1500);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [state, attemptId, onResult, toast]);
+
+  const copy = async (): Promise<void> => {
+    await api("help:copy", { text: prompt });
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const start = async (): Promise<void> => {
+    started.current = pending;
+    let status: ClaudeStatus;
+    try {
+      status = await api("claude:status");
+    } catch (e) {
+      toast(errorMessage(e), "bad");
+      return;
+    }
+    if (status.codeInstalled) {
+      setState("code");
+      try {
+        const r = await api("claude:markWithCode", { attemptId });
+        onResult(r.result);
+        toast(
+          r.remaining > 0
+            ? `Claude marked ${r.marked} of ${r.marked + r.remaining}. Mark the rest yourself, or try again.`
+            : `Claude marked ${r.marked} written ${r.marked === 1 ? "answer" : "answers"}.`,
+          r.remaining > 0 ? undefined : "good",
+        );
+      } catch (e) {
+        const msg = errorMessage(e);
+        if (!/stopped/i.test(msg)) toast(msg, "bad");
+        onResult(await api("attempts:result", { id: attemptId }));
+      } finally {
+        setState("idle");
+      }
+      return;
+    }
+    if (status.desktopInstalled) {
+      await api("claude:allowMarking");
+      await copy().catch(() => undefined);
+      setDialog("desktop");
+      setState("desktop");
+      return;
+    }
+    setDialog("connect");
+  };
+
+  if (state === "code") {
+    return (
+      <div className="claude-marking" role="status" data-testid="claude-marking">
+        <span className="spinner" aria-hidden="true" />
+        <span>Claude is marking your answers…</span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void api("claude:cancelMark")}>
+          Stop
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {state === "desktop" ? (
+        <div className="claude-marking" role="status" data-testid="claude-marking">
+          <span className="spinner" aria-hidden="true" />
+          <span>Waiting for Claude. Marks appear here as Claude saves them.</span>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialog("desktop")}>
+            Show prompt
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => {
+              setState("idle");
+              setDialog(null);
+            }}
+          >
+            Stop waiting
+          </button>
+        </div>
+      ) : (
+        <ClaudeButton onClick={() => void start()} testId="mark-with-claude" small>
+          Mark with Claude
+        </ClaudeButton>
+      )}
+      <Dialog
+        open={dialog === "desktop"}
+        onClose={() => setDialog(null)}
+        title="Mark in Claude Desktop"
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => void copy()}>
+              <Icon name={copied ? "check" : "copy"} size={15} /> {copied ? "Copied" : "Copy prompt"}
+            </button>
+            <ClaudeButton onClick={() => void api("claude:openDesktop").catch(() => undefined)}>Open Claude</ClaudeButton>
+          </>
+        }
+      >
+        <p>The prompt is copied. Paste it into a new chat in Claude Desktop and send it. Claude marks each answer against the mark scheme, and the marks appear in Tally as it saves them.</p>
+        <div className="claude-prompt" data-testid="claude-mark-prompt">
+          {prompt}
+        </div>
+        <p className="small muted">To mark with one click and no pasting, install Claude Code and sign in. Tally then asks it to mark in the background.</p>
+      </Dialog>
+      <ConnectClaudeDialog open={dialog === "connect"} onClose={() => setDialog(null)} />
+    </>
   );
 }

@@ -24,7 +24,7 @@ export function MarkingTable({ scheme, marking }: { scheme: MarkPoint[]; marking
             <tr key={i}>
               <td>
                 <RichText text={p.text} />
-                {m?.reason ? <span className="marking-reason faint small">{m.reason}</span> : null}
+                {m?.reason ? <span className="marking-reason faint small"><RichText text={m.reason} /></span> : null}
               </td>
               {marking ? (
                 <td className="marking-evidence">{m?.evidence ? <q>{m.evidence}</q> : <span className="faint">—</span>}</td>

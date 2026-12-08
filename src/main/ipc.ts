@@ -40,6 +40,9 @@ import * as materials from './services/materials'
 import * as drafts from './services/drafts'
 import { claudeStatus, installInDesktop, openClaudeDesktop, removeFromDesktop } from './claude'
 import { writePermissions } from './mcp/permissions'
+import { ClaudeCodeError, findClaudeCli, MARKING_TOOLS, runClaudeCode } from './claudeCode'
+import { currentLaunchSpec } from './claude'
+import { markingPrompt } from '../shared/claudeMarking'
 import { UserError } from './services/rows'
 import { toCsv } from './csv/parse'
 import templateCsv from '../../samples/template.csv?raw'
@@ -183,6 +186,9 @@ function localDateTime(iso: string | null): string {
   const p = (n: number): string => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
+
+/** The Claude Code marking run in progress, if any. */
+let markRun: AbortController | null = null
 
 export function registerIpc(): void {
   // ----- App -----
@@ -654,6 +660,11 @@ export function registerIpc(): void {
     const { db, dataDir } = requireDb()
     materials.removeMaterial(db, dataDir, req.id)
   })
+  handle('materials:removeMany', z.object({ ids: z.array(id).min(1).max(500) }).strict(), async (req) => {
+    const { db, dataDir } = requireDb()
+    if (req.ids.length > 1) await createBackup(db, dataDir, 'pre-delete')
+    return materials.removeMaterials(db, dataDir, req.ids)
+  })
   handle('materials:show', z.object({ id }).strict(), (req) => {
     const { db, dataDir } = requireDb()
     const p = materials.materialCopyPath(db, dataDir, req.id)
@@ -681,6 +692,44 @@ export function registerIpc(): void {
     return claudeStatus(requireDb().db)
   })
   handle('claude:openDesktop', null, () => openClaudeDesktop())
+  // Pressing Mark with Claude is the student's go-ahead for Claude to save marks.
+  handle('claude:allowMarking', null, () => {
+    const { db } = requireDb()
+    writePermissions(db, { markAnswers: true })
+    return claudeStatus(db)
+  })
+  handle('claude:markWithCode', z.object({ attemptId: id }).strict(), async (req) => {
+    const { db } = requireDb()
+    const cli = findClaudeCli()
+    if (!cli) throw new UserError("Claude Code isn't installed on this computer.", 'NO_CLAUDE_CODE')
+    if (markRun) throw new UserError('Claude is already marking. Wait for it to finish, or stop it first.')
+    const before = attempts.getResult(db, req.attemptId)
+    if (before.needsMarking === 0) return { marked: 0, remaining: 0, summary: '', result: before }
+    writePermissions(db, { markAnswers: true })
+    markRun = new AbortController()
+    try {
+      const summary = await runClaudeCode({
+        cli,
+        spec: currentLaunchSpec(),
+        prompt: markingPrompt(req.attemptId, before.attempt.quizTitle),
+        tools: MARKING_TOOLS,
+        signal: markRun.signal
+      })
+      const after = attempts.getResult(requireDb().db, req.attemptId)
+      if (after.needsMarking === before.needsMarking) {
+        throw new UserError(`Claude didn't save any marks. ${summary.replace(/\s+/g, ' ').slice(0, 240)}`.trim())
+      }
+      return { marked: before.needsMarking - after.needsMarking, remaining: after.needsMarking, summary: summary.slice(0, 800), result: after }
+    } catch (e) {
+      if (e instanceof ClaudeCodeError) throw new UserError(e.message, e.code)
+      throw e
+    } finally {
+      markRun = null
+    }
+  })
+  handle('claude:cancelMark', null, () => {
+    markRun?.abort()
+  })
 
   handle('drafts:list', z.object({ moduleId: id.nullable() }).strict(), (req) => drafts.listDrafts(requireDb().db, req.moduleId))
   handle('drafts:preview', z.object({ id }).strict(), (req) => {

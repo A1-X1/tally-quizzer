@@ -266,26 +266,27 @@ export function HelpPage({ section }: { section: string | null }) {
             </div>
             <div className="ai-ways">
               <div>
-                <h3 className="h-small">In Tally, with an OpenRouter key</h3>
+                <h3 className="h-small">Best: connect Tally to Claude</h3>
                 <p className="muted">
-                  Add your PDFs, Word files and slides to a module’s <strong>Study materials</strong> as the weeks go by,
-                  then choose <strong>New quiz → Generate with AI</strong>, tick the materials to use, describe the topic and
-                  pick multiple choice, written or mixed. Tally checks every question before you save it, and
-                  marks written answers against their mark schemes. One OpenRouter key gives access to Claude, GPT,
-                  Gemini and free models. Set it up in <a href={href({ name: 'settings' })}>Settings → AI</a>.
+                  Connect Claude Desktop or Claude Code once in <a href={href({ name: 'settings' })}>Settings → Claude</a>. It
+                  uses your Claude plan, with no key. Ask Claude to make a quiz from a module’s materials and it arrives in
+                  the module as a draft for you to review. On a result, <strong>Mark with Claude</strong> marks written
+                  answers against their mark schemes. Claude can also find your weak topics and go through questions you
+                  missed.
                 </p>
               </div>
               <div>
-                <h3 className="h-small">With Claude, connected to Tally</h3>
-                <p className="muted">
-                  Connect Claude Desktop or Claude Code once in <a href={href({ name: 'settings' })}>Settings → Claude</a>. Then
-                  ask Claude to make a quiz from a module’s materials. It arrives in the module as a draft for you to
-                  review and add. Claude can also find your weak topics and go through questions you missed.
-                </p>
-              </div>
-              <div>
-                <h3 className="h-small">In the AI chat you already use</h3>
+                <h3 className="h-small">Next best: the AI chat you already use</h3>
                 <p className="muted">No key needed. Copy the prompt, follow the steps for your assistant, and import the CSV it gives you.</p>
+              </div>
+              <div>
+                <h3 className="h-small">Or: in Tally, with an OpenRouter key</h3>
+                <p className="muted">
+                  Add your PDFs, Word files and slides to a module’s <strong>Study materials</strong>, then choose{' '}
+                  <strong>New quiz → Generate with AI</strong>, tick the materials to use, describe the topic and pick
+                  multiple choice, written or mixed. Tally checks every question before you save it, and marks written
+                  answers against their mark schemes. Set it up in <a href={href({ name: 'settings' })}>Settings → AI key</a>.
+                </p>
               </div>
             </div>
             <ChatGuides />

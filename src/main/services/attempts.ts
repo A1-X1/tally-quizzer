@@ -483,6 +483,23 @@ export function unmarkedWritten(db: DB, attemptId: number): {
   }))
 }
 
+/** Submitted attempts that still have unmarked written answers, newest first. */
+export function attemptsNeedingMarking(db: DB, limit = 20): { attemptId: number; quizTitle: string; moduleName: string; submittedAt: string; unmarked: number }[] {
+  return db
+    .prepare(
+      `SELECT a.id AS attemptId, qz.title AS quizTitle, m.name AS moduleName, a.submitted_at AS submittedAt, COUNT(*) AS unmarked
+       FROM responses r
+       JOIN questions q ON q.id = r.question_id
+       JOIN attempts a ON a.id = r.attempt_id
+       JOIN quizzes qz ON qz.id = a.quiz_id
+       JOIN modules m ON m.id = qz.module_id
+       WHERE a.status = 'submitted' AND q.type = 'written' AND r.marking_json IS NULL
+         AND TRIM(COALESCE(r.written_answer, '')) <> ''
+       GROUP BY a.id ORDER BY a.submitted_at DESC LIMIT ?`
+    )
+    .all(limit) as { attemptId: number; quizTitle: string; moduleName: string; submittedAt: string; unmarked: number }[]
+}
+
 /** Store a marking for one written answer and update the attempt's totals. */
 export function applyMarking(db: DB, attemptId: number, questionId: number, marking: WrittenMarking): void {
   const r = loadResponse(db, attemptId, questionId)

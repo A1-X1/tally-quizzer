@@ -11,6 +11,7 @@ import type {
   AnswerRequest,
   AttemptListRow,
   AttemptResult,
+  ClaudeMarkResult,
   AttemptSession,
   BootState,
   Dashboard,
@@ -105,6 +106,7 @@ export interface IpcContract {
   'materials:add': [{ moduleId: number; name: string; bytes: Uint8Array }, MaterialRow]
   'materials:rename': [{ id: number; label: string }, void]
   'materials:remove': [{ id: number }, void]
+  'materials:removeMany': [{ ids: number[] }, number]
   'materials:show': [{ id: number }, void]
   'attempts:answerWritten': [{ attemptId: number; questionId: number; text: string }, void]
   'attempts:markWritten': [{ attemptId: number; questionId: number }, QuestionFeedback]
@@ -131,6 +133,9 @@ export interface IpcContract {
   'claude:installDesktop': [void, ClaudeStatus]
   'claude:removeDesktop': [void, ClaudeStatus]
   'claude:openDesktop': [void, void]
+  'claude:markWithCode': [{ attemptId: number }, ClaudeMarkResult]
+  'claude:cancelMark': [void, void]
+  'claude:allowMarking': [void, ClaudeStatus]
   'drafts:list': [{ moduleId: number | null }, QuizDraftRow[]]
   'drafts:preview': [{ id: number }, { draft: QuizDraftRow; preview: ImportPreview }]
   'drafts:approve': [{ id: number; title: string }, ImportResult]
@@ -202,6 +207,7 @@ export const CHANNELS = [
   'materials:add',
   'materials:rename',
   'materials:remove',
+  'materials:removeMany',
   'materials:show',
   'attempts:answerWritten',
   'attempts:markWritten',
@@ -225,6 +231,9 @@ export const CHANNELS = [
   'claude:installDesktop',
   'claude:removeDesktop',
   'claude:openDesktop',
+  'claude:markWithCode',
+  'claude:cancelMark',
+  'claude:allowMarking',
   'drafts:list',
   'drafts:preview',
   'drafts:approve',

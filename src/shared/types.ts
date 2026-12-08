@@ -604,7 +604,8 @@ export interface PointMark {
 export interface WrittenMarking {
   points: PointMark[]
   feedback: string
-  markedBy: 'ai' | 'self' | 'auto'
+  /** ai: Tally's own AI marking (OpenRouter). claude: Claude, through Connect to Claude. */
+  markedBy: 'ai' | 'self' | 'auto' | 'claude'
   model: string | null
   markedAt: string
   /** The student changed a mark after it was given. */
@@ -638,6 +639,7 @@ export interface McpPermissions {
   materials: boolean
   createQuiz: boolean
   addMaterial: boolean
+  markAnswers: boolean
 }
 
 export type ClaudeClient = 'desktop' | 'code'
@@ -657,4 +659,16 @@ export interface ClaudeStatus {
   lastClient: string | null
   /** False on platforms or builds where the server can't run (e.g. unpackaged without a build). */
   available: boolean
+  /** Claude Code is installed, so Tally can ask it to mark answers in the background. */
+  codeInstalled: boolean
+}
+
+export interface ClaudeMarkResult {
+  /** Written answers Claude marked in this run. */
+  marked: number
+  /** Written answers still waiting for marks. */
+  remaining: number
+  /** Claude's short summary for the student. */
+  summary: string
+  result: AttemptResult
 }

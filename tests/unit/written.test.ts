@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { formatMarkScheme, parseMarkScheme, validateQuizCsv } from '../../src/main/csv/validate'
-import { generatedToCsv, keepValidRows, buildGenerationMessages } from '../../src/main/ai/generate'
+import { generatedToCsv, keepValidRows, buildGenerationMessages, protectLatexInJson } from '../../src/main/ai/generate'
 import { buildMarkingMessages, parseMarking, MARKING_RULES } from '../../src/main/ai/mark'
 import { combineSources, extractSource } from '../../src/main/ai/extract'
 import { APPLICATION_ID, MIGRATIONS, SCHEMA_VERSION } from '../../src/main/db/schema'
@@ -104,6 +104,24 @@ describe('AI output normalisation', () => {
     expect(v.questions.map((q) => q.type)).toEqual(['multi', 'written', 'single'])
     expect(v.questions[0].options.filter((o) => o.isCorrect).map((o) => o.label)).toEqual(['A', 'C'])
     expect(v.questions[2].options[1]).toMatchObject({ text: 'y', isCorrect: true })
+  })
+
+  it('keeps LaTeX written with single backslashes, which would otherwise turn into tabs and form feeds', () => {
+    // As models often write it: one backslash, which JSON reads as \f, \t, \n or an invalid escape.
+    const answer =
+      '{"questions":[{"type":"single","question":"Simplify $\\frac{x^2}{x} \\times 3$ for $x \\neq 0$.","options":["$3x$","$x^2$","$\\sqrt{x}$","$\\theta$","$\\nabla f$"],"correct":["A"],"explanation":"Line one.\\nLine two with $\\alpha \\to \\beta$ and a quote \\"q\\" and caf\\u00e9.","topic":"Algebra"}]}'
+    const g = generatedToCsv(answer)
+    expect(g.issues).toEqual([])
+    const q = validateQuizCsv(g.csv).questions[0]
+    expect(q.prompt).toBe('Simplify $\\frac{x^2}{x} \\times 3$ for $x \\neq 0$.')
+    expect(q.options.map((o) => o.text)).toEqual(['$3x$', '$x^2$', '$\\sqrt{x}$', '$\\theta$', '$\\nabla f$'])
+    expect(q.explanation).toBe('Line one.\nLine two with $\\alpha \\to \\beta$ and a quote "q" and café.')
+  })
+
+  it('leaves correctly escaped JSON alone', () => {
+    const json = JSON.stringify({ q: 'Use $\\frac{1}{2}$ here.\nNext line\tand a tab. \\n literally.' })
+    expect(protectLatexInJson(json)).toBe(json)
+    expect(JSON.parse(protectLatexInJson(json))).toEqual(JSON.parse(json))
   })
 
   it('reports invalid questions and can keep only the valid ones', () => {

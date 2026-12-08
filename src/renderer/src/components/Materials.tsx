@@ -34,12 +34,19 @@ export function MaterialsSection({ moduleId, archived }: { moduleId: number; arc
   const [dragging, setDragging] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
   const [label, setLabel] = useState('')
-  const [removing, setRemoving] = useState<MaterialRow | null>(null)
+  const [removing, setRemoving] = useState<MaterialRow[] | null>(null)
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const [lastClicked, setLastClicked] = useState<number | null>(null)
+  const [deleting, setDeleting] = useState(false)
   const toast = useToast()
 
   const load = (): void => {
     api('materials:list', { moduleId })
-      .then(setList)
+      .then((l) => {
+        setList(l)
+        // Forget selections of materials that are gone.
+        setSelected((sel) => new Set([...sel].filter((id) => l.some((m) => m.id === id))))
+      })
       .catch((e: unknown) => setProblems([errorMessage(e)]))
   }
   useEffect(load, [moduleId])
@@ -140,11 +147,44 @@ export function MaterialsSection({ moduleId, archived }: { moduleId: number; arc
             )}
             . Drop more files here to add them.
           </p>
+          {selected.size > 0 ? (
+            <div className="selection-bar" role="region" aria-label="Selected materials" data-testid="materials-selection">
+              <span>
+                <strong>{selected.size}</strong> selected
+              </span>
+              <a className="btn btn-secondary btn-sm" href={href({ name: 'upload', moduleId, materialIds: list.filter((m) => selected.has(m.id)).map((m) => m.id) })}>
+                <Icon name="play" size={14} /> Quiz these
+              </a>
+              <button
+                type="button"
+                className="btn btn-danger btn-sm"
+                data-testid="materials-delete-selected"
+                onClick={() => setRemoving(list.filter((m) => selected.has(m.id)))}
+              >
+                <Icon name="trash" size={14} /> Delete selected
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSelected(new Set())}>
+                Clear
+              </button>
+            </div>
+          ) : null}
           <div className="table-wrap">
             <table className="table table-dense materials-table">
               <caption className="sr-only">Study materials in this module</caption>
               <thead>
                 <tr>
+                  <th scope="col" className="td-check">
+                    <input
+                      type="checkbox"
+                      aria-label="Select all materials"
+                      data-testid="materials-select-all"
+                      checked={list.length > 0 && selected.size === list.length}
+                      ref={(el) => {
+                        if (el) el.indeterminate = selected.size > 0 && selected.size < list.length
+                      }}
+                      onChange={(e) => setSelected(e.target.checked ? new Set(list.map((m) => m.id)) : new Set())}
+                    />
+                  </th>
                   <th scope="col">Label</th>
                   <th scope="col">File</th>
                   <th scope="col">Added</th>
@@ -156,7 +196,29 @@ export function MaterialsSection({ moduleId, archived }: { moduleId: number; arc
               </thead>
               <tbody>
                 {list.map((m, i) => (
-                  <tr key={m.id} className="anim-enter" style={{ '--i': i } as React.CSSProperties}>
+                  <tr key={m.id} className={selected.has(m.id) ? 'anim-enter is-selected' : 'anim-enter'} style={{ '--i': i } as React.CSSProperties}>
+                    <td className="td-check">
+                      <input
+                        type="checkbox"
+                        aria-label={`Select ${m.label}`}
+                        data-testid="material-select"
+                        checked={selected.has(m.id)}
+                        onChange={() => undefined}
+                        onClick={(e) => {
+                          // Shift-click selects a range.
+                          const on = !selected.has(m.id)
+                          const next = new Set(selected)
+                          const from = e.shiftKey && lastClicked !== null ? list.findIndex((x) => x.id === lastClicked) : -1
+                          const ids = from >= 0 ? list.slice(Math.min(from, i), Math.max(from, i) + 1).map((x) => x.id) : [m.id]
+                          for (const id of ids) {
+                            if (on) next.add(id)
+                            else next.delete(id)
+                          }
+                          setSelected(next)
+                          setLastClicked(m.id)
+                        }}
+                      />
+                    </td>
                     <td className="material-label">
                       {editing === m.id ? (
                         <form
@@ -222,7 +284,7 @@ export function MaterialsSection({ moduleId, archived }: { moduleId: number; arc
                       <a className="icon-btn" title="Quiz this" aria-label={`Generate a quiz from ${m.label}`} href={href({ name: 'upload', moduleId, materialIds: [m.id] })}>
                         <Icon name="play" size={15} />
                       </a>
-                      <button type="button" className="icon-btn" title="Remove" aria-label={`Remove ${m.label}`} onClick={() => setRemoving(m)}>
+                      <button type="button" className="icon-btn" title="Remove" aria-label={`Remove ${m.label}`} onClick={() => setRemoving([m])}>
                         <Icon name="trash" size={16} />
                       </button>
                     </td>
@@ -237,7 +299,7 @@ export function MaterialsSection({ moduleId, archived }: { moduleId: number; arc
       <Dialog
         open={removing !== null}
         onClose={() => setRemoving(null)}
-        title={`Remove “${removing?.label ?? ''}”?`}
+        title={removing && removing.length > 1 ? `Remove ${removing.length} materials?` : `Remove “${removing?.[0]?.label ?? ''}”?`}
         footer={
           <>
             <button type="button" className="btn btn-ghost" onClick={() => setRemoving(null)}>
@@ -246,21 +308,41 @@ export function MaterialsSection({ moduleId, archived }: { moduleId: number; arc
             <button
               type="button"
               className="btn btn-danger-solid"
+              data-testid="confirm-remove-materials"
+              disabled={deleting}
               onClick={async () => {
                 if (!removing) return
-                await api('materials:remove', { id: removing.id })
-                setRemoving(null)
-                load()
+                setDeleting(true)
+                try {
+                  const n = await api('materials:removeMany', { ids: removing.map((m) => m.id) })
+                  if (n > 1) toast(`Removed ${plural(n, 'material')}.`, 'good')
+                  setSelected(new Set())
+                  setRemoving(null)
+                } catch (e) {
+                  toast(errorMessage(e), 'bad')
+                } finally {
+                  setDeleting(false)
+                  load()
+                }
               }}
             >
-              Remove material
+              {removing && removing.length > 1 ? `Remove ${removing.length} materials` : 'Remove material'}
             </button>
           </>
         }
       >
+        {removing && removing.length > 1 ? (
+          <ul className="remove-list">
+            {removing.slice(0, 8).map((m) => (
+              <li key={m.id}>{m.label}</li>
+            ))}
+            {removing.length > 8 ? <li className="faint">and {removing.length - 8} more</li> : null}
+          </ul>
+        ) : null}
         <p>
-          The file and its text are removed from this module. Quizzes already made from it are kept, and still list it as a
-          source.
+          {removing && removing.length > 1 ? 'These files and their text are' : 'The file and its text are'} removed from this
+          module. Quizzes already made from {removing && removing.length > 1 ? 'them' : 'it'} are kept, and still list{' '}
+          {removing && removing.length > 1 ? 'them' : 'it'} as a source.
         </p>
       </Dialog>
     </section>

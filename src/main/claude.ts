@@ -5,6 +5,7 @@ import path from 'node:path'
 import type { DB } from './db/connection'
 import type { ClaudeStatus } from '../shared/types'
 import { UserError } from './services/rows'
+import { findClaudeCli } from './claudeCode'
 import { lastConnection, readPermissions } from './mcp/permissions'
 import {
   claudeCodeCommand,
@@ -62,7 +63,8 @@ export function claudeStatus(db: DB): ClaudeStatus {
     codeCommand: claudeCodeCommand(spec, process.platform),
     lastSeen: seen.at,
     lastClient: seen.client,
-    available: serverBuilt(spec)
+    available: serverBuilt(spec),
+    codeInstalled: findClaudeCli() !== null
   }
 }
 

@@ -16,6 +16,7 @@ import {
   setupDefault,
   stubOpenDialog,
   stubSaveDialog,
+  type Env,
   type Running
 } from './harness'
 
@@ -78,6 +79,40 @@ async function takeQuiz(page: Page, answers: string[], waitSeconds = 0): Promise
 }
 
 // ---------------------------------------------------------------------------
+
+/** Import a quiz with one choice and one written question, answer both, and submit. */
+async function takeWrittenQuiz(r: Running, env: Env): Promise<void> {
+    const file = path.join(env.root, 'written.csv')
+    fs.writeFileSync(
+      file,
+      [
+        'question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,model_answer,mark_scheme',
+        '"Which organelle makes most ATP?",Nucleus,Mitochondrion,Ribosome,Golgi body,Lysosome,single,B,1,,Cells,,',
+        '"Explain why enzymes stop working at high temperatures.",,,,,,written,,3,,Enzymes,"Bonds holding the tertiary structure break, so the enzyme denatures; the active site changes shape and the substrate no longer fits.","[1] The enzyme is denatured / loses its shape; [1] The active site changes shape; [1] The substrate no longer fits the active site"'
+      ].join('\n')
+    )
+    await importCsv(r, file)
+    await expect(r.page.getByText('Model answer').first()).toBeVisible()
+    await r.page.getByTestId('save-import').click()
+    await r.page.getByTestId('start-quiz').click()
+    await onQuestion(r.page, 1)
+    await r.page.keyboard.press('b')
+    await r.page.keyboard.press('Enter')
+    await onQuestion(r.page, 2)
+    await expect(r.page.getByText('Written answer')).toBeVisible()
+    const box = r.page.getByTestId('written-input')
+    await box.click()
+    // Letters typed in the box must not trigger shortcuts.
+    await box.fill('')
+    await r.page.keyboard.type('The heat denatures the enzyme. Flag: f')
+    await expect(box).toHaveValue('The heat denatures the enzyme. Flag: f')
+    await expect(r.page.locator('.nav-q.is-flagged')).toHaveCount(0)
+    await expect(r.page.locator('.take-save')).toHaveText('Saved')
+    await r.page.keyboard.press('Escape')
+    await r.page.keyboard.press('Enter')
+    await expect(r.page.getByRole('heading', { name: 'Ready to submit?' })).toBeVisible()
+    await r.page.getByTestId('submit').click()
+}
 
 test.describe('packaged app', () => {
   test('first run creates the chosen data folder and remembers it after restart', async () => {
@@ -419,36 +454,7 @@ test.describe('packaged app', () => {
     const r = await launch(env)
     await setupDefault(r.page)
     await createModule(r.page, 'Biology')
-    const file = path.join(env.root, 'written.csv')
-    fs.writeFileSync(
-      file,
-      [
-        'question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,model_answer,mark_scheme',
-        '"Which organelle makes most ATP?",Nucleus,Mitochondrion,Ribosome,Golgi body,Lysosome,single,B,1,,Cells,,',
-        '"Explain why enzymes stop working at high temperatures.",,,,,,written,,3,,Enzymes,"Bonds holding the tertiary structure break, so the enzyme denatures; the active site changes shape and the substrate no longer fits.","[1] The enzyme is denatured / loses its shape; [1] The active site changes shape; [1] The substrate no longer fits the active site"'
-      ].join('\n')
-    )
-    await importCsv(r, file)
-    await expect(r.page.getByText('Model answer').first()).toBeVisible()
-    await r.page.getByTestId('save-import').click()
-    await r.page.getByTestId('start-quiz').click()
-    await onQuestion(r.page, 1)
-    await r.page.keyboard.press('b')
-    await r.page.keyboard.press('Enter')
-    await onQuestion(r.page, 2)
-    await expect(r.page.getByText('Written answer')).toBeVisible()
-    const box = r.page.getByTestId('written-input')
-    await box.click()
-    // Letters typed in the box must not trigger shortcuts.
-    await box.fill('')
-    await r.page.keyboard.type('The heat denatures the enzyme. Flag: f')
-    await expect(box).toHaveValue('The heat denatures the enzyme. Flag: f')
-    await expect(r.page.locator('.nav-q.is-flagged')).toHaveCount(0)
-    await expect(r.page.locator('.take-save')).toHaveText('Saved')
-    await r.page.keyboard.press('Escape')
-    await r.page.keyboard.press('Enter')
-    await expect(r.page.getByRole('heading', { name: 'Ready to submit?' })).toBeVisible()
-    await r.page.getByTestId('submit').click()
+    await takeWrittenQuiz(r, env)
 
     await expect(r.page.getByTestId('needs-marking')).toBeVisible()
     await expect(r.page.getByTestId('result-mark')).toHaveText(/^1\s*\/\s*4$/)
@@ -464,11 +470,88 @@ test.describe('packaged app', () => {
     await close(r)
   })
 
-  test('onboarding offers AI setup and chat guides without a key', async () => {
+  test('maths in questions, options, answers and mark schemes is typeset with LaTeX', async () => {
+    const env = newEnv()
+    const r = await launch(env)
+    await setupDefault(r.page)
+    await createModule(r.page, 'Calculus')
+    const file = path.join(env.root, 'maths.csv')
+    fs.writeFileSync(
+      file,
+      [
+        'question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,model_answer,mark_scheme',
+        '"Evaluate $\\int_0^1 x^2\\,dx$.",$\\frac{1}{3}$,$\\frac{1}{2}$,$1$,$\\frac{2}{3}$,$3$,single,A,1,"$\\left[\\frac{x^3}{3}\\right]_0^1 = \\frac{1}{3}$",Integration,,',
+        '"Show that $\\frac{d}{dx}\\left(e^{x^2}\\right) = 2x e^{x^2}$.",,,,,,written,,2,,Differentiation,"By the chain rule, $\\frac{d}{dx} e^{u} = e^{u} \\frac{du}{dx}$ with $u = x^2$, so the derivative is $2x e^{x^2}$.","[1] Uses the chain rule with $u = x^2$; [1] Reaches $2x e^{x^2}$"'
+      ].join('\n')
+    )
+    await importCsv(r, file)
+    await r.page.getByTestId('save-import').click()
+    await r.page.getByTestId('start-quiz').click()
+    await onQuestion(r.page, 1)
+    await expect(r.page.locator('.question-prompt .katex, .take-q .katex').first()).toBeVisible()
+    const optionMaths = r.page.locator('[role=radiogroup] .katex, .option .katex, .take-option .katex')
+    await expect(optionMaths.first()).toBeVisible()
+    expect(await optionMaths.count()).toBeGreaterThanOrEqual(5)
+    // No raw LaTeX left on screen.
+    expect(await r.page.locator('#main').innerText()).not.toMatch(/\\frac|\\int|\$/)
+    if (process.env.TALLY_LATEX_SHOTS) await r.page.screenshot({ path: path.join(process.env.TALLY_LATEX_SHOTS, 'question.png') })
+    await r.page.keyboard.press('a')
+    await r.page.keyboard.press('Enter')
+    await onQuestion(r.page, 2)
+    await r.page.getByTestId('written-input').fill('Chain rule: 2x e^(x^2).')
+    await r.page.keyboard.press('Escape')
+    await r.page.keyboard.press('Enter')
+    await r.page.getByTestId('submit').click()
+    await expect(r.page.getByTestId('needs-marking')).toBeVisible()
+    await expect(r.page.locator('.written-review .katex').first()).toBeVisible()
+    expect(await r.page.locator('.written-review').innerText()).not.toMatch(/\\frac|\$/)
+    if (process.env.TALLY_LATEX_SHOTS) {
+      await r.page.locator('.written-review').scrollIntoViewIfNeeded()
+      await r.page.screenshot({ path: path.join(process.env.TALLY_LATEX_SHOTS, 'results.png') })
+    }
+    expect(r.consoleErrors).toEqual([])
+    await close(r)
+  })
+
+  test('written questions: Mark with Claude marks in the background through Claude Code', async () => {
+    const env = newEnv()
+    // A stand-in for the claude command that marks through Tally's own MCP server.
+    const fake = path.resolve(__dirname, '..', 'fake-claude-code.mjs')
+    let cli = fake
+    if (process.platform === 'win32') {
+      cli = path.join(env.root, 'claude.cmd')
+      fs.writeFileSync(cli, `@node "${fake}" %*\r\n`)
+    }
+    const r = await launch(env, { TALLY_CLAUDE_CLI: cli })
+    await setupDefault(r.page)
+    await createModule(r.page, 'Biology')
+    await takeWrittenQuiz(r, env)
+    await expect(r.page.getByTestId('needs-marking')).toBeVisible()
+    await expect(r.page.getByTestId('result-mark')).toHaveText(/^1\s*\/\s*4$/)
+    await r.page.getByTestId('mark-with-claude').click()
+    await expect(r.page.getByTestId('needs-marking')).toHaveCount(0, { timeout: 30_000 })
+    // The stand-in gives the point whose words appear in the answer ("enzyme").
+    await expect(r.page.getByTestId('result-mark')).toHaveText(/^2\s*\/\s*4$/)
+    await expect(r.page.getByText('Marked by Claude against the mark scheme.')).toBeVisible()
+    await expect(r.page.getByText(/Claude marked 1 written answer/)).toBeVisible()
+    // Feedback maths is typeset.
+    await expect(r.page.locator('.marking-feedback .katex')).toBeVisible()
+    expect(r.consoleErrors).toEqual([])
+    await close(r)
+  })
+
+  test('onboarding offers Claude first, then the chat prompt, then an OpenRouter key', async () => {
     const env = newEnv()
     const r = await launch(env)
     await r.page.getByRole('button', { name: /Create my data folder/ }).click()
     await expect(r.page.getByTestId('onboarding')).toBeVisible()
+    const order = await r.page.locator('.path-card').evaluateAll((cards) => cards.map((c) => c.getAttribute('data-testid')))
+    expect(order).toEqual(['path-claude', 'path-chat', 'path-ai'])
+    await expect(r.page.getByTestId('path-claude')).toContainText('Recommended')
+    await expect(r.page.getByTestId('onboarding-connect-claude')).toBeVisible()
+    await r.page.getByTestId('onboarding-connect-claude').click()
+    await expect(r.page.getByRole('heading', { name: 'Connect Tally to Claude' })).toBeVisible()
+    await r.page.keyboard.press('Escape')
     await r.page.getByTestId('path-chat').click()
     for (const name of ['Claude', 'ChatGPT', 'Gemini']) {
       await r.page.getByRole('radio', { name, exact: true }).click()
@@ -625,6 +708,41 @@ test.describe('packaged app', () => {
     await r.page.getByRole('button', { name: 'Remove material' }).click()
     await expect(again).toContainText('1 file')
     expect(fs.existsSync(path.join(dataDirOf(env), 'materials', 'Cell Biology', 'week2.txt'))).toBe(false)
+
+    // Select several and delete them together.
+    const more: [string, string][] = [
+      ['week3.txt', 'Mitosis makes two identical diploid cells.'],
+      ['week4.txt', 'Meiosis makes four haploid cells that differ.'],
+      ['week5.txt', 'Enzymes lower the activation energy of reactions.']
+    ]
+    for (const [name, body] of more) {
+      const f = path.join(env.root, name)
+      fs.writeFileSync(f, body)
+      await stubOpenDialog(r.app, f)
+      await r.page.getByTestId('add-materials').click()
+      await expect(again).toContainText(name.replace('.txt', '').replace('w', 'W'))
+    }
+    await expect(again).toContainText('4 files')
+    await again.getByRole('checkbox', { name: 'Select Week3' }).click()
+    // Shift-click selects the range up to here.
+    await again.getByRole('checkbox', { name: 'Select Week5' }).click({ modifiers: ['Shift'] })
+    await expect(r.page.getByTestId('materials-selection')).toContainText('3 selected')
+    await again.getByRole('checkbox', { name: 'Select Week4' }).click()
+    await expect(r.page.getByTestId('materials-selection')).toContainText('2 selected')
+    await r.page.getByTestId('materials-delete-selected').click()
+    await expect(r.page.getByRole('heading', { name: 'Remove 2 materials?' })).toBeVisible()
+    await r.page.getByTestId('confirm-remove-materials').click()
+    await expect(again).toContainText('2 files')
+    await expect(again).not.toContainText('Week3')
+    await expect(again).not.toContainText('Week5')
+    await expect(r.page.getByTestId('materials-selection')).toHaveCount(0)
+    expect(fs.existsSync(path.join(dataDirOf(env), 'materials', 'Cell Biology', 'week3.txt'))).toBe(false)
+    expect(fs.existsSync(path.join(dataDirOf(env), 'materials', 'Cell Biology', 'week4.txt'))).toBe(true)
+    // Select all, then clear.
+    await again.getByTestId('materials-select-all').check()
+    await expect(r.page.getByTestId('materials-selection')).toContainText('2 selected')
+    await r.page.getByTestId('materials-selection').getByRole('button', { name: 'Clear' }).click()
+    await expect(r.page.getByTestId('materials-selection')).toHaveCount(0)
     expect(r.consoleErrors).toEqual([])
     await close(r)
   })

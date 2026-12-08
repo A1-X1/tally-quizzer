@@ -3519,3 +3519,57 @@
     align-items: stretch;
   }
 }
+
+/* Mark with Claude: progress while Claude marks */
+.claude-marking {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+
+/* Selecting several study materials */
+.td-check {
+  width: 36px;
+  padding-right: 0;
+}
+.td-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.materials-table tr.is-selected td {
+  background: var(--accent-soft);
+}
+.selection-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px 0 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-m);
+  background: var(--bg-quiet);
+  border: 1px solid var(--rule);
+}
+.selection-bar > span {
+  margin-right: auto;
+}
+.remove-list {
+  margin: 0 0 12px;
+  padding-left: 18px;
+  max-height: 180px;
+  overflow: auto;
+}
+
+/* Maths in questions and options: full-size fractions without stretching the lines too far */
+.rich-large .math:not(.math-display) .katex {
+  font-size: 1.08em;
+}
+.rich-large .math:not(.math-display) {
+  display: inline-block;
+  margin: 0.08em 0;
+  vertical-align: middle;
+}

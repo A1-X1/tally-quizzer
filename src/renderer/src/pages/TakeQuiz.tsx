@@ -348,7 +348,7 @@ export function TakeQuiz({ id }: { id: number }) {
               {q.flagged ? <span className="tag tag-flag">Flagged</span> : null}
             </p>
             <h1 id="q-prompt" className="question-prompt">
-              <RichText text={q.prompt} />
+              <RichText text={q.prompt} large />
             </h1>
             {q.type === 'written' ? (
               <WrittenAnswer
@@ -385,7 +385,7 @@ export function TakeQuiz({ id }: { id: number }) {
                       {o.label}
                     </span>
                     <span className="opt-text">
-                      <RichText text={o.text} />
+                      <RichText text={o.text} large />
                     </span>
                     {fb && (isRight || on) ? (
                       <span className="opt-verdict">
@@ -639,7 +639,7 @@ function WrittenFeedback({ q, aiMarking }: { q: SessionQuestion; aiMarking: bool
       {m ? (
         <p className="feedback-verdict">
           {fmtMarks(total ?? 0)} of {fmtMarks(q.marks)} marks
-          <span className="faint small"> · {m.markedBy === 'ai' ? 'marked by AI' : m.markedBy === 'auto' ? 'no answer' : 'marked by you'}</span>
+          <span className="faint small"> · {m.markedBy === 'ai' ? 'marked by AI' : m.markedBy === 'claude' ? 'marked by Claude' : m.markedBy === 'auto' ? 'no answer' : 'marked by you'}</span>
         </p>
       ) : (
         <p className="feedback-verdict">
@@ -647,7 +647,7 @@ function WrittenFeedback({ q, aiMarking }: { q: SessionQuestion; aiMarking: bool
         </p>
       )}
       <MarkingTable scheme={w.markScheme} marking={m} />
-      {m?.feedback ? <p className="feedback-expl">{m.feedback}</p> : null}
+      {m?.feedback ? <p className="feedback-expl"><RichText text={m.feedback} /></p> : null}
       <div className="model-answer">
         <span className="mini-h">Model answer</span>
         <p>

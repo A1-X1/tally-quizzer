@@ -49,6 +49,21 @@ describe('module materials', () => {
     expect(materials.listMaterials(db, dataDir, moduleId)).toHaveLength(1)
   })
 
+  it('removes several at once, all or none', async () => {
+    const { db, dataDir, moduleId } = setup()
+    const a = await materials.addMaterial(db, dataDir, moduleId, 'a.txt', enc('Diffusion moves particles down a gradient.'))
+    const b = await materials.addMaterial(db, dataDir, moduleId, 'b.txt', enc('Osmosis moves water across a membrane.'))
+    const c = await materials.addMaterial(db, dataDir, moduleId, 'c.txt', enc('Active transport uses ATP and carrier proteins.'))
+    // One id that doesn't exist: nothing is removed.
+    expect(() => materials.removeMaterials(db, dataDir, [a.id, 9999])).toThrow()
+    expect(materials.listMaterials(db, dataDir, moduleId)).toHaveLength(3)
+    expect(materials.removeMaterials(db, dataDir, [a.id, b.id, a.id])).toBe(2)
+    expect(materials.listMaterials(db, dataDir, moduleId).map((m) => m.id)).toEqual([c.id])
+    expect(fs.existsSync(path.join(dataDir, 'materials', 'Cell Biology', 'a.txt'))).toBe(false)
+    expect(fs.existsSync(path.join(dataDir, 'materials', 'Cell Biology', 'b.txt'))).toBe(false)
+    expect(fs.existsSync(path.join(dataDir, 'materials', 'Cell Biology', 'c.txt'))).toBe(true)
+  })
+
   it('works when the readable copy is gone', async () => {
     const { db, dataDir, moduleId } = setup()
     const a = await materials.addMaterial(db, dataDir, moduleId, 'n.txt', enc('Enzymes are biological catalysts made of protein.'))

@@ -1,0 +1,165 @@
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import type { LaunchSpec } from './mcp/launch'
+import { SERVER_NAME } from './mcp/launch'
+
+/**
+ * Running Claude Code in the background, so a button in Tally can have Claude do a task
+ * through Tally's own MCP server. Claude Code uses the student's own Claude sign-in.
+ */
+
+/** The only tools Claude Code may use while marking: Tally's two marking tools. */
+export const MARKING_TOOLS = [`mcp__${SERVER_NAME}__unmarked_answers`, `mcp__${SERVER_NAME}__save_marking`]
+
+const exeNames = (platform: NodeJS.Platform): string[] => (platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude'])
+
+/** Folders where Claude Code is usually installed, beyond PATH (apps opened from the Dock or Start menu get a short PATH). */
+export function knownDirs(platform: NodeJS.Platform, home: string, env: NodeJS.ProcessEnv): string[] {
+  if (platform === 'win32') {
+    return [path.join(home, '.local', 'bin'), path.join(env.APPDATA || path.join(home, 'AppData', 'Roaming'), 'npm'), path.join(home, '.bun', 'bin')]
+  }
+  return [
+    path.join(home, '.local', 'bin'),
+    path.join(home, '.claude', 'local'),
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+    path.join(home, '.npm-global', 'bin'),
+    path.join(home, '.volta', 'bin'),
+    path.join(home, '.bun', 'bin'),
+    '/usr/bin'
+  ]
+}
+
+/** Where the claude command is, or null if Claude Code isn't installed. */
+export function findClaudeCli(platform: NodeJS.Platform = process.platform, home = os.homedir(), env: NodeJS.ProcessEnv = process.env): string | null {
+  if (env.TALLY_CLAUDE_CLI) return fs.existsSync(env.TALLY_CLAUDE_CLI) ? env.TALLY_CLAUDE_CLI : null
+  const dirs = [...(env.PATH ?? '').split(path.delimiter).filter(Boolean), ...knownDirs(platform, home, env)]
+  for (const dir of dirs) {
+    for (const name of exeNames(platform)) {
+      const file = path.join(dir, name)
+      try {
+        if (fs.statSync(file).isFile()) return file
+      } catch {
+        /* not here */
+      }
+    }
+  }
+  return null
+}
+
+export class ClaudeCodeError extends Error {
+  constructor(
+    message: string,
+    readonly code: 'NOT_SIGNED_IN' | 'LIMIT' | 'CANCELLED' | 'TIMEOUT' | 'FAILED'
+  ) {
+    super(message)
+  }
+}
+
+/** Turn Claude Code's reply into a message for the student. */
+export function explainFailure(text: string): ClaudeCodeError {
+  const t = text.toLowerCase()
+  if (/not logged in|please run \/login|invalid api key|authentication|unauthori[sz]ed|oauth token|401/.test(t)) {
+    return new ClaudeCodeError("Claude Code isn't signed in on this computer. Open a terminal, run claude, sign in, then try again.", 'NOT_SIGNED_IN')
+  }
+  if (/usage limit|rate limit|limit reached|overloaded|529|429/.test(t)) {
+    return new ClaudeCodeError("Claude is busy or you've reached your Claude usage limit. Try again later.", 'LIMIT')
+  }
+  const brief = text.replace(/\s+/g, ' ').trim().slice(0, 240)
+  return new ClaudeCodeError(`Claude Code couldn't finish${brief ? `: ${brief}` : '.'}`, 'FAILED')
+}
+
+/** Arguments for a non-interactive run limited to Tally's MCP server and the given tools. */
+export function claudeCodeArgs(mcpConfigFile: string, tools: string[]): string[] {
+  return [
+    '-p',
+    '--output-format',
+    'json',
+    '--mcp-config',
+    mcpConfigFile,
+    '--strict-mcp-config',
+    '--no-session-persistence',
+    // No built-in tools (files, shell, web): only Tally's tools are available.
+    '--tools',
+    '',
+    '--allowedTools',
+    tools.join(',')
+  ]
+}
+
+const winQuote = (a: string): string => `"${a.replace(/"/g, '""')}"`
+
+export interface RunOptions {
+  cli: string
+  spec: LaunchSpec
+  prompt: string
+  tools: string[]
+  signal: AbortSignal
+  timeoutMs?: number
+}
+
+/** Run Claude Code once with the prompt on stdin. Resolves with Claude's final reply. */
+export async function runClaudeCode(o: RunOptions): Promise<string> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tally-claude-'))
+  const configFile = path.join(dir, 'mcp.json')
+  fs.writeFileSync(
+    configFile,
+    JSON.stringify({ mcpServers: { [SERVER_NAME]: { type: 'stdio', command: o.spec.command, args: o.spec.args, env: o.spec.env } } }),
+    'utf8'
+  )
+  const env: NodeJS.ProcessEnv = { ...process.env }
+  delete env.ELECTRON_RUN_AS_NODE
+  // npm installs of Claude Code need node on PATH, which apps opened from the Dock don't have.
+  env.PATH = [env.PATH ?? '', ...knownDirs(process.platform, os.homedir(), process.env)].filter(Boolean).join(path.delimiter)
+  const args = claudeCodeArgs(configFile, o.tools)
+  const isCmd = process.platform === 'win32' && /\.cmd$/i.test(o.cli)
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      // Windows can only start a .cmd through the shell, so the arguments are quoted here.
+      const child = isCmd
+        ? spawn([winQuote(o.cli), ...args.map(winQuote)].join(' '), { cwd: dir, env, shell: true, windowsHide: true })
+        : spawn(o.cli, args, { cwd: dir, env, windowsHide: true })
+      let out = ''
+      let err = ''
+      let settled = false
+      const finish = (f: () => void): void => {
+        if (settled) return
+        settled = true
+        clearTimeout(timer)
+        o.signal.removeEventListener('abort', onAbort)
+        f()
+      }
+      const onAbort = (): void => {
+        child.kill()
+        finish(() => reject(new ClaudeCodeError('Marking was stopped.', 'CANCELLED')))
+      }
+      const timer = setTimeout(() => {
+        child.kill()
+        finish(() => reject(new ClaudeCodeError('Claude took too long, so Tally stopped it. Any answers it had already marked are saved.', 'TIMEOUT')))
+      }, o.timeoutMs ?? 15 * 60_000)
+      if (o.signal.aborted) return onAbort()
+      o.signal.addEventListener('abort', onAbort)
+      child.stdout.on('data', (d: Buffer) => (out += d.toString('utf8')))
+      child.stderr.on('data', (d: Buffer) => (err += d.toString('utf8')))
+      child.on('error', (e) => finish(() => reject(new ClaudeCodeError(`Claude Code could not be started: ${e.message}`, 'FAILED'))))
+      child.on('close', (code) =>
+        finish(() => {
+          let result: { is_error?: boolean; result?: string } | null = null
+          try {
+            const last = out.trim().split('\n').filter(Boolean).pop() ?? ''
+            result = JSON.parse(last) as { is_error?: boolean; result?: string }
+          } catch {
+            result = null
+          }
+          if (result && !result.is_error && code === 0) return resolve(String(result.result ?? ''))
+          reject(explainFailure(`${result?.result ?? ''} ${err} ${result ? '' : out}`))
+        })
+      )
+      child.stdin.end(o.prompt)
+    })
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}

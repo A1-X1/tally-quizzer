@@ -23,11 +23,15 @@ function renderMath(tex: string, display: boolean): string {
   return html
 }
 
-/** Renders untrusted quiz text: plain text is escaped by React; maths goes through KaTeX. */
-export const RichText = memo(function RichText({ text, className }: { text: string; className?: string }) {
+/**
+ * Renders untrusted quiz text: plain text is escaped by React; maths goes through KaTeX.
+ * `large` sets inline maths at full size (\\displaystyle), so fractions, sums and integrals in
+ * questions and options are as readable as the text around them.
+ */
+export const RichText = memo(function RichText({ text, className, large = false }: { text: string; className?: string; large?: boolean }) {
   const segments = useMemo(() => tokenize(text), [text])
   return (
-    <span className={className ? `rich ${className}` : 'rich'}>
+    <span className={[ 'rich', large ? 'rich-large' : '', className ?? '' ].filter(Boolean).join(' ')}>
       {segments.map((s, i) => {
         if (s.kind === 'text') return <span key={i}>{s.value}</span>
         if (s.kind === 'code') return <code key={i}>{s.value}</code>
@@ -35,7 +39,7 @@ export const RichText = memo(function RichText({ text, className }: { text: stri
           <span
             key={i}
             className={s.display ? 'math math-display' : 'math'}
-            dangerouslySetInnerHTML={{ __html: renderMath(s.value, s.display) }}
+            dangerouslySetInnerHTML={{ __html: renderMath(large && !s.display ? `\\displaystyle ${s.value}` : s.value, s.display) }}
           />
         )
       })}

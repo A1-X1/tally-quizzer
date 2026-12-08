@@ -131,6 +131,21 @@ export function removeMaterial(db: DB, dataDir: string | null, id: number): void
   if (dataDir && r.copy_name) fs.rmSync(copyPath(dataDir, mod.name, r.copy_name), { force: true })
 }
 
+/** Remove several materials together: all or none from the database, then their copies on disk. */
+export function removeMaterials(db: DB, dataDir: string | null, ids: number[]): number {
+  const unique = [...new Set(ids)]
+  const files: string[] = []
+  db.transaction(() => {
+    for (const id of unique) {
+      const r = getMaterial(db, id)
+      if (r.copy_name) files.push(copyPath(dataDir ?? '', getModule(db, r.module_id).name, r.copy_name))
+      db.prepare('DELETE FROM materials WHERE id = ?').run(id)
+    }
+  })()
+  if (dataDir) for (const f of files) fs.rmSync(f, { force: true })
+  return unique.length
+}
+
 export function materialCopyPath(db: DB, dataDir: string, id: number): string | null {
   const r = getMaterial(db, id)
   if (!r.copy_name) return null

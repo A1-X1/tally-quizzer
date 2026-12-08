@@ -2,6 +2,7 @@ import { parseCsv, toCsv } from '../csv/parse'
 import { formatMarkScheme, validateQuizCsv } from '../csv/validate'
 import type { CsvIssue, GenerateFormat, GenerateRequest, MarkPoint, ParsedQuestion } from '../../shared/types'
 import type { ChatMessage } from './openrouter'
+import { LATEX_RULE } from '../../shared/latex'
 
 export const CSV_HEADER = [
   'question',
@@ -52,7 +53,7 @@ Rules for every question:
 - ${FORMAT_RULES[req.format]}
 - "single": exactly one correct letter. "multi": one or more correct letters. Exactly five distinct, plausible options. Vary which letters are correct. Never use "all of the above" or "none of the above".
 - marks is a positive number: 1 for simple recall, more for multi-step or multi-answer questions.
-- Write mathematics in LaTeX between $...$ and code between backticks.
+- ${LATEX_RULE} Inside JSON strings every backslash is doubled, so write \\\\frac{a}{b} for \\frac{a}{b}.
 - topic is a short subtopic name, used consistently across questions.
 - Difficulty: ${req.difficulty}.
 
@@ -110,6 +111,51 @@ export function buildRepairMessages(previous: string, issues: string[]): ChatMes
 // Turning a model's answer into validated quiz CSV. Models do not always follow
 // the shape, so this accepts the common variations and reports what it cannot fix.
 
+/**
+ * LaTeX commands whose first letter is also a JSON escape. Written with one backslash, as
+ * models often do, "\\frac" would silently parse as a form feed and "rac", and "\\times" as
+ * a tab and "imes". These are recognised and their backslash kept.
+ */
+const LATEX_ON_JSON_ESCAPE = new Set(
+  (
+    'bar beta bf big bigl bigr Big bigg binom bmod boldsymbol bot bowtie box boxed bullet ' +
+    'fbox flat forall frac frak ' +
+    'nabla natural ne nearrow neg neq nexists ngeq ni nleq nmid not notin nparallel nsubseteq nu nwarrow ' +
+    'rangle rbrace rbrack rceil Re rfloor rho right rightarrow rightharpoonup rightleftharpoons rm rVert rvert ' +
+    'tan tanh tau tbinom text textbf textit textrm textsf texttt textup tfrac theta therefore thicksim tilde times to top triangle triangleleft triangleright ' +
+    'ulcorner underbrace underline underset unlhd unrhd uparrow Uparrow updownarrow uplus upsilon'
+  ).split(' ')
+)
+
+/**
+ * Double the backslashes of LaTeX commands inside a model's JSON, so maths survives parsing.
+ * Already-escaped backslashes, JSON's own escapes (\\n, \\", \\u00e9) and anything that is not a
+ * LaTeX command are left as they are.
+ */
+export function protectLatexInJson(body: string): string {
+  let out = ''
+  for (let i = 0; i < body.length; i++) {
+    const ch = body[i]
+    if (ch !== '\\') {
+      out += ch
+      continue
+    }
+    const next = body[i + 1] ?? ''
+    if (!/[A-Za-z]/.test(next)) {
+      // An escaped backslash, quote or slash: copy the pair as it is.
+      out += ch + next
+      i++
+      continue
+    }
+    const word = /^[A-Za-z]+/.exec(body.slice(i + 1))![0]
+    const jsonEscape = 'bfnrtu'.includes(next)
+    const unicode = next === 'u' && /^u[0-9a-fA-F]{4}/.test(body.slice(i + 1))
+    const latex = !jsonEscape || (!unicode && LATEX_ON_JSON_ESCAPE.has(word))
+    out += latex ? '\\\\' : '\\'
+  }
+  return out
+}
+
 function extractJson(text: string): unknown {
   let t = text.trim()
   const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(t)
@@ -120,7 +166,7 @@ function extractJson(text: string): unknown {
   const close = open === '{' ? '}' : ']'
   const end = t.lastIndexOf(close)
   if (end <= start) throw new Error('The JSON in the answer was cut off.')
-  let body = t.slice(start, end + 1)
+  let body = protectLatexInJson(t.slice(start, end + 1))
   try {
     return JSON.parse(body)
   } catch {
