@@ -49,6 +49,21 @@ export function findClaudeCli(platform: NodeJS.Platform = process.platform, home
   return null
 }
 
+/**
+ * The environment for Claude Code: Tally's own, without ELECTRON_RUN_AS_NODE, and with the usual
+ * install folders added to PATH (npm installs need node, which apps opened from the Dock or Start
+ * menu may not have on PATH). On Windows the variable is usually spelled "Path", so the existing
+ * entry is found whatever its case, rather than adding a second one.
+ */
+export function childEnv(base: NodeJS.ProcessEnv, platform: NodeJS.Platform, home: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...base }
+  for (const k of Object.keys(env)) if (k.toUpperCase() === 'ELECTRON_RUN_AS_NODE') delete env[k]
+  const key = Object.keys(env).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
+  const sep = platform === 'win32' ? ';' : ':'
+  env[key] = [env[key] ?? '', ...knownDirs(platform, home, base)].filter(Boolean).join(sep)
+  return env
+}
+
 export class ClaudeCodeError extends Error {
   constructor(
     message: string,
@@ -109,10 +124,7 @@ export async function runClaudeCode(o: RunOptions): Promise<string> {
     JSON.stringify({ mcpServers: { [SERVER_NAME]: { type: 'stdio', command: o.spec.command, args: o.spec.args, env: o.spec.env } } }),
     'utf8'
   )
-  const env: NodeJS.ProcessEnv = { ...process.env }
-  delete env.ELECTRON_RUN_AS_NODE
-  // npm installs of Claude Code need node on PATH, which apps opened from the Dock don't have.
-  env.PATH = [env.PATH ?? '', ...knownDirs(process.platform, os.homedir(), process.env)].filter(Boolean).join(path.delimiter)
+  const env = childEnv(process.env, process.platform, os.homedir())
   const args = claudeCodeArgs(configFile, o.tools)
   const isCmd = process.platform === 'win32' && /\.cmd$/i.test(o.cli)
   try {

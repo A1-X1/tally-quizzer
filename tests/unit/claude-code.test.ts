@@ -7,7 +7,7 @@ import { createModule } from '../../src/main/services/modules'
 import { commitImport } from '../../src/main/services/quizzes'
 import * as attempts from '../../src/main/services/attempts'
 import { writePermissions } from '../../src/main/mcp/permissions'
-import { claudeCodeArgs, ClaudeCodeError, explainFailure, findClaudeCli, MARKING_TOOLS, runClaudeCode } from '../../src/main/claudeCode'
+import { childEnv, claudeCodeArgs, ClaudeCodeError, explainFailure, findClaudeCli, MARKING_TOOLS, runClaudeCode } from '../../src/main/claudeCode'
 import { markingPrompt } from '../../src/shared/claudeMarking'
 import { tmpDir } from './helpers'
 
@@ -57,6 +57,16 @@ describe('finding Claude Code', () => {
     expect(a).toContain('--strict-mcp-config')
     expect(a[a.indexOf('--tools') + 1]).toBe('')
     expect(a[a.indexOf('--allowedTools') + 1]).toBe('mcp__tally__unmarked_answers,mcp__tally__save_marking')
+  })
+
+  it('keeps the existing PATH, spelled "Path" on Windows, and adds the install folders to it', () => {
+    const win = childEnv({ Path: 'C:\\nodejs', ELECTRON_RUN_AS_NODE: '1', APPDATA: 'C:\\Users\\sam\\AppData\\Roaming' }, 'win32', 'C:\\Users\\sam')
+    expect(Object.keys(win).filter((k) => k.toUpperCase() === 'PATH')).toEqual(['Path'])
+    expect(win.Path?.split(';')[0]).toBe('C:\\nodejs')
+    expect(win.Path).toContain('npm')
+    expect(win.ELECTRON_RUN_AS_NODE).toBeUndefined()
+    const mac = childEnv({ PATH: '/usr/bin' }, 'darwin', '/Users/sam')
+    expect(mac.PATH?.split(':').slice(0, 2)).toEqual(['/usr/bin', '/Users/sam/.local/bin'])
   })
 
   it('explains sign-in and limit problems plainly', () => {

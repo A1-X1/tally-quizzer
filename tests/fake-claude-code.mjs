@@ -21,7 +21,12 @@ if (!args.includes('-p') || !args.includes('--strict-mcp-config') || flag('--too
 const allowed = (flag('--allowedTools') ?? '').split(',')
 if (allowed.sort().join() !== 'mcp__tally__save_marking,mcp__tally__unmarked_answers') result(true, `unexpected tools: ${allowed}`, 2)
 
-const prompt = fs.readFileSync(0, 'utf8')
+const prompt = await new Promise((resolve) => {
+  let text = ''
+  process.stdin.setEncoding('utf8')
+  process.stdin.on('data', (d) => (text += d))
+  process.stdin.on('end', () => resolve(text))
+})
 if (process.env.FAKE_CLAUDE_MODE === 'signed-out') result(false, 'Not logged in · Please run /login', 1)
 const attemptId = Number(/attempt_id (\d+)/.exec(prompt)?.[1])
 const server = JSON.parse(fs.readFileSync(flag('--mcp-config'), 'utf8')).mcpServers.tally

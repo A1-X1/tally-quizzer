@@ -529,7 +529,12 @@ test.describe('packaged app', () => {
     await expect(r.page.getByTestId('needs-marking')).toBeVisible()
     await expect(r.page.getByTestId('result-mark')).toHaveText(/^1\s*\/\s*4$/)
     await r.page.getByTestId('mark-with-claude').click()
-    await expect(r.page.getByTestId('needs-marking')).toHaveCount(0, { timeout: 30_000 })
+    try {
+      await expect(r.page.getByTestId('needs-marking')).toHaveCount(0, { timeout: 30_000 })
+    } catch (e) {
+      // Show what Tally said, so a failure on another system can be understood from the log.
+      throw new Error(`Claude did not mark the answer. Tally showed: ${JSON.stringify(await r.page.locator('.toast').allInnerTexts())}\n${String(e)}`)
+    }
     // The stand-in gives the point whose words appear in the answer ("enzyme").
     await expect(r.page.getByTestId('result-mark')).toHaveText(/^2\s*\/\s*4$/)
     await expect(r.page.getByText('Marked by Claude against the mark scheme.')).toBeVisible()
