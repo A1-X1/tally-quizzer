@@ -282,7 +282,7 @@ test.describe('packaged app', () => {
     await expect(r.page.getByTestId('save-import')).toHaveCount(0)
 
     await nav(r.page, 'Modules').click()
-    await r.page.getByRole('link', { name: 'Errors' }).click()
+    await r.page.locator('#main').getByRole('link', { name: 'Errors' }).click()
     await expect(r.page.getByText('No quizzes in this module yet.')).toBeVisible()
     expect(fs.readdirSync(path.join(dataDirOf(env), 'quizzes'))).toEqual([])
     await close(r)
