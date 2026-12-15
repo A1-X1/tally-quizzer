@@ -410,7 +410,7 @@ test.describe('packaged app', () => {
     })
     expect(info).toEqual({ min: [900, 620], contextIsolation: true, sandbox: true, nodeIntegration: false })
     expect(await r.page.evaluate(() => typeof (window as unknown as { require?: unknown }).require)).toBe('undefined')
-    expect(await r.page.evaluate(() => Object.keys((window as unknown as { tally: object }).tally).sort())).toEqual(['invoke', 'onSystemTheme', 'platform'])
+    expect(await r.page.evaluate(() => Object.keys((window as unknown as { tally: object }).tally).sort())).toEqual(['invoke', 'onSync', 'onSystemTheme', 'platform'])
     // In-app navigation away from the app is refused.
     await r.page.evaluate(() => {
       location.href = 'https://example.com/'
@@ -550,6 +550,8 @@ test.describe('packaged app', () => {
     const r = await launch(env)
     await r.page.getByRole('button', { name: /Create my data folder/ }).click()
     await expect(r.page.getByTestId('onboarding')).toBeVisible()
+    await expect(r.page.getByRole('heading', { name: 'Already use Tally on another computer?' })).toBeVisible()
+    await r.page.getByTestId('sync-first-skip').click()
     const order = await r.page.locator('.path-card').evaluateAll((cards) => cards.map((c) => c.getAttribute('data-testid')))
     expect(order).toEqual(['path-claude', 'path-chat', 'path-ai'])
     await expect(r.page.getByTestId('path-claude')).toContainText('Recommended')
@@ -588,6 +590,7 @@ test.describe('packaged app', () => {
     const env = newEnv()
     const r = await launch(env)
     await r.page.getByRole('button', { name: /Create my data folder/ }).click()
+    await r.page.getByTestId('sync-first-skip').click()
     await r.page.getByTestId('path-ai').click()
     await r.page.getByTestId('ai-key').fill(key!)
     await r.page.getByTestId('save-key').click()

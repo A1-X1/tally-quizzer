@@ -9,7 +9,7 @@ export type Route =
   | { name: 'result'; id: number }
   | { name: 'history'; moduleId: number | null; quizId: number | null }
   | { name: 'help'; section: string | null }
-  | { name: 'settings' }
+  | { name: 'settings'; section?: string | null }
   | { name: 'upload'; moduleId: number | null; materialIds?: number[]; quizId?: number | null; extend?: boolean }
 
 export function parseHash(hash: string): Route {
@@ -37,7 +37,7 @@ export function parseHash(hash: string): Route {
     case 'help':
       return { name: 'help', section: parts[1] ?? null }
     case 'settings':
-      return { name: 'settings' }
+      return { name: 'settings', section: parts[1] ?? null }
     case 'upload':
       return {
         name: 'upload',
@@ -78,7 +78,7 @@ export function href(r: Route): string {
     case 'help':
       return r.section ? `#/help/${r.section}` : '#/help'
     case 'settings':
-      return '#/settings'
+      return r.section ? `#/settings/${r.section}` : '#/settings'
     case 'upload': {
       const q = new URLSearchParams()
       if (r.moduleId) q.set('module', String(r.moduleId))

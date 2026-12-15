@@ -18,6 +18,7 @@ import { TakeQuiz } from './pages/TakeQuiz'
 import { UploadPage } from './pages/Upload'
 import { Welcome } from './pages/Welcome'
 import { Onboarding } from './pages/Onboarding'
+import { SyncDialogs, SyncProvider } from './components/Sync'
 
 export function App() {
   const [boot, setBoot] = useState<BootState | null>(null)
@@ -43,7 +44,9 @@ export function App() {
     <ToastProvider>
       {boot.kind === 'ready' ? (
         <ThemeProvider initial={boot.theme} persist>
-          <Shell onDataChanged={refresh} key={boot.dataDir} upgrade={boot.upgrade} />
+          <SyncProvider>
+            <Shell onDataChanged={refresh} key={boot.dataDir} upgrade={boot.upgrade} />
+          </SyncProvider>
         </ThemeProvider>
       ) : (
         <ThemeProvider initial="system" persist={false}>
@@ -122,6 +125,7 @@ function Shell({ onDataChanged, upgrade }: { onDataChanged: () => void; upgrade:
           </button>
         </div>
       ) : null}
+      <SyncDialogs />
       <main id="main" className="main">
         {route.name === 'dashboard' && <Dashboard />}
         {route.name === 'modules' && <ModulesPage />}
@@ -131,7 +135,7 @@ function Shell({ onDataChanged, upgrade }: { onDataChanged: () => void; upgrade:
         {route.name === 'result' && <ResultsPage id={route.id} key={route.id} />}
         {route.name === 'history' && <HistoryPage initialModule={route.moduleId} initialQuiz={route.quizId} />}
         {route.name === 'help' && <HelpPage section={route.section} />}
-        {route.name === 'settings' && <SettingsPage onDataChanged={onDataChanged} />}
+        {route.name === 'settings' && <SettingsPage onDataChanged={onDataChanged} section={route.section ?? null} />}
         {route.name === 'upload' && (
           <UploadPage
             initialModule={route.moduleId}

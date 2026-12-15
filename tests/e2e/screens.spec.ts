@@ -104,6 +104,12 @@ for (const theme of ['light', 'dark'] as const) {
     for (const size of SIZES) {
       await r.app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0].setContentSize(s.width, s.height), size)
       await r.page.waitForTimeout(400)
+      await r.page.screenshot({ path: path.join(OUT, `${theme}-${size.name}-onboarding-sync.png`) })
+    }
+    await r.page.getByTestId('sync-first-skip').click()
+    for (const size of SIZES) {
+      await r.app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0].setContentSize(s.width, s.height), size)
+      await r.page.waitForTimeout(400)
       await r.page.screenshot({ path: path.join(OUT, `${theme}-${size.name}-onboarding.png`) })
     }
     await r.page.getByTestId('path-ai').click()

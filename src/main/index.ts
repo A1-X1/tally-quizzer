@@ -2,6 +2,7 @@ import { app, BrowserWindow, nativeTheme } from 'electron'
 import path from 'node:path'
 import { afterOpen, closeDb, getTheme, tryOpenConfigured } from './context'
 import { registerIpc } from './ipc'
+import { sync } from './sync/service'
 import { THEME_EVENT } from '../shared/api'
 import { blockedRequests, createMainWindow, hardenSession, registerSchemes, serveRenderer } from './window'
 
@@ -34,7 +35,7 @@ if (!app.requestSingleInstanceLock()) {
     // Open the configured data folder (if any) before the window so the theme is known.
     const state = tryOpenConfigured()
     nativeTheme.themeSource = state.kind === 'ready' ? getTheme() : 'system'
-    if (state.kind === 'ready') void afterOpen()
+    if (state.kind === 'ready') void afterOpen().then(() => sync.start())
 
     mainWindow = createMainWindow()
     nativeTheme.on('updated', () => {
@@ -51,6 +52,15 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit()
+  })
+
+  // Save to the sync folder before quitting, if there is anything new.
+  let savedForQuit = false
+  app.on('before-quit', (e) => {
+    if (savedForQuit || !sync.configured) return
+    e.preventDefault()
+    savedForQuit = true
+    void sync.beforeQuit().finally(() => app.quit())
   })
 
   app.on('will-quit', () => {

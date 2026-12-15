@@ -4,14 +4,55 @@ import { api } from '../api'
 import { AiConnection, ChatGuides } from '../components/AiSetup'
 import { ClaudeButton, ConnectClaudeDialog, isConnected, useClaudeStatus } from '../components/Claude'
 import { Icon } from '../components/Icon'
+import { SyncDialogs, SyncFirstRun } from '../components/Sync'
 
 type Path = 'claude' | 'chat' | 'ai'
 
+/** Shown once, after the data folder is chosen: sync with another computer, then how to make quizzes. */
+export function Onboarding({ onDone }: { onDone: () => void }) {
+  const [step, setStep] = useState<'sync' | 'ai'>('sync')
+  if (step === 'sync') {
+    return (
+      <>
+        <SyncDialogs />
+        <div className="onboarding" data-testid="onboarding">
+          <div className="onboarding-hero">
+            <p className="eyebrow">Step 2 of 3</p>
+            <h1 className="welcome-title onboarding-title">
+              Pick up where
+              <br />
+              <span className="hl">you left off.</span>
+            </h1>
+            <p className="welcome-lede">
+              If you study on more than one computer, Tally can keep your modules, quizzes and progress the same on each.
+            </p>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={async () => {
+                await api('onboarding:done')
+                onDone()
+              }}
+              data-testid="skip-onboarding"
+            >
+              Skip for now <Icon name="arrowRight" size={16} />
+            </button>
+          </div>
+          <div className="onboarding-options">
+            <SyncFirstRun onNext={() => setStep('ai')} />
+          </div>
+        </div>
+      </>
+    )
+  }
+  return <OnboardingAi onDone={onDone} />
+}
+
 /**
- * Shown once, after the data folder is chosen: how the user wants to make quizzes. In order of
+ * How the user wants to make quizzes. In order of
  * preference: connect Claude, paste a prompt into an AI chat, or add an OpenRouter key.
  */
-export function Onboarding({ onDone }: { onDone: () => void }) {
+function OnboardingAi({ onDone }: { onDone: () => void }) {
   const [path, setPath] = useState<Path | null>('claude')
   const [status, setStatus] = useState<AiStatus | null>(null)
   const [connecting, setConnecting] = useState(false)
@@ -37,7 +78,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   return (
     <div className="onboarding" data-testid="onboarding">
       <div className="onboarding-hero">
-        <p className="eyebrow">Step 2 of 2</p>
+        <p className="eyebrow">Step 3 of 3</p>
         <h1 className="welcome-title onboarding-title">
           Quizzes from
           <br />

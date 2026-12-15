@@ -3,6 +3,24 @@ import type Database from 'better-sqlite3'
 /** "TALY" – written to PRAGMA application_id so a Tally database can be recognised. */
 export const APPLICATION_ID = 0x54414c59
 
+/** Records with a stable identity across computers. */
+export const UID_TABLES = ['modules', 'quizzes', 'quiz_versions', 'attempts', 'materials', 'quiz_drafts'] as const
+
+/** Every table whose contents sync. Settings stay on each computer. */
+export const SYNCED_TABLES = [
+  'modules',
+  'quizzes',
+  'quiz_versions',
+  'questions',
+  'options',
+  'attempts',
+  'responses',
+  'materials',
+  'quiz_version_materials',
+  'quiz_drafts',
+  'sync_tombstones'
+] as const
+
 /**
  * Migrations, applied in order. Index 0 migrates user_version 0 → 1, and so on.
  * Never edit a migration that has shipped; append a new one.
@@ -204,6 +222,48 @@ export const MIGRATIONS: ((db: Database.Database) => void)[] = [
       );
       CREATE INDEX quiz_drafts_module ON quiz_drafts(module_id);
     `)
+  },
+  // 6: sync between computers. Records that can be made on either computer get a stable uid,
+  // deletions leave a tombstone so combining never brings a deleted record back, and a change
+  // counter tells sync whether this computer has anything new since it last synced.
+  (db) => {
+    const parts: string[] = []
+    for (const t of UID_TABLES) {
+      parts.push(`
+        ALTER TABLE ${t} ADD COLUMN uid TEXT;
+        UPDATE ${t} SET uid = lower(hex(randomblob(16)));
+        CREATE UNIQUE INDEX ${t}_uid ON ${t}(uid);
+        CREATE TRIGGER ${t}_uid AFTER INSERT ON ${t} WHEN NEW.uid IS NULL BEGIN
+          UPDATE ${t} SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+        END;`)
+    }
+    parts.push(`
+      CREATE TABLE sync_tombstones (
+        uid TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        deleted_at TEXT NOT NULL
+      );
+      CREATE TABLE sync_clock (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        n INTEGER NOT NULL
+      );
+      INSERT INTO sync_clock (id, n) VALUES (1, 0);`)
+    for (const t of UID_TABLES) {
+      parts.push(`
+        CREATE TRIGGER ${t}_tombstone AFTER DELETE ON ${t} WHEN OLD.uid IS NOT NULL BEGIN
+          INSERT OR IGNORE INTO sync_tombstones (uid, kind, deleted_at)
+            VALUES (OLD.uid, '${t}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+        END;`)
+    }
+    for (const t of SYNCED_TABLES) {
+      for (const op of ['INSERT', 'UPDATE', 'DELETE']) {
+        parts.push(`
+          CREATE TRIGGER ${t}_clock_${op.toLowerCase()} AFTER ${op} ON ${t} BEGIN
+            UPDATE sync_clock SET n = n + 1 WHERE id = 1;
+          END;`)
+      }
+    }
+    db.exec(parts.join('\n'))
   }
 ]
 
