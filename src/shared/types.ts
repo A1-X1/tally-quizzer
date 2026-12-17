@@ -1,6 +1,8 @@
 // Types shared by the main process, the preload bridge and the renderer.
 // Nothing in here may import Node or Electron modules.
 
+import type { PresetId } from './presets'
+
 export type QuestionType = 'single' | 'multi' | 'written' | 'short' | 'match'
 /**
  * How a choice or matching question is scored.
@@ -41,9 +43,32 @@ export interface QuizSettings {
   timeWarning: boolean
   /** False keeps every question's options in CSV order. */
   shuffleOptions: boolean
+  /** The exam preset the quiz follows, if any. */
+  preset: PresetId | null
+  /** Warn about unanswered questions before submitting. Null: list them without warning. */
+  warnUnanswered: boolean | null
+  /** Show whether you are on pace while taking a timed attempt. */
+  showPace: boolean
 }
 
-export const DEFAULT_QUIZ_SETTINGS: QuizSettings = { scoring: null, timeLimitMinutes: null, timeWarning: true, shuffleOptions: true }
+export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
+  scoring: null,
+  timeLimitMinutes: null,
+  timeWarning: true,
+  shuffleOptions: true,
+  preset: null,
+  warnUnanswered: null,
+  showPace: false
+}
+
+/** A module's own defaults: the preset its quizzes and generated sets follow, and its topics. */
+export interface ModuleSettings {
+  preset: PresetId | null
+  /** The module's topics, in order; empty to take them from the quizzes. */
+  topics: string[]
+}
+
+export const DEFAULT_MODULE_SETTINGS: ModuleSettings = { preset: null, topics: [] }
 
 /** A group of consecutive questions that share a stem (text, an image or a table). */
 export interface QuestionGroup {
@@ -144,6 +169,7 @@ export interface ModuleRow {
   /** Change in points between the mean of the last three and the three before. */
   trend: number | null
   lastStudied: string | null
+  settings: ModuleSettings
 }
 
 export interface QuizRow {
@@ -241,6 +267,13 @@ export interface ParsedQuestion {
   row: number
   prompt: string
   type: QuestionType
+  /** The id column, or one made from the content (keyGenerated) so history follows the question. */
+  key?: string
+  keyGenerated?: boolean
+  /** Where the question comes from (a past paper, a lecture), shown in review. */
+  source?: string | null
+  /** Mistakes the question is built to catch, as short tags. */
+  traps?: string[]
   /** Written questions only. */
   modelAnswer?: string | null
   markScheme?: MarkPoint[]
@@ -270,9 +303,22 @@ export interface ParsedQuestion {
  */
 export type QuizAssets = Record<string, string>
 
+export interface AttemptPace {
+  targetSeconds: number
+  preset: PresetId | null
+  topics: { topic: string; questions: number; seconds: number; target: number }[]
+}
+
 export interface ImportPreview {
   ok: boolean
   errors: CsvIssue[]
+  /** Things worth knowing that don't stop the import, such as ids made from the content. */
+  warnings: CsvIssue[]
+  /** The preset the check used: from the settings file, the module, or the one chosen. */
+  preset: PresetId | null
+  /** Settings read from a file next to the CSV, and its name. */
+  fileSettings: Partial<QuizSettings> | null
+  settingsFile: string | null
   filename: string
   sha256: string
   suggestedTitle: string
@@ -291,6 +337,24 @@ export interface ImportPreview {
   duplicateOf: { quizId: number; title: string; versionNo: number } | null
   /** Every quiz already in the module, so the title can be checked as it is edited. */
   moduleQuizzes: { quizId: number; title: string; versionNo: number }[]
+}
+
+/** A quiz file chosen for import: the CSV, its images and any settings file beside it. */
+export interface ImportFile {
+  filename: string
+  text: string
+  assets: QuizAssets
+  settings?: { name: string; text: string } | null
+}
+
+export interface ImportPreviewRequest {
+  moduleId: number
+  filename: string
+  text: string
+  assets?: QuizAssets
+  settings?: { name: string; text: string } | null
+  /** The preset to check against: a preset, 'none', or left out to take it from the settings file or the module. */
+  preset?: PresetId | 'none' | null
 }
 
 export interface ImportRequest {
@@ -343,6 +407,42 @@ export interface AttemptSettings {
   aiMarking?: boolean
   /** Which questions to include when a quiz mixes formats. */
   questionTypes?: 'all' | 'choice' | 'written'
+  /** The exam preset this attempt follows. */
+  preset?: PresetId | null
+  /** Warn about unanswered questions before submitting (null: list them, no warning). */
+  warnUnanswered?: boolean | null
+  /** A generated set: what it was made from. */
+  set?: SetInfo
+  /** Target seconds per question, from the time limit; null without one. */
+  paceSeconds?: number | null
+  /** Show the on-pace indicator. */
+  showPace?: boolean
+}
+
+export type SetKind = 'bank' | 'mistakes' | 'review'
+
+export interface SetInfo {
+  kind: SetKind
+  label: string
+  /** The quiz it was drawn from, when only one. */
+  quizId: number | null
+}
+
+/** Start a generated set from a module's quizzes (or one quiz). */
+export interface StartSetRequest {
+  moduleId: number
+  /** Limit to one quiz (redo its mistakes, review it). */
+  quizId: number | null
+  kind: SetKind
+  count: number
+  topics: string[]
+  sources: string[]
+  traps: string[]
+  /** Pick weak topics more often. */
+  weightWeak: boolean
+  /** Practice (no clock, answers after each question) or exam (the preset's pace sets the clock). */
+  practice: boolean
+  replaceInProgress: boolean
 }
 
 export interface StartAttemptRequest {
@@ -469,6 +569,9 @@ export interface AttemptListRow {
   marksAvailable: number
   percentage: number | null
   questionCount: number
+  /** 'bank': a generated set (a module bank, your mistakes or a review), with a label saying which. */
+  quizKind: 'quiz' | 'bank'
+  setLabel: string | null
 }
 
 export interface ReviewQuestion {
@@ -480,6 +583,14 @@ export interface ReviewQuestion {
   marks: number
   topic: string | null
   explanation: string | null
+  /** The question's id across imports, where it comes from and the traps it sets. */
+  key: string
+  source: string | null
+  traps: string[]
+  /** Every finished answer to this question (by id), oldest first, this attempt included. */
+  history: QuestionHistoryEntry[]
+  /** Spaced repetition: when it is next due. */
+  review: ReviewSchedule | null
   /** `marks` is the option's per-option mark, when the question has them. */
   options: (SessionOption & { isCorrect: boolean; marks: number | null; feedback: string | null })[]
   selected: number[]
@@ -523,12 +634,55 @@ export interface AttemptTiming {
   topics: TopicTiming[]
 }
 
+export interface QuestionHistoryEntry {
+  attemptId: number
+  at: string
+  awarded: number
+  marks: number
+  isCorrect: boolean
+}
+
+export interface ReviewSchedule {
+  /** Leitner box, 0 (relearn) upwards; each box waits longer. */
+  box: number
+  lastAt: string
+  dueAt: string
+  /** Days past due (negative: not due yet). */
+  overdueDays: number
+}
+
+/** A module's study state: what is due, mistakes, topics, sources and traps. */
+export interface StudyOverview {
+  /** Questions across the module's quizzes (each once, by id), and how many you have answered. */
+  questions: number
+  seen: number
+  due: number
+  mistakes: number
+  /** The module's topic list, then any other topics its quizzes use, with your score in each. */
+  topics: { topic: string; questions: number; percentage: number | null }[]
+  sources: string[]
+  /** Traps that have caught you, most first; and every trap tag the quizzes use. */
+  traps: { trap: string; total: number }[]
+  trapTags: string[]
+}
+
+export interface TrapCount {
+  trap: string
+  /** Wrong answers to questions with this trap, in this attempt and in every finished attempt. */
+  here: number
+  total: number
+}
+
 export interface AttemptResult {
   attempt: AttemptListRow
   settings: AttemptSettings
   previous: { attemptNumber: number; percentage: number } | null
   best: { attemptNumber: number; percentage: number } | null
   topics: { topic: string; awarded: number; available: number; percentage: number; questions: number }[]
+  /** Traps fallen for: wrong or partly wrong questions carrying each trap. */
+  traps: TrapCount[]
+  /** Pace: the target per question from the time limit, and each topic against it. */
+  pace: AttemptPace | null
   /** Each topic in this attempt, across every finished official attempt at this quiz, oldest first. */
   topicHistory: { topic: string; attempts: { attemptNumber: number; percentage: number }[]; overall: number }[]
   questions: ReviewQuestion[]
@@ -617,6 +771,9 @@ export interface ModuleDetail {
   missed: MissedQuestion[]
   topicTime: DashboardPatterns['topicTime']
 }
+
+/** Answers exported as a spreadsheet (CSV) or for scripts (JSON). */
+export type ExportFormat = 'csv' | 'json'
 
 export interface HistoryFilter {
   moduleId: number | null

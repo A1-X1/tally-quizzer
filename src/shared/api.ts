@@ -1,4 +1,10 @@
 import type {
+  ExportFormat,
+  ModuleSettings,
+  StartSetRequest,
+  StudyOverview,
+  ImportFile,
+  ImportPreviewRequest,
   AiModel,
   ClaudeStatus,
   McpPermissions,
@@ -26,7 +32,6 @@ import type {
   ModuleInput,
   ModuleRow,
   QuestionFeedback,
-  QuizAssets,
   QuizDetail,
   RestoreCheck,
   StartAttemptRequest,
@@ -64,6 +69,8 @@ export interface IpcContract {
   'modules:archive': [{ id: number; archived: boolean }, void]
   'modules:delete': [{ id: number; confirmName: string }, void]
   'modules:detail': [{ id: number }, ModuleDetail]
+  'modules:settings': [{ id: number; settings: ModuleSettings }, ModuleSettings]
+  'modules:study': [{ id: number }, StudyOverview]
 
   'quizzes:detail': [{ id: number }, QuizDetail]
   'quizzes:rename': [{ id: number; title: string; description: string | null }, void]
@@ -73,10 +80,10 @@ export interface IpcContract {
   'quizzes:all': [void, { id: number; title: string; moduleId: number }[]]
 
   /** A CSV (with any images beside it that it refers to) or a .zip of a CSV and its images. */
-  'import:pickFile': [void, { filename: string; text: string; assets: QuizAssets } | null]
+  'import:pickFile': [void, ImportFile | null]
   /** Unpack a .zip dropped on the import page. */
-  'import:openZip': [{ filename: string; bytes: Uint8Array }, { filename: string; text: string; assets: QuizAssets }]
-  'import:preview': [{ moduleId: number; filename: string; text: string; assets?: QuizAssets }, ImportPreview]
+  'import:openZip': [{ filename: string; bytes: Uint8Array }, ImportFile]
+  'import:preview': [ImportPreviewRequest, ImportPreview]
   'import:commit': [ImportRequest, ImportResult]
   'import:sample': [void, ImportResult & { moduleId: number }]
 
@@ -91,10 +98,13 @@ export interface IpcContract {
   'attempts:abandon': [{ id: number }, void]
   'attempts:result': [{ id: number }, AttemptResult]
   'attempts:inProgress': [void, AttemptListRow[]]
+  'attempts:startSet': [StartSetRequest, AttemptSession]
 
   'stats:dashboard': [{ moduleId: number | null; range: DateRange }, Dashboard]
   'history:list': [HistoryFilter, AttemptListRow[]]
   'history:export': [HistoryFilter, { saved: boolean; path?: string; rows?: number }]
+  'export:attempt': [{ id: number; format: ExportFormat }, { saved: boolean; path?: string; rows?: number }]
+  'export:answers': [{ filter: HistoryFilter; format: ExportFormat }, { saved: boolean; path?: string; rows?: number }]
 
   'updates:check': [void, UpdateInfo]
   'updates:open': [{ url: string }, void]
@@ -192,6 +202,8 @@ export const CHANNELS = [
   'modules:archive',
   'modules:delete',
   'modules:detail',
+  'modules:settings',
+  'modules:study',
   'quizzes:detail',
   'quizzes:rename',
   'quizzes:settings',
@@ -214,9 +226,12 @@ export const CHANNELS = [
   'attempts:abandon',
   'attempts:result',
   'attempts:inProgress',
+  'attempts:startSet',
   'stats:dashboard',
   'history:list',
   'history:export',
+  'export:attempt',
+  'export:answers',
   'updates:check',
   'updates:open',
   'updates:download',

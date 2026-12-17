@@ -4,6 +4,9 @@ import { effectiveMode, markMatch, markOptionMarks, markQuestion, markShortAnswe
 import { blankMarking, markingTotal } from '../ai/mark'
 import { describeAnswer } from '../../shared/answers'
 import { readQuizSettings } from './quizSettings'
+import { paceSeconds, PRESETS } from '../../shared/presets'
+import { prefixImagePath, prefixImagePaths } from '../../shared/assets'
+import { historyByKey, paceOf, scheduleOf, trapCounts } from './study'
 import {
   compareLabels,
   optionLabel,
@@ -85,6 +88,10 @@ interface RawResponse {
   written_answer: string | null
   marking_json: string | null
   marked_by: string | null
+  q_version_id: number
+  qkey: string | null
+  source: string | null
+  traps_json: string | null
 }
 
 interface RawOption {
@@ -100,7 +107,8 @@ interface RawOption {
 
 /** Every column a response needs, with its question's. */
 const RESPONSE_SELECT = `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json,
-  q.answers_json, q.image, q.scoring, q.group_key, q.group_stem, q.items_json, q.match_json AS q_match_json, q.answer_rules
+  q.answers_json, q.image, q.scoring, q.group_key, q.group_stem, q.items_json, q.match_json AS q_match_json, q.answer_rules,
+  q.quiz_version_id AS q_version_id, q.qkey, q.source, q.traps_json
   FROM responses r JOIN questions q ON q.id = r.question_id`
 
 const MODES: readonly MarkingMode[] = ['strict', 'partial', 'moodle', 'custom']
@@ -191,14 +199,11 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
     if (questionIds.length === 0) throw new UserError('This quiz has no questions of that kind.')
   }
 
-  const existing = db
-    .prepare(`SELECT id FROM attempts WHERE quiz_id = ? AND status = 'in_progress'`)
-    .pluck()
-    .all(req.quizId) as number[]
-
   const practice = req.settings.practice === true
   // A quiz set to keep its options in order never shuffles them.
   const quizSettings = readQuizSettings(db, req.quizId)
+  // Pace: the time limit (or the quiz's, or its preset's) spread over the questions.
+  const paceLimit = req.settings.timeLimitMinutes ?? quizSettings.timeLimitMinutes ?? (quizSettings.preset ? PRESETS[quizSettings.preset].timeLimitMinutes : null)
   const s: AttemptSettings = {
     shuffleQuestions: req.settings.shuffleQuestions,
     shuffleOptions: req.settings.shuffleOptions && quizSettings.shuffleOptions,
@@ -209,18 +214,45 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
     aiMarking: req.settings.aiMarking ?? false,
     questionTypes: req.settings.questionTypes ?? 'all',
     timeWarning: !practice && req.settings.timeWarning !== false && req.settings.timeLimitMinutes !== null,
-    practice
+    practice,
+    preset: quizSettings.preset,
+    warnUnanswered: req.settings.warnUnanswered !== undefined ? req.settings.warnUnanswered : quizSettings.warnUnanswered,
+    paceSeconds: paceSeconds(paceLimit, questionIds.length, quizSettings.preset),
+    showPace: req.settings.showPace ?? quizSettings.showPace
   }
+  return createAttempt(db, { quizId: req.quizId, versionId, isPractice, parentId, settings: s, questionIds, replaceInProgress: req.replaceInProgress }, random)
+}
+
+export interface NewAttempt {
+  quizId: number
+  versionId: number
+  isPractice: boolean
+  parentId: number | null
+  settings: AttemptSettings
+  /** In the order to ask them (before any shuffle); groups must already sit together. */
+  questionIds: number[]
+  replaceInProgress: boolean
+}
+
+/** Save a new attempt and its empty responses, shuffling as its settings say. */
+export function createAttempt(db: DB, n: NewAttempt, random: () => number = Math.random): number {
+  const s = n.settings
+  const { questionIds } = n
+  const existing = db
+    .prepare(`SELECT id FROM attempts WHERE quiz_id = ? AND status = 'in_progress'`)
+    .pluck()
+    .all(n.quizId) as number[]
 
   const tx = db.transaction((): number => {
     if (existing.length > 0) {
-      if (!req.replaceInProgress) {
+      if (!n.replaceInProgress) {
         throw new UserError('You already have an unfinished attempt at this quiz.', 'IN_PROGRESS')
       }
-      db.prepare(`UPDATE attempts SET status = 'abandoned' WHERE quiz_id = ? AND status = 'in_progress'`).run(req.quizId)
+      db.prepare(`UPDATE attempts SET status = 'abandoned' WHERE quiz_id = ? AND status = 'in_progress'`).run(n.quizId)
     }
+    // Group names are per version: a set can mix groups from several quizzes.
     const groups = db
-      .prepare(`SELECT id, group_key FROM questions WHERE id IN (${questionIds.map(() => '?').join(',')})`)
+      .prepare(`SELECT id, quiz_version_id || ':' || group_key AS group_key FROM questions WHERE id IN (${questionIds.map(() => '?').join(',')})`)
       .all(...questionIds) as { id: number; group_key: string | null }[]
     const order = s.shuffleQuestions ? shuffleKeepingGroups(questionIds, new Map(groups.map((g) => [g.id, g.group_key])), random) : questionIds
     const marks = db
@@ -234,7 +266,7 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
          VALUES (?, ?, NULL, 'in_progress', ?, ?, ?, ?, ?, ?, ?)`
       )
       // The column only knows the two original modes; settings_json holds the exact one.
-      .run(req.quizId, versionId, isPractice ? 1 : 0, s.marking === 'strict' ? 'strict' : 'partial', s.feedback, JSON.stringify(s), nowIso(), marks, parentId)
+      .run(n.quizId, n.versionId, n.isPractice ? 1 : 0, s.marking === 'strict' ? 'strict' : 'partial', s.feedback, JSON.stringify(s), nowIso(), marks, n.parentId)
     const attemptId = Number(info.lastInsertRowid)
     const optStmt = db.prepare('SELECT id, pinned FROM options WHERE question_id = ? ORDER BY length(label), label')
     const typeStmt = db.prepare('SELECT type FROM questions WHERE id = ?').pluck()
@@ -389,6 +421,33 @@ export function versionAssets(db: DB, versionId: number): QuizAssets {
   return Object.fromEntries(rows.map((r) => [r.path, `data:${r.mime};base64,${Buffer.from(r.data).toString('base64')}`]))
 }
 
+/**
+ * The images an attempt needs. A practice set draws on several quizzes, so each question's
+ * images are put under its version's folder (v12/diagram.png) and its text pointed there.
+ */
+function attemptAssets(db: DB, a: RawAttempt, responses: RawResponse[], options: Map<number, RawOption[]>): QuizAssets {
+  const foreign = [...new Set(responses.map((r) => r.q_version_id))].filter((v) => v !== a.quiz_version_id)
+  if (foreign.length === 0) return versionAssets(db, a.quiz_version_id)
+  const out: QuizAssets = { ...versionAssets(db, a.quiz_version_id) }
+  for (const v of foreign) for (const [path, url] of Object.entries(versionAssets(db, v))) out[`v${v}/${path}`] = url
+  const fix = (t: string | null, prefix: string): string | null => (t === null ? null : prefixImagePaths(t, prefix))
+  for (const r of responses) {
+    if (r.q_version_id === a.quiz_version_id) continue
+    const p = `v${r.q_version_id}`
+    r.prompt = prefixImagePaths(r.prompt, p)
+    r.image = r.image === null ? null : prefixImagePath(r.image, p)
+    r.explanation = fix(r.explanation, p)
+    r.group_stem = fix(r.group_stem, p)
+    r.model_answer = fix(r.model_answer, p)
+    if (r.items_json) r.items_json = JSON.stringify(jsonStrings(r.items_json).map((x) => prefixImagePaths(x, p)))
+    for (const o of options.get(r.question_id) ?? []) {
+      o.text = prefixImagePaths(o.text, p)
+      o.feedback = fix(o.feedback, p)
+    }
+  }
+  return out
+}
+
 function markingOf(r: RawResponse): WrittenMarking | null {
   if (!r.marking_json) return null
   try {
@@ -465,6 +524,7 @@ export function getSession(db: DB, id: number): AttemptSession {
     )
     .get(a.quiz_version_id, a.quiz_id) as { title: string; name: string; colour: string; version_no: number }
   const { responses, options } = loadResponses(db, id)
+  const assets = attemptAssets(db, a, responses, options)
   const mode = attemptMode(a)
   const groups = groupsOf(responses)
   const questions: SessionQuestion[] = responses.map((r) => {
@@ -505,7 +565,7 @@ export function getSession(db: DB, id: number): AttemptSession {
     currentPosition: a.current_position,
     marksAvailable: a.marks_available,
     questions,
-    assets: versionAssets(db, a.quiz_version_id)
+    assets
   }
 }
 
@@ -795,8 +855,12 @@ export function getResult(db: DB, id: number): AttemptResult {
   if (a.status !== 'submitted') throw new UserError('This attempt has not been submitted.', 'NOT_SUBMITTED')
   const row = getAttemptRow(db, id)
   const { responses, options } = loadResponses(db, id)
+  const assets = attemptAssets(db, a, responses, options)
   const mode = attemptMode(a)
   const groups = groupsOf(responses)
+  const moduleId = (db.prepare('SELECT module_id FROM quizzes WHERE id = ?').get(a.quiz_id) as { module_id: number }).module_id
+  const history = historyByKey(db, moduleId)
+  const settings: AttemptSettings = { ...(JSON.parse(a.settings_json) as AttemptSettings), marking: mode }
 
   const questions: ReviewQuestion[] = responses.map((r) => {
     const opts = orderedOptions(r, options)
@@ -842,7 +906,11 @@ export function getResult(db: DB, id: number): AttemptResult {
       firstAnswerSeconds: r.first_answer_seconds === null ? null : Math.round(r.first_answer_seconds),
       writtenAnswer: r.type === 'written' || r.type === 'short' ? (r.written_answer ?? '') : null,
       written: r.type === 'written' ? writtenReview(r) : null,
-      acceptedAnswers: r.type === 'short' ? answersOf(r).map((x) => describeAnswer(x, r.answer_rules)) : null
+      acceptedAnswers: r.type === 'short' ? answersOf(r).map((x) => describeAnswer(x, r.answer_rules)) : null,
+      key: r.qkey ?? `q${r.question_id}`,
+      source: r.source,
+      traps: jsonStrings(r.traps_json),
+      ...scheduleOf(history, r.qkey ?? `q${r.question_id}`)
     }
   })
 
@@ -884,7 +952,7 @@ export function getResult(db: DB, id: number): AttemptResult {
 
   return {
     attempt: row,
-    settings: { ...(JSON.parse(a.settings_json) as AttemptSettings), marking: mode },
+    settings,
     previous,
     best,
     topics,
@@ -893,7 +961,9 @@ export function getResult(db: DB, id: number): AttemptResult {
     wrongCount: questions.filter((q) => !q.isCorrect).length,
     timing: timingFor(questions),
     needsMarking: questions.filter((q) => q.written && !q.written.marking).length,
-    assets: versionAssets(db, a.quiz_version_id)
+    assets,
+    traps: trapCounts(db, id, moduleId),
+    pace: paceOf(settings, questions)
   }
 }
 

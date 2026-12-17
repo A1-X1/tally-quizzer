@@ -91,3 +91,23 @@ export function resolveImage(raw: string, assets: Record<string, string> | undef
   if (c.kind === 'path') return assets?.[c.path] ?? null
   return null
 }
+
+/**
+ * The same text with every bundled image path put under a folder, so questions drawn from
+ * several quizzes (a practice set) keep their own images when two quizzes use the same name.
+ */
+export function prefixImagePaths(text: string, prefix: string): string {
+  return text.replace(
+    /(!\[[^\]\n]*\]\(\s*)(?:<([^>\n]+)>|([^)\s]+))/g,
+    (whole, start: string, angled: string | undefined, bare: string | undefined) => {
+      const c = classifyImage(angled ?? bare ?? '')
+      return c.kind === 'path' ? `${start}<${prefix}/${c.path}>` : whole
+    }
+  )
+}
+
+/** One image reference (the `image` column) put under a folder, as prefixImagePaths does. */
+export function prefixImagePath(src: string, prefix: string): string {
+  const c = classifyImage(src)
+  return c.kind === 'path' ? `${prefix}/${c.path}` : src
+}

@@ -36,7 +36,9 @@ import {
 } from './storage'
 import * as modules from './services/modules'
 import * as quizzes from './services/quizzes'
-import { setQuizSettings } from './services/quizSettings'
+import { setModuleSettings, setQuizSettings } from './services/quizSettings'
+import * as study from './services/study'
+import { answerRows, formatAnswers, historyAttemptIds } from './services/exportData'
 import * as attempts from './services/attempts'
 import * as analytics from './services/analytics'
 import * as materials from './services/materials'
@@ -99,14 +101,26 @@ const settingsSchema = z
   })
   .strict()
 
+const presetSchema = z.enum(['FC1', 'CS1', 'ELA'])
+
 const quizSettingsSchema = z
   .object({
     scoring: z.enum(['strict', 'partial', 'moodle', 'custom']).nullable(),
     timeLimitMinutes: z.number().int().min(1).max(600).nullable(),
     timeWarning: z.boolean(),
-    shuffleOptions: z.boolean()
+    shuffleOptions: z.boolean(),
+    preset: presetSchema.nullable(),
+    warnUnanswered: z.boolean().nullable(),
+    showPace: z.boolean()
   })
   .strict()
+
+/** A settings file found next to a CSV, sent back with it for the preview. */
+const settingsFileSchema = z
+  .object({ name: z.string().max(255), text: z.string().max(16 * 1024) })
+  .strict()
+  .nullable()
+  .optional()
 
 const isoDate = z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), 'Invalid date')
 
@@ -291,6 +305,12 @@ export function registerIpc(): void {
     fs.rmSync(path.dirname(materials.copyPath(dataDir, m.name, 'x')), { recursive: true, force: true })
   })
   handle('modules:detail', z.object({ id }).strict(), (req) => analytics.moduleDetail(requireDb().db, req.id))
+  handle(
+    'modules:settings',
+    z.object({ id, settings: z.object({ preset: presetSchema.nullable(), topics: z.array(z.string().max(80)).max(100) }).strict() }).strict(),
+    (req) => setModuleSettings(requireDb().db, req.id, req.settings)
+  )
+  handle('modules:study', z.object({ id }).strict(), (req) => study.studyOverview(requireDb().db, req.id))
 
   // ----- Quizzes -----
   handle('quizzes:detail', z.object({ id }).strict(), (req) => quizzes.quizDetail(requireDb().db, req.id))
@@ -330,8 +350,19 @@ export function registerIpc(): void {
   handle('import:openZip', z.object({ filename, bytes: z.instanceof(Uint8Array).refine((b) => b.byteLength <= MAX_ZIP_BYTES) }).strict(), (req) =>
     unpackQuizZip(req.bytes, req.filename)
   )
-  handle('import:preview', z.object({ moduleId: id, filename, text: csvText, assets: assetsSchema }).strict(), (req) =>
-    quizzes.previewImport(requireDb().db, req.moduleId, req.filename, req.text, req.assets)
+  handle(
+    'import:preview',
+    z
+      .object({
+        moduleId: id,
+        filename,
+        text: csvText,
+        assets: assetsSchema,
+        settings: settingsFileSchema,
+        preset: z.enum(['FC1', 'CS1', 'ELA', 'none']).nullable().optional()
+      })
+      .strict(),
+    (req) => quizzes.previewImport(requireDb().db, req.moduleId, req.filename, req.text, req.assets, { settings: req.settings, preset: req.preset })
   )
   handle(
     'import:commit',
@@ -509,6 +540,30 @@ export function registerIpc(): void {
   })
   handle('attempts:result', z.object({ id }).strict(), (req) => attempts.getResult(requireDb().db, req.id))
   handle('attempts:inProgress', null, () => attempts.inProgress(requireDb().db))
+  handle(
+    'attempts:startSet',
+    z
+      .object({
+        moduleId: id,
+        quizId: id.nullable(),
+        kind: z.enum(['bank', 'mistakes', 'review']),
+        count: z.number().int().min(1).max(200),
+        topics: z.array(z.string().max(200)).max(100),
+        sources: z.array(z.string().max(500)).max(100),
+        traps: z.array(z.string().max(200)).max(100),
+        weightWeak: z.boolean(),
+        practice: z.boolean(),
+        replaceInProgress: z.boolean()
+      })
+      .strict(),
+    async (req) => {
+      await sync.beforeQuiz()
+      const { db } = requireDb()
+      const attemptId = study.startSet(db, req)
+      sync.noteQuizActivity()
+      return attempts.getSession(db, attemptId)
+    }
+  )
 
   // ----- Analytics and history -----
   handle(
@@ -566,6 +621,27 @@ export function registerIpc(): void {
     fs.writeFileSync(file, '﻿' + toCsv([header, ...safe]), 'utf8')
     return { saved: true, path: file, rows: rows.length }
   })
+
+  const saveAnswers = async (e: IpcMainInvokeEvent, ids: number[], format: 'csv' | 'json', name: string) => {
+    const rows = answerRows(requireDb().db, ids)
+    const file = await saveDialog(e, {
+      title: 'Export answers',
+      defaultPath: path.join(app.getPath('downloads'), `${name} ${localStamp()}.${format}`),
+      filters: [format === 'csv' ? { name: 'CSV', extensions: ['csv'] } : { name: 'JSON', extensions: ['json'] }]
+    })
+    if (!file) return { saved: false }
+    fs.writeFileSync(file, formatAnswers(rows, format), 'utf8')
+    return { saved: true, path: file, rows: rows.length }
+  }
+  const exportFormat = z.enum(['csv', 'json'])
+  handle('export:attempt', z.object({ id, format: exportFormat }).strict(), (req, e) => {
+    const row = attempts.getResult(requireDb().db, req.id).attempt
+    const name = `Tally ${(row.setLabel ? 'practice set' : row.quizTitle).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80)} attempt`
+    return saveAnswers(e, [req.id], req.format, name)
+  })
+  handle('export:answers', z.object({ filter: historyFilter, format: exportFormat }).strict(), (req, e) =>
+    saveAnswers(e, historyAttemptIds(requireDb().db, req.filter as HistoryFilter), req.format, 'Tally answers')
+  )
 
   // ----- AI (OpenRouter) -----
   handle('ai:status', null, () => aiSettings())
