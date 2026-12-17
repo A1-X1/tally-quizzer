@@ -2,10 +2,26 @@
 @import '@fontsource-variable/instrument-sans/wght.css';
 @import '@fontsource-variable/spline-sans-mono/wght.css';
 
+/*
+ * Logic and set symbols, Greek letters and subscript digits are missing from the text fonts.
+ * STIX Two Math covers them all; it is used only for these characters, so every system shows
+ * ⊢ ⊨ ⊭ ≡ ∀ ∃ ↔ → ¬ ∧ ∨ ∅ ∈ ∉ ⊆ ∪ ∩ × ε μ and 178₁₀ the same way.
+ */
+@font-face {
+  font-family: 'Tally Symbols';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('@fontsource/stix-two-math/files/stix-two-math-latin-400-normal.woff2') format('woff2');
+  unicode-range: U+00AC, U+00B1, U+00B7, U+00D7, U+00F7, U+0391-03A9, U+03B1-03C9, U+03D1, U+03D5, U+03F5,
+    U+2070-209F, U+2190-21FF, U+2200-22FF, U+2300-23FF, U+27C0-27EF, U+27F0-27FF, U+2900-297F,
+    U+2980-29FF, U+2A00-2AFF;
+}
+
 :root {
-  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', system-ui, sans-serif;
-  --font-text: 'Instrument Sans Variable', 'Instrument Sans', system-ui, sans-serif;
-  --font-mono: 'Spline Sans Mono Variable', 'Spline Sans Mono', ui-monospace, monospace;
+  --font-display: 'Bricolage Grotesque Variable', 'Bricolage Grotesque', 'Tally Symbols', system-ui, sans-serif;
+  --font-text: 'Instrument Sans Variable', 'Instrument Sans', 'Tally Symbols', system-ui, sans-serif;
+  --font-mono: 'Spline Sans Mono Variable', 'Spline Sans Mono', 'Tally Symbols', ui-monospace, monospace;
 
   /* Light theme: cool paper-grey page, white answer-sheet cards, near-black ink, one cobalt accent. */
   --bg: #eef1f3;

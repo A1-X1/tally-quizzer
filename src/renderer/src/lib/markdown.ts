@@ -144,6 +144,148 @@ export function protectMaths(input: string): { text: string; maths: Maths[] } {
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
 
+/** Inline text with $…$ maths: escaped, with the maths typeset. For proof rows. */
+function inlineWithMaths(text: string): string {
+  let out = ''
+  let i = 0
+  while (i < text.length) {
+    const start = text.indexOf('$', i)
+    if (start < 0 || text[start - 1] === '\\') {
+      if (start < 0) {
+        out += escapeHtml(text.slice(i))
+        break
+      }
+      out += escapeHtml(text.slice(i, start - 1)) + '$'
+      i = start + 1
+      continue
+    }
+    const end = text.indexOf('$', start + 1)
+    if (end < 0) {
+      out += escapeHtml(text.slice(i))
+      break
+    }
+    out += escapeHtml(text.slice(i, start))
+    const tex = text.slice(start + 1, end)
+    out += tex.trim() ? `<span class="math">${renderMath(tex, false)}</span>` : '$$'
+    i = end + 1
+  }
+  return out
+}
+
+/** Split a proof row on | that are not inside $…$ maths or escaped as \|. */
+function proofCells(line: string): string[] {
+  const cells: string[] = []
+  let cur = ''
+  let maths = false
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i]
+    if (ch === '\\' && line[i + 1] === '|') {
+      cur += '|'
+      i++
+    } else if (ch === '$') {
+      maths = !maths
+      cur += ch
+    } else if (ch === '|' && !maths) {
+      cells.push(cur.trim())
+      cur = ''
+    } else cur += ch
+  }
+  cells.push(cur.trim())
+  return cells
+}
+
+interface ProofRow {
+  depth: number
+  n: string
+  formula: string
+  why: string
+  /** Opens a box at its depth (the assumption of a subproof). */
+  opens: boolean
+  /** The last row of the box at each depth it is in, outermost first. */
+  closes: boolean[]
+  starts: boolean[]
+}
+
+/**
+ * A natural-deduction proof, written in a \`\`\`proof block one line per step:
+ *   number | formula | justification
+ * Each level of nesting (a subproof) is two spaces, a tab or a > in front of the line, and is
+ * drawn as a box; --- on its own line ends a box so the next line at that depth opens a new one.
+ */
+export function parseProof(body: string): ProofRow[] {
+  const rows: ProofRow[] = []
+  let breakAt = -1
+  for (const raw of body.split('\n')) {
+    if (raw.trim() === '') continue
+    const lead = /^[ \t>]*/.exec(raw)![0]
+    let depth = 0
+    let spaces = 0
+    for (const ch of lead) {
+      if (ch === '>' || ch === '\t') depth++
+      else if (++spaces === 2) {
+        depth++
+        spaces = 0
+      }
+    }
+    const rest = raw.slice(lead.length)
+    if (/^-{3,}\s*$/.test(rest)) {
+      breakAt = depth
+      continue
+    }
+    const cells = proofCells(rest)
+    const [n, formula, ...why] = cells.length >= 2 ? cells : ['', cells[0]]
+    const prev = rows[rows.length - 1]
+    const opens = depth > 0 && (!prev || prev.depth < depth || breakAt === depth)
+    breakAt = -1
+    rows.push({ depth, n, formula: formula ?? '', why: why.join(' | '), opens, closes: [], starts: [] })
+  }
+  // Which boxes each row starts and ends, level by level.
+  rows.forEach((r, i) => {
+    for (let level = 1; level <= r.depth; level++) {
+      const prev = rows[i - 1]
+      const next = rows[i + 1]
+      const startsHere = !prev || prev.depth < level || (r.opens && r.depth === level)
+      const nextOpensSame = next && next.opens && next.depth === level
+      const endsHere = !next || next.depth < level || !!nextOpensSame
+      r.starts.push(startsHere)
+      r.closes.push(endsHere)
+    }
+  })
+  return rows
+}
+
+function renderProof(body: string): string {
+  const rows = parseProof(body)
+  const html = rows
+    .map((r) => {
+      let inner = `<span class="proof-f${r.opens ? ' proof-assume' : ''}">${inlineWithMaths(r.formula)}</span>`
+      for (let level = r.depth; level >= 1; level--) {
+        const cls = ['proof-box', r.starts[level - 1] ? 'is-top' : '', r.closes[level - 1] ? 'is-bottom' : ''].filter(Boolean).join(' ')
+        inner = `<span class="${cls}">${inner}</span>`
+      }
+      return `<div class="proof-row"><span class="proof-n">${escapeHtml(r.n)}</span><span class="proof-body">${inner}</span><span class="proof-j">${inlineWithMaths(r.why)}</span></div>`
+    })
+    .join('')
+  return `<div class="proof" role="group" aria-label="Proof">${html}</div>\n`
+}
+
+/** Code exactly as written: every space, tab and line kept, long lines scrolling sideways. */
+function renderCode(content: string, info: string): string {
+  const lang = info.split(/\s+/)[0] ?? ''
+  const numbered = /(^|\s)(lines|numbered|linenos)(\s|$)/.test(info)
+  const text = content.replace(/\n$/, '')
+  const body = numbered
+    ? text
+        .split('\n')
+        .map((l) => `<span class="code-line">${escapeHtml(l)}</span>`)
+        .join('\n')
+    : escapeHtml(text)
+  const cls = ['rich-code', numbered ? 'is-numbered' : '', lang && !/^(lines|numbered|linenos)$/.test(lang) ? `language-${lang.replace(/[^\w-]/g, '')}` : '']
+    .filter(Boolean)
+    .join(' ')
+  return `<pre class="${cls}" tabindex="0"><code>${body}</code></pre>\n`
+}
+
 function makeMarkdown(): MarkdownIt {
   const md = new MarkdownIt('default', { html: false, linkify: false, breaks: true, typographer: false })
   // Links and images may point at the web, at a bundled image or at a data: image; nothing else.
@@ -162,6 +304,12 @@ function makeMarkdown(): MarkdownIt {
     const title = t.attrGet('title')
     return `<img class="rich-img" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}"${title ? ` title="${escapeHtml(title)}"` : ''} loading="lazy" decoding="async">`
   }
+  md.renderer.rules.fence = (tokens, idx) => {
+    const t = tokens[idx]
+    const info = t.info.trim()
+    return /^proof\b/i.test(info) ? renderProof(t.content) : renderCode(t.content, info)
+  }
+  md.renderer.rules.code_block = (tokens, idx) => renderCode(tokens[idx].content, '')
   // Wide tables scroll sideways instead of squeezing the page.
   md.renderer.rules.table_open = () => '<div class="rich-table"><table>\n'
   md.renderer.rules.table_close = () => '</table></div>\n'

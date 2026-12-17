@@ -73,7 +73,72 @@ describe('Markdown with LaTeX', () => {
     const { renderRich } = await load()
     expect(renderRich('`echo $HOME` costs \\$5 or $6').html).toBe('<code>echo $HOME</code> costs $5 or $6')
     const fenced = renderRich('```\nmov $1, %eax\n```')
-    expect(fenced.html).toMatch(/<pre><code>mov \$1, %eax\n<\/code><\/pre>/)
+    expect(fenced.html).toMatch(/<pre class="rich-code" tabindex="0"><code>mov \$1, %eax<\/code><\/pre>/)
+  })
+
+  it('keeps code blocks exactly: spaces, tabs, blank lines and the numbers in a listing', async () => {
+    const { renderRich } = await load()
+    const src = '10  LOAD  R1, #5\n20  \tADD   R1, R2   ; x <- x + y\n\n30  HALT'
+    const html = renderRich('```asm\n' + src + '\n```').html
+    expect(html).toContain('class="rich-code language-asm"')
+    // Nothing collapsed or reflowed, and the text is escaped rather than read as HTML.
+    expect(html).toContain('10  LOAD  R1, #5\n20  \tADD   R1, R2   ; x &lt;- x + y\n\n30  HALT')
+    expect(html).not.toMatch(/<(strong|em|br)/)
+  })
+
+  it('adds a line-number gutter only when the fence asks for one', async () => {
+    const { renderRich } = await load()
+    const html = renderRich('```python lines\nx = 1\n  y = 2\n```').html
+    expect(html).toContain('class="rich-code is-numbered language-python"')
+    expect(html).toContain('<span class="code-line">x = 1</span>\n<span class="code-line">  y = 2</span>')
+    expect(renderRich('```lines\na\n```').html).toContain('class="rich-code is-numbered"')
+  })
+
+  it('reads proof blocks: numbers, formulas, justifications and nesting', async () => {
+    const { parseProof } = await load()
+    const rows = parseProof(
+      ['1 | $p \\to q$ | premise', '  2 | $p$ | assumption', '  3 | $q$ | →E 1, 2', '4 | $p \\to q$ | →I 2–3'].join('\n')
+    )
+    expect(rows.map((r) => [r.n, r.depth, r.opens])).toEqual([
+      ['1', 0, false],
+      ['2', 1, true],
+      ['3', 1, false],
+      ['4', 0, false]
+    ])
+    expect(rows[1].starts).toEqual([true])
+    expect(rows[2].closes).toEqual([true])
+    expect(rows[2].why).toBe('→E 1, 2')
+    // > and tabs nest too; --- ends a box so the next line opens a fresh one at the same depth.
+    const two = parseProof('> 1 | p | assumption\n> ---\n> 2 | q | assumption\n\t>> 3 | r | assumption')
+    expect(two.map((r) => [r.depth, r.opens])).toEqual([
+      [1, true],
+      [1, true],
+      [3, true]
+    ])
+    expect(two[0].closes).toEqual([true])
+    // A | inside maths is part of the formula, not a new cell.
+    expect(parseProof('1 | $|x| \\geq 0$ | lemma')[0]).toMatchObject({ formula: '$|x| \\geq 0$', why: 'lemma' })
+  })
+
+  it('passes logic and set symbols through untouched, and renders subscript bases', async () => {
+    const { renderRich } = await load()
+    const symbols = '⊢ ⊨ ⊭ ≡ ∀ ∃ ↔ → ¬ ∧ ∨ ∅ ∈ ∉ ⊆ ∪ ∩ × ε μ 178₁₀'
+    expect(renderRich(symbols).html).toBe(symbols)
+    const base = renderRich('$178_{10}$ = $B2_{16}$').html
+    expect(base.match(/class="katex"/g)).toHaveLength(2)
+    expect(base).toContain('<msub>')
+  })
+
+  it('renders a proof as boxed rows with visible line numbers', async () => {
+    const { renderRich } = await load()
+    const html = renderRich('```proof\n1 | $p$ | premise\n  2 | $q$ | assumption\n  3 | $p \\land q$ | ∧I 1, 2\n```').html
+    expect(html).toContain('<div class="proof" role="group" aria-label="Proof">')
+    expect(html.match(/class="proof-row"/g)).toHaveLength(3)
+    expect(html).toContain('<span class="proof-n">2</span>')
+    expect(html).toMatch(/class="proof-box is-top"><span class="proof-f proof-assume">/)
+    expect(html).toMatch(/class="proof-box is-bottom"><span class="proof-f">/)
+    expect(html).toContain('class="katex"')
+    expect(html).toContain('∧I 1, 2')
   })
 
   it('resolves bundled images and refuses unsafe ones', async () => {
