@@ -273,7 +273,7 @@ With a time limit, results compare your time with the target per question, the t
 The first time you open Tally (after choosing a data folder) it offers three ways to make quizzes faster, best first:
 
 1. **Connect Tally to Claude** (recommended). Uses your Claude plan, with no key. See [Connect to Claude](#connect-to-claude).
-2. **Paste a prompt into the AI chat you already use** (Claude, ChatGPT or Gemini), then import the CSV it gives you.
+2. **Paste a prompt into the AI chat you already use** (Claude, ChatGPT or Gemini), then import the CSV it gives you. Of its three prompts, **Images and every type** also asks for short-answer, matching and grouped questions, your exam preset, and diagrams drawn as SVG pictures. The AI returns a .zip of the CSV and its images (or each file in a code block), which you import as it is.
 3. **Add an OpenRouter key**, so Tally writes and marks quizzes itself.
 
 You can change this later in **Settings** and **Help**.

@@ -24,7 +24,7 @@ Results show each question's past answers, the traps you fell for, and your pace
 - Partial credit as in Moodle.
 - Markdown, tables, code, natural-deduction proofs and images in questions.
 
-Import a .zip of a CSV and its images. New optional CSV columns: `id`, `source` and `traps`. Every CSV from earlier versions imports and scores exactly as before.
+Import a .zip of a CSV and its images. In **Help**, the new **Images and every type** prompt asks Claude, ChatGPT or Gemini for all of these, drawing diagrams as pictures, and for your exam's rules; it returns a .zip you import as it is. New optional CSV columns: `id`, `source` and `traps`. Every CSV from earlier versions imports and scores exactly as before.
 
 **Fixes:**
 - Practice sets made on two synced computers stay together after **Combine both**.

@@ -149,3 +149,23 @@ describe('importing with images', () => {
     expect(home.prepare('SELECT COUNT(*) FROM quiz_assets').pluck().get()).toBe(3)
   })
 })
+
+describe('the images-and-every-type prompt', () => {
+  it('a .zip made as the prompt asks (the CSV, images/, tally.json) imports with its picture and preset', async () => {
+    const { FULL_EXAMPLE, FULL_EXAMPLE_SVG } = await import('../../src/shared/prompts')
+    const zip = await zipOf({ 'graph-theory.csv': FULL_EXAMPLE, 'images/graph.svg': FULL_EXAMPLE_SVG, 'tally.json': '{"preset": "ELA"}' })
+    const b = await unpackQuizZip(zip, 'quiz.zip')
+    expect(b.filename).toBe('graph-theory.csv')
+    expect(b.settings?.name).toBe('tally.json')
+    const { db } = freshDb()
+    const m = createModule(db, { name: 'Revision', code: null, colour: 'teal', description: null })
+    const p = previewImport(db, m.id, b.filename, b.text, b.assets, { settings: b.settings })
+    expect(p.errors).toEqual([])
+    expect(Object.keys(p.assets)).toEqual(['images/graph.svg'])
+    expect(p.preset).toBe('ELA')
+    expect(p.suggestedTitle).toBe('Graph theory')
+    const r = commitImport(db, { moduleId: m.id, filename: b.filename, text: b.text, assets: b.assets, title: 'Revision', mode: 'new', targetQuizId: null })
+    expect(db.prepare('SELECT path, mime FROM quiz_assets').all()).toEqual([{ path: 'images/graph.svg', mime: 'image/svg+xml' }])
+    expect(db.prepare('SELECT question_count FROM quiz_versions WHERE quiz_id = ?').pluck().get(r.quizId)).toBe(6)
+  })
+})

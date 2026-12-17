@@ -343,4 +343,21 @@ describe('chat prompts', () => {
     }
     expect(WRITTEN_PROMPT).toMatch(/model_answer,mark_scheme/)
   })
+
+  it('the images-and-every-type prompt: its example imports with its image and uses each type', async () => {
+    const { FULL_PROMPT, FULL_EXAMPLE, FULL_EXAMPLE_SVG } = await import('../../src/shared/prompts')
+    const header = FULL_EXAMPLE.split('\n')[0]
+    expect(FULL_PROMPT).toContain(`Use exactly this header:\n${header}\n`)
+    expect(FULL_PROMPT).toContain(FULL_EXAMPLE)
+    const v = validateQuizCsv(FULL_EXAMPLE, { images: new Set(['images/graph.svg']) })
+    expect(v.errors).toEqual([])
+    expect(v.imagePaths).toEqual(['images/graph.svg'])
+    expect(new Set(v.questions.map((q) => q.type))).toEqual(new Set(['single', 'multi', 'short', 'match']))
+    expect(v.questions.filter((q) => q.group === 'f')).toHaveLength(2)
+    // Without the image beside it, Tally says so rather than importing a broken picture.
+    expect(validateQuizCsv(FULL_EXAMPLE).errors.map((e) => e.column)).toEqual(['image'])
+    // The SVG it shows follows its own rules: self-contained, no scripts or outside references.
+    expect(FULL_EXAMPLE_SVG).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox=/)
+    expect(FULL_EXAMPLE_SVG).not.toMatch(/<script|href=|url\(/)
+  })
 })
