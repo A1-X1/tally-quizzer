@@ -26,6 +26,12 @@ window-state.json
 *.csv
 !samples/template.csv
 !samples/example_quiz.csv
+!samples/example_exam_features.csv
+!samples/example_new_formats.csv
+!samples/example_bundle/*.csv
+!samples/cs1_example.csv
+!samples/fc1_example.csv
+!samples/ela_example.csv
 !tests/fixtures/*.csv
 
 # Local environment and secrets
