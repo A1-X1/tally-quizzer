@@ -8,6 +8,7 @@ import { MaterialsSection } from '../components/Materials'
 import { DraftsBanner } from '../components/Claude'
 import { ModuleDialog } from '../components/ModuleForm'
 import { RichText } from '../components/RichText'
+import { StudySection } from '../components/Study'
 import { Dialog, Empty, ErrorNote, Field, Loading, Score, Toggle, Trend, useLoad, useToast } from '../components/ui'
 import { fmtNumber, fmtPct, fmtRelative, fmtRelativeInline, plural } from '../lib/format'
 import { go, href } from '../lib/router'
@@ -160,6 +161,8 @@ export function ModulePage({ id }: { id: number }) {
           </ul>
         )}
       </section>
+
+      <StudySection module={m} onChanged={reload} />
 
       <MaterialsSection moduleId={m.id} archived={!!m.archivedAt} />
 

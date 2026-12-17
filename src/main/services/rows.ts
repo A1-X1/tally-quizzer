@@ -49,7 +49,8 @@ export function mapAttempt(r: RawAttemptRow): AttemptListRow {
   return {
     id: r.id,
     quizId: r.quiz_id,
-    quizTitle: r.quiz_title,
+    // A practice set is named for what it holds, not the hidden quiz that keeps sets.
+    quizTitle: r.quiz_kind === 'bank' ? (r.set_label ?? 'Practice set') : r.quiz_title,
     moduleId: r.module_id,
     moduleName: r.module_name,
     moduleColour: r.module_colour as ModuleColour,

@@ -9,6 +9,7 @@ import { Icon } from '../components/Icon'
 import { Dialog, Empty, ErrorNote, Field, Loading, Score, Segmented, Swatch, Toggle, useLoad, useToast } from '../components/ui'
 import { fmtDate, fmtDuration, fmtMarks, plural } from '../lib/format'
 import { go, href } from '../lib/router'
+import { PRESETS, PRESET_IDS, paceSeconds, type PresetId } from '../../../shared/presets'
 
 const MODES: MarkingMode[] = ['strict', 'moodle', 'custom', 'partial']
 const MODE_OPTIONS = MODES.map((m) => ({ value: m, label: SCORING_LABEL[m] }))
@@ -50,7 +51,8 @@ export function QuizSetup({ id }: { id: number }) {
       ...x,
       marking: quizSettings.scoring ?? 'strict',
       shuffleOptions: x.shuffleOptions && quizSettings.shuffleOptions,
-      timeWarning: quizSettings.timeWarning
+      timeWarning: quizSettings.timeWarning,
+      showPace: quizSettings.showPace
     }))
     setLimitOn(quizSettings.timeLimitMinutes !== null)
     if (quizSettings.timeLimitMinutes !== null) setLimit(quizSettings.timeLimitMinutes)
@@ -96,6 +98,7 @@ export function QuizSetup({ id }: { id: number }) {
             <a href={href({ name: 'module', id: data.module.id })}>{data.module.name}</a>
             <span className="faint num">v{v.versionNo}</span>
             {archived ? <span className="tag">Archived</span> : null}
+            {q.settings.preset ? <span className="tag" data-testid="quiz-preset">{q.settings.preset}</span> : null}
           </p>
           <h1 className="page-title">{q.title}</h1>
         </div>
@@ -342,6 +345,14 @@ export function QuizSetup({ id }: { id: number }) {
                 description="The attempt is submitted automatically when the time runs out."
               />
             ) : null}
+            {!s.practice && limitOn ? (
+              <Toggle
+                checked={s.showPace === true}
+                onChange={(x) => setS({ ...s, showPace: x })}
+                label="Show whether I'm on pace"
+                description={`Target ${fmtDuration(paceSeconds(limit, data.version.questionCount, q.settings.preset) ?? 0)} a question${q.settings.preset ? `, as in ${q.settings.preset}` : ''}.`}
+              />
+            ) : null}
           </div>
           {startError ? (
             <ErrorNote>
@@ -518,6 +529,27 @@ function QuizSettingsDialog({
       }
     >
       <p className="muted small">New attempts start with these. You can still change them for one attempt.</p>
+      <Field label="Exam preset" htmlFor="qs-preset" hint={draft.preset ? PRESETS[draft.preset].summary : 'Choosing one sets the scoring, time limit and unanswered warning to match the exam.'}>
+        <select
+          id="qs-preset"
+          className="input"
+          value={draft.preset ?? ''}
+          onChange={(e) => {
+            const id = (e.target.value || null) as PresetId | null
+            if (!id) return setDraft({ ...draft, preset: null })
+            const p = PRESETS[id]
+            setLimit(p.timeLimitMinutes)
+            setDraft({ ...draft, preset: id, scoring: p.scoring, timeLimitMinutes: p.timeLimitMinutes, warnUnanswered: p.warnUnanswered })
+          }}
+        >
+          <option value="">None</option>
+          {PRESET_IDS.map((p) => (
+            <option key={p} value={p}>
+              {p}
+            </option>
+          ))}
+        </select>
+      </Field>
       <Field label="Scoring" hint={SCORING_HINT[scoring]} htmlFor="qs-scoring">
         <select
           id="qs-scoring"
@@ -565,6 +597,19 @@ function QuizSettingsDialog({
           label="Allow shuffling answers"
           description="Off keeps every question’s answers in the CSV’s order."
         />
+        <Field label="Unanswered questions" htmlFor="qs-blank">
+          <select
+            id="qs-blank"
+            className="input"
+            value={draft.warnUnanswered === null ? '' : draft.warnUnanswered ? 'warn' : 'quiet'}
+            onChange={(e) => setDraft({ ...draft, warnUnanswered: e.target.value === '' ? null : e.target.value === 'warn' })}
+          >
+            <option value="">List them before I submit</option>
+            <option value="warn">Warn before I submit (no penalty, so guess)</option>
+            <option value="quiet">Don't nag (wrong answers cost marks)</option>
+          </select>
+        </Field>
+        <Toggle checked={draft.showPace} onChange={(x) => setDraft({ ...draft, showPace: x })} label="Show whether I'm on pace" description="With a time limit, a note by the clock says whether you are ahead of the target per question." />
       </div>
     </Dialog>
   )

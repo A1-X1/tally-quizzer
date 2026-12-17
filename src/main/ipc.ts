@@ -553,6 +553,7 @@ export function registerIpc(): void {
         traps: z.array(z.string().max(200)).max(100),
         weightWeak: z.boolean(),
         practice: z.boolean(),
+        showPace: z.boolean(),
         replaceInProgress: z.boolean()
       })
       .strict(),

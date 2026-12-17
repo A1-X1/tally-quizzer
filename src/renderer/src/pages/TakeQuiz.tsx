@@ -6,7 +6,7 @@ import { MarkingTable } from '../components/Marking'
 import { GroupStem, MatchChoices, OptionMarks, SCORING_LABEL } from '../components/QuestionView'
 import { QuestionImage, QuizAssetsProvider, RichText } from '../components/RichText'
 import { Dialog, ErrorNote, Loading, Swatch, useToast } from '../components/ui'
-import { fmtClock, fmtMarks } from '../lib/format'
+import { fmtClock, fmtDuration, fmtMarks, plural } from '../lib/format'
 import { go } from '../lib/router'
 
 const FLUSH_EVERY = 5
@@ -41,6 +41,7 @@ export function TakeQuiz({ id }: { id: number }) {
   const [index, setIndex] = useState(0)
   const [elapsed, setElapsed] = useState(0)
   const [exitOpen, setExitOpen] = useState(false)
+  const [blankOpen, setBlankOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved')
   const [checking, setChecking] = useState(false)
@@ -247,7 +248,7 @@ export function TakeQuiz({ id }: { id: number }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const s = sessionRef.current
-      if (!s || exitOpen || submitting) return
+      if (!s || exitOpen || blankOpen || submitting) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target as HTMLElement | null
       if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') && e.key === 'Escape') {
@@ -292,7 +293,7 @@ export function TakeQuiz({ id }: { id: number }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [exitOpen, submitting, select, toggleFlag, reveal, goTo])
+  }, [exitOpen, blankOpen, submitting, select, toggleFlag, reveal, goTo])
 
   if (error) {
     return (
@@ -312,6 +313,11 @@ export function TakeQuiz({ id }: { id: number }) {
   const writtenToMark = session.settings.aiMarking ? session.questions.filter((x) => x.type === 'written' && x.writtenAnswer.trim() && !x.feedback?.written?.marking).length : 0
   const flagged = session.questions.filter((x) => x.flagged)
   const remaining = limit !== null ? Math.max(0, limit - elapsed) : null
+  // Blank answers: worth a warning when a guess can't cost marks; no nagging when wrong ticks do.
+  const blanks = session.settings.warnUnanswered ?? null
+  const pace = session.settings.showPace && session.settings.paceSeconds ? session.settings.paceSeconds : null
+  // On pace while the time used fits the budget for the questions answered plus the one in hand.
+  const paceGap = pace !== null ? pace * (answered + 1) - elapsed : null
 
   return (
     <QuizAssetsProvider assets={session.assets}>
@@ -348,6 +354,15 @@ export function TakeQuiz({ id }: { id: number }) {
           <Icon name="clock" size={16} />
           <span className="num">{fmtClock(remaining ?? elapsed)}</span>
         </div>
+        {paceGap !== null ? (
+          <span
+            className={paceGap >= 0 ? 'take-pace is-on' : 'take-pace is-behind'}
+            data-testid="pace-indicator"
+            title={`Target ${fmtDuration(pace!)} a question`}
+          >
+            {paceGap >= 0 ? 'On pace' : `Behind ${fmtDuration(-paceGap)}`}
+          </span>
+        ) : null}
         <span className={`take-save take-save-${saveState}`} aria-live="polite">
           {saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Not saved' : 'Saved'}
         </span>
@@ -584,7 +599,13 @@ export function TakeQuiz({ id }: { id: number }) {
                     </li>
                   ))}
                 </ul>
-                <p className="muted small">Unanswered questions score zero.</p>
+                <p className={blanks === true ? 'small blank-warn' : 'muted small'} data-testid="blank-note">
+                  {blanks === true
+                    ? 'Unanswered questions score zero, and a wrong answer costs nothing here, so a guess can only help.'
+                    : blanks === false
+                      ? 'Leaving a question blank is safe here: a wrong answer can cost marks, a blank never does.'
+                      : 'Unanswered questions score zero.'}
+                </p>
               </div>
             ) : null}
             {session.questions.some((x) => x.type === 'written') ? (
@@ -612,13 +633,49 @@ export function TakeQuiz({ id }: { id: number }) {
               <button type="button" className="btn btn-ghost" onClick={() => goTo(total - 1)}>
                 <Icon name="arrowLeft" size={16} /> Back to questions
               </button>
-              <button type="button" className="btn btn-primary btn-xl" onClick={() => void submit()} disabled={submitting} data-testid="submit">
+              <button
+                type="button"
+                className="btn btn-primary btn-xl"
+                onClick={() => (blanks === true && unanswered.length > 0 ? setBlankOpen(true) : void submit())}
+                disabled={submitting}
+                data-testid="submit"
+              >
                 {submitting ? (writtenToMark ? 'Marking written answers…' : 'Submitting…') : 'Submit attempt'}
               </button>
             </div>
           </section>
         )}
       </div>
+
+      <Dialog
+        open={blankOpen}
+        onClose={() => setBlankOpen(false)}
+        title={`${plural(unanswered.length, 'question')} not answered`}
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => void submit()} data-testid="submit-anyway">
+              Submit anyway
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setBlankOpen(false)
+                if (unanswered[0]) goTo(session.questions.indexOf(unanswered[0]))
+              }}
+              data-testid="answer-blanks"
+            >
+              Answer them
+            </button>
+          </>
+        }
+      >
+        <p>
+          {unanswered.length === 1 ? 'Question' : 'Questions'} {unanswered.map((x) => session.questions.indexOf(x) + 1).join(', ')}{' '}
+          {unanswered.length === 1 ? 'has' : 'have'} no answer. {session.settings.preset ? `${session.settings.preset} has` : 'This quiz has'} no penalty for a wrong
+          answer, so a blank scores the same as a wrong guess: pick the likeliest option before you submit.
+        </p>
+      </Dialog>
 
       <Dialog
         open={exitOpen}
@@ -633,7 +690,7 @@ export function TakeQuiz({ id }: { id: number }) {
                 submittedRef.current = true
                 await api('attempts:abandon', { id: session.id })
                 toast('Attempt discarded.', 'info')
-                go({ name: 'quiz', id: session.quizId }, true)
+                go(session.settings.set ? { name: 'module', id: session.moduleId } : { name: 'quiz', id: session.quizId }, true)
               }}
             >
               Discard attempt

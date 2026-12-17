@@ -58,6 +58,15 @@ export function HistoryPage({ initialModule, initialQuiz }: { initialModule: num
     }
   }
 
+  const exportAnswers = async (format: 'csv' | 'json'): Promise<void> => {
+    try {
+      const r = await api('export:answers', { filter, format })
+      if (r.saved) toast(`Exported ${plural(r.rows ?? 0, 'answer')}.`, 'good')
+    } catch (e) {
+      toast(errorMessage(e), 'bad')
+    }
+  }
+
   const reset = (): void => {
     setModuleId(null)
     setQuizId(null)
@@ -82,8 +91,27 @@ export function HistoryPage({ initialModule, initialQuiz }: { initialModule: num
           </p>
         </div>
         <div className="page-actions">
-          <button type="button" className="btn btn-secondary" onClick={exportCsv} disabled={!rows || rows.length === 0}>
-            <Icon name="download" size={16} /> Export CSV
+          <button type="button" className="btn btn-secondary" onClick={exportCsv} disabled={!rows || rows.length === 0} title="One row per attempt">
+            <Icon name="download" size={16} /> Attempts CSV
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => void exportAnswers('csv')}
+            disabled={!rows || rows.length === 0}
+            title="One row per question answered: id, topic, traps, source, your answer, the right answer, score and time"
+            data-testid="export-answers-csv"
+          >
+            <Icon name="download" size={16} /> Answers CSV
+          </button>
+          <button
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => void exportAnswers('json')}
+            disabled={!rows || rows.length === 0}
+            data-testid="export-answers-json"
+          >
+            Answers JSON
           </button>
         </div>
       </header>

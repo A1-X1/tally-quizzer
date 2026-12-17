@@ -4279,3 +4279,201 @@
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 0 16px;
 }
+
+/* ----- Study: practice sets, review, mistakes, traps (module page) ----- */
+.study-preset {
+  margin: -6px 0 14px;
+}
+.study-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.study-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule-card);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.study-num {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1;
+  color: var(--ink);
+}
+.study-what {
+  color: var(--ink-2);
+  font-size: 13.5px;
+  margin-bottom: 4px;
+}
+.study-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.study .split {
+  margin-top: 18px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 14px;
+}
+.chips legend {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+  user-select: none;
+}
+.chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.chip.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.chip:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.input-narrow {
+  width: 110px;
+}
+
+/* ----- Results: source, traps, question history, pace ----- */
+.review-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 2px 0 10px;
+  color: var(--ink-2);
+}
+.review-source .mini-h {
+  margin-right: 6px;
+}
+.tag-trap {
+  background: var(--bad-soft);
+  color: var(--bad-text);
+}
+.q-history {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--rule);
+}
+.q-history-marks {
+  display: inline-flex;
+  gap: 3px;
+}
+.q-history .sheet-mark {
+  width: 18px;
+  height: 18px;
+}
+.traps-fallen {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.trap-rows {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.trap-rows li {
+  display: grid;
+  grid-template-columns: 1fr auto 70px;
+  gap: 10px;
+  align-items: baseline;
+  padding: 4px 0;
+}
+.trap-rows li .small {
+  text-align: right;
+}
+.pace-table {
+  margin-top: 14px;
+}
+.pace-table td.good,
+.time-strip dd.good {
+  color: var(--good-text);
+}
+.pace-table td.bad,
+.time-strip dd.bad {
+  color: var(--bad-text);
+}
+.export-buttons {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: 8px;
+}
+
+/* ----- Taking a quiz: pace and blank answers ----- */
+.take-pace {
+  font-size: 12.5px;
+  font-weight: 580;
+  padding: 2px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.take-pace.is-on {
+  color: var(--good-text);
+  background: var(--good-soft);
+}
+.take-pace.is-behind {
+  color: var(--bad-text);
+  background: var(--bad-soft);
+}
+.blank-warn {
+  color: var(--bad-text);
+  font-weight: 540;
+}
+
+/* ----- Import: preset, settings file, warnings ----- */
+.preset-picker {
+  margin-bottom: 16px;
+}
+.preset-picker .input {
+  max-width: 360px;
+}
+.import-warnings {
+  margin: 0 0 18px;
+  border: 1px solid var(--rule-card);
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: var(--flag-soft);
+}
+.import-warnings summary {
+  cursor: pointer;
+  font-weight: 580;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.import-warnings .table-wrap {
+  margin-top: 10px;
+}

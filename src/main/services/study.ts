@@ -222,7 +222,7 @@ export function startSet(db: DB, req: StartSetRequest, random: () => number = Ma
     preset: presetId,
     warnUnanswered: preset?.warnUnanswered ?? null,
     paceSeconds: pace,
-    showPace: false,
+    showPace: !req.practice && !!pace && req.showPace,
     set: { kind: req.kind, label: describeSet(req, picked.length, quizTitle), quizId: req.quizId }
   }
   const bank = bankQuiz(db, req.moduleId)

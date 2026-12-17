@@ -136,13 +136,13 @@ export function AttemptsTable({
                     return (
                       <td key={c} className={`col-${c} cell-quiz`}>
                         <span>{r.quizTitle}</span>
-                        {r.isPractice ? <span className="tag tag-practice">Practice</span> : null}
+                        {r.quizKind === 'bank' ? <span className="tag tag-practice">Set</span> : r.isPractice ? <span className="tag tag-practice">Practice</span> : null}
                       </td>
                     )
                   case 'version':
                     return (
                       <td key={c} className={`col-${c} num-col num`}>
-                        v{r.versionNo}
+                        {r.quizKind === 'bank' ? '—' : `v${r.versionNo}`}
                       </td>
                     )
                   case 'attempt':

@@ -442,6 +442,8 @@ export interface StartSetRequest {
   weightWeak: boolean
   /** Practice (no clock, answers after each question) or exam (the preset's pace sets the clock). */
   practice: boolean
+  /** Show whether you are on pace while you answer. */
+  showPace: boolean
   replaceInProgress: boolean
 }
 
@@ -514,6 +516,7 @@ export interface AttemptSession {
   id: number
   quizId: number
   quizTitle: string
+  moduleId: number
   moduleName: string
   moduleColour: ModuleColour
   versionNo: number

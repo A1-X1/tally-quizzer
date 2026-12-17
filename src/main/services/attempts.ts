@@ -519,10 +519,10 @@ export function getSession(db: DB, id: number): AttemptSession {
   requireInProgress(a)
   const meta = db
     .prepare(
-      `SELECT q.title, m.name, m.colour, v.version_no FROM quizzes q JOIN modules m ON m.id = q.module_id
+      `SELECT q.title, m.id AS module_id, m.name, m.colour, v.version_no FROM quizzes q JOIN modules m ON m.id = q.module_id
        JOIN quiz_versions v ON v.id = ? WHERE q.id = ?`
     )
-    .get(a.quiz_version_id, a.quiz_id) as { title: string; name: string; colour: string; version_no: number }
+    .get(a.quiz_version_id, a.quiz_id) as { title: string; module_id: number; name: string; colour: string; version_no: number }
   const { responses, options } = loadResponses(db, id)
   const assets = attemptAssets(db, a, responses, options)
   const mode = attemptMode(a)
@@ -553,7 +553,8 @@ export function getSession(db: DB, id: number): AttemptSession {
   return {
     id: a.id,
     quizId: a.quiz_id,
-    quizTitle: meta.title,
+    quizTitle: (JSON.parse(a.settings_json) as AttemptSettings).set?.label ?? meta.title,
+    moduleId: meta.module_id,
     moduleName: meta.name,
     moduleColour: meta.colour as ModuleColour,
     versionNo: meta.version_no,
