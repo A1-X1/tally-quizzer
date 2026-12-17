@@ -433,7 +433,8 @@ test.describe('packaged app', () => {
       version: null,
       error: null
     })
-    // Not started from an AppImage, so Linux has nothing to replace in place (macOS never can).
+    // Not started from an AppImage, so Linux has nothing to replace in place. A Mac can replace
+    // itself, but only with an update that a check has found.
     if (process.platform !== 'win32') {
       const err = await r.page.evaluate(() =>
         (window as unknown as Bridge).tally.invoke('updates:download').then(
@@ -441,8 +442,19 @@ test.describe('packaged app', () => {
           (e: Error) => e.message
         )
       )
-      expect(err).toMatch(/cannot update itself on this computer/)
+      expect(err).toMatch(process.platform === 'darwin' ? /Check for updates first/ : /cannot update itself on this computer/)
     }
+    // Tally's own session can't fetch release files either, unless a macOS update is downloading.
+    const file = 'https://github.com/aditya-66s/tally-quizzer/releases/download/v9.9.9/Tally-9.9.9-arm64-mac.zip'
+    const direct = await r.app.evaluate(async ({ net }, url) => {
+      try {
+        await net.fetch(url)
+        return 'reached'
+      } catch (e) {
+        return String(e)
+      }
+    }, file)
+    expect(direct).toMatch(/ERR_BLOCKED_BY_CLIENT/)
     // electron-updater's own session is blocked outside an update, even for this project's releases.
     const feed = 'https://github.com/aditya-66s/tally-quizzer/releases.atom'
     const outcome = await r.app.evaluate(async ({ session }, url) => {
@@ -454,7 +466,7 @@ test.describe('packaged app', () => {
       }
     }, feed)
     expect(outcome).toMatch(/ERR_BLOCKED_BY_CLIENT/)
-    expect(await blockedRequests(r.app)).toEqual([feed])
+    expect(await blockedRequests(r.app)).toEqual([file, feed])
     await close(r)
   })
 

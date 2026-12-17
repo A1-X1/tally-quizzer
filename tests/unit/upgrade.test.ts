@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { APPLICATION_ID, MIGRATIONS, SCHEMA_VERSION } from '../../src/main/db/schema'
 import { readVersions } from '../../src/main/db/connection'
 import { createDataFolder, listBackups, openDataFolder, DATA_FOLDER_NAME } from '../../src/main/storage'
-import { compareVersions, inAppChannelFile, isAllowedUpdaterRequest, pickAsset, RELEASE_API } from '../../src/main/updates'
+import { compareVersions, inAppChannelFile, isAllowedUpdaterRequest, pickAsset, pickMacUpdate, RELEASE_API } from '../../src/main/updates'
 import * as attempts from '../../src/main/services/attempts'
 import { dashboard } from '../../src/main/services/analytics'
 import { quizDetail } from '../../src/main/services/quizzes'
@@ -126,6 +126,17 @@ describe('update check helpers', () => {
   it('checks this fork for releases, not the original project', () => {
     expect(RELEASE_API).toBe('https://api.github.com/repos/aditya-66s/tally-quizzer/releases/latest')
     expect(RELEASE_API).not.toMatch(/A1-X1/)
+  })
+
+  it('finds the macOS update .zip and its checksum for each Mac, only from this project', () => {
+    const asset = (name: string, owner = 'aditya-66s') => ({ name, browser_download_url: `https://github.com/${owner}/tally-quizzer/releases/download/v1.7.0/${name}`, size: 1 })
+    const assets = ['Tally-1.7.0-arm64.dmg', 'Tally-1.7.0-arm64-mac.zip', 'Tally-1.7.0-arm64-mac.zip.sha512', 'Tally-1.7.0-x64-mac.zip', 'Tally-1.7.0-x64-mac.zip.sha512'].map((n) => asset(n))
+    expect(pickMacUpdate(assets, '1.7.0', 'arm64')?.zip.name).toBe('Tally-1.7.0-arm64-mac.zip')
+    expect(pickMacUpdate(assets, '1.7.0', 'x64')?.sha.name).toBe('Tally-1.7.0-x64-mac.zip.sha512')
+    // Releases from before macOS updated in the app have no .zip: download the .dmg instead.
+    expect(pickMacUpdate([asset('Tally-1.6.0-arm64.dmg')], '1.6.0', 'arm64')).toBeNull()
+    expect(pickMacUpdate(assets.filter((a) => !a.name.endsWith('.sha512')), '1.7.0', 'arm64')).toBeNull()
+    expect(pickMacUpdate([asset('Tally-1.7.0-arm64-mac.zip', 'A1-X1'), asset('Tally-1.7.0-arm64-mac.zip.sha512', 'A1-X1')], '1.7.0', 'arm64')).toBeNull()
   })
 
   it('updates in the app on Windows and from an AppImage, never on macOS or unpackaged', () => {

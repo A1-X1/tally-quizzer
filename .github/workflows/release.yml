@@ -87,6 +87,18 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Verify package (native binary architecture, codesign on macOS)
         run: node scripts/verify-package.mjs ${{ matrix.os }} ${{ matrix.arch }}
+      # macOS updates in the app from a .zip of the app and its SHA-512 (see src/main/macUpdate.ts).
+      # ditto keeps the bundle's symlinks and signature. The test unpacks it, checks it and swaps it
+      # into a test Applications folder, as Tally does.
+      - name: macOS in-app update archive
+        if: matrix.os == 'mac'
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          app="$(ls -d release/mac*/Tally.app | head -1)"
+          zip="release/Tally-$v-${{ matrix.arch }}-mac.zip"
+          ditto -c -k --keepParent "$app" "$zip"
+          shasum -a 512 "$zip" | cut -d' ' -f1 > "$zip.sha512"
+          TALLY_MAC_APP="$PWD/$app" TALLY_MAC_ZIP="$PWD/$zip" npm test -- tests/unit/mac-update.test.ts
       - name: End-to-end tests against the packaged app (Linux)
         if: matrix.os == 'linux'
         run: xvfb-run -a npx playwright test --trace off
@@ -99,6 +111,8 @@ jobs:
           path: |
             release/Tally-Setup-*.exe
             release/Tally-*.dmg
+            release/Tally-*-mac.zip
+            release/Tally-*-mac.zip.sha512
             release/Tally-*.AppImage
             release/Tally-Setup-*.exe.blockmap
             release/latest.yml
@@ -133,7 +147,7 @@ jobs:
       - name: Check all release files are present
         run: |
           v="${{ steps.v.outputs.version }}"
-          for f in "Tally-Setup-$v.exe" "Tally-Setup-$v.exe.blockmap" "Tally-$v-arm64.dmg" "Tally-$v-x64.dmg" "Tally-$v-x86_64.AppImage" latest.yml latest-linux.yml; do
+          for f in "Tally-Setup-$v.exe" "Tally-Setup-$v.exe.blockmap" "Tally-$v-arm64.dmg" "Tally-$v-x64.dmg" "Tally-$v-arm64-mac.zip" "Tally-$v-arm64-mac.zip.sha512" "Tally-$v-x64-mac.zip" "Tally-$v-x64-mac.zip.sha512" "Tally-$v-x86_64.AppImage" latest.yml latest-linux.yml; do
             test -s "dist/$f" || { echo "Missing $f"; exit 1; }
           done
       - name: Release notes from CHANGELOG.md
@@ -157,7 +171,7 @@ jobs:
 
           The installers are not signed with a paid certificate. See the README for the one-time steps to open Tally on Windows and macOS.
 
-          Already installed Tally from this repository on Windows or as an AppImage on Linux? Open Settings, choose Check for updates, then Update now: no installer to download. On a Mac, download the new .dmg.
+          Already have Tally 1.6.2 or later from this repository (or Tally from it on Windows, or as an AppImage on Linux)? Open Settings, choose Check for updates, then Update now: no installer to download. Copies on a Mac older than 1.6.2 need the new .dmg once.
           NOTES
           cat "$RUNNER_TEMP/notes.md"
       - uses: softprops/action-gh-release@v2
@@ -173,6 +187,8 @@ jobs:
             dist/Tally-Setup-*.exe
             dist/Tally-Setup-*.exe.blockmap
             dist/Tally-*.dmg
+            dist/Tally-*-mac.zip
+            dist/Tally-*-mac.zip.sha512
             dist/Tally-*.AppImage
             dist/latest.yml
             dist/latest-linux.yml

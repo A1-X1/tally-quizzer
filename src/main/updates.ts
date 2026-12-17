@@ -1,5 +1,11 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { Readable, Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { app, net, session } from 'electron'
 import { autoUpdater, type AppUpdater } from 'electron-updater'
+import { installMacUpdate, macBundleOf, macSelfUpdateBlocker, macShaName, macZipName, parseSha512, stageMacUpdate } from './macUpdate'
 import { REPO_NAME, REPO_OWNER, REPO_URL } from '../shared/api'
 import type { UpdateInfo, UpdateProgress } from '../shared/types'
 
@@ -16,11 +22,13 @@ const RELEASE_FILE_HOSTS = new Set(['objects.githubusercontent.com', 'release-as
 
 let checkInFlight = 0
 let updaterInFlight = 0
+/** A macOS update downloading through the default session (see macUpdate.ts). */
+let macInFlight = 0
 let lastDownloads = new Set<string>()
 
 /** The request filter consults this so that only an explicit update check reaches the network. */
 export function isAllowedUpdateRequest(url: string): boolean {
-  return checkInFlight > 0 && url === RELEASE_API
+  return (checkInFlight > 0 && url === RELEASE_API) || isAllowedUpdaterRequest(url, macInFlight > 0)
 }
 
 /**
@@ -102,6 +110,21 @@ export function inAppChannelFile(platform = process.platform, env: NodeJS.Proces
   return null
 }
 
+/** On macOS, whether this copy of Tally can replace itself (see macUpdate.ts). */
+function macCanUpdate(platform = process.platform, packaged = app.isPackaged): boolean {
+  return packaged && platform === 'darwin' && macSelfUpdateBlocker(macBundleOf(app.getPath('exe'))) === null
+}
+
+/** The macOS update files the last check found: the app .zip and its checksum. */
+let macOffer: { version: string; zipUrl: string; shaUrl: string; bytes: number } | null = null
+
+/** The release's macOS .zip and checksum for this Mac, if it has them. */
+export function pickMacUpdate(assets: ReleaseAsset[], version: string, arch = process.arch): { zip: ReleaseAsset; sha: ReleaseAsset } | null {
+  const zip = assets.find((a) => a.name === macZipName(version, arch))
+  const sha = assets.find((a) => a.name === macShaName(version, arch))
+  return zip && sha && ALLOWED_DOWNLOAD.test(zip.browser_download_url) && ALLOWED_DOWNLOAD.test(sha.browser_download_url) ? { zip, sha } : null
+}
+
 export async function checkForUpdates(): Promise<UpdateInfo> {
   const current = app.getVersion()
   checkInFlight++
@@ -127,6 +150,8 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
     const pageUrl = typeof body.html_url === 'string' && ALLOWED_DOWNLOAD.test(body.html_url) ? body.html_url : null
     lastDownloads = new Set([asset?.browser_download_url, pageUrl].filter((u): u is string => !!u))
     const channel = inAppChannelFile()
+    const mac = process.platform === 'darwin' ? pickMacUpdate(assets, latest) : null
+    macOffer = mac ? { version: latest, zipUrl: mac.zip.browser_download_url, shaUrl: mac.sha.browser_download_url, bytes: mac.zip.size } : null
     return {
       current,
       latest,
@@ -138,7 +163,7 @@ export async function checkForUpdates(): Promise<UpdateInfo> {
         ? { name: asset.name, url: asset.browser_download_url, bytes: asset.size }
         : null,
       // Older releases carry no update description, so they can only be downloaded.
-      inApp: !!channel && !!asset && assets.some((a) => a.name === channel)
+      inApp: (!!channel && !!asset && assets.some((a) => a.name === channel)) || (!!mac && macCanUpdate())
     }
   } catch (e) {
     throw new Error(friendly(e))
@@ -191,6 +216,7 @@ export function updateProgress(): UpdateProgress {
 
 /** Start downloading the newest release. Returns at once; poll updateProgress for the outcome. */
 export function startInAppUpdate(): UpdateProgress {
+  if (process.platform === 'darwin' && macCanUpdate()) return startMacUpdate()
   if (!inAppChannelFile()) throw new Error('Tally cannot update itself on this computer. Download the new version instead.')
   if (progress.state === 'downloading' || progress.state === 'ready') return progress
   progress = { state: 'downloading', percent: 0, version: null, error: null }
@@ -216,9 +242,76 @@ export function startInAppUpdate(): UpdateProgress {
   return progress
 }
 
+// ---------------------------------------------------------------------------
+// macOS: download the app .zip, check it, unpack it beside the app, swap it in after quitting.
+
+let macStaged: { next: string; bundle: string } | null = null
+let macInstalling = false
+
+/** Fetch a release file through the default session (allowed only while macInFlight > 0). */
+async function download(url: string, to: string | null, onBytes: (n: number) => void = () => undefined): Promise<string> {
+  const res = await net.fetch(url, { headers: { 'User-Agent': `Tally/${app.getVersion()}` } })
+  if (!res.ok || !res.body) throw new Error(`GitHub answered ${res.status}`)
+  if (!to) return res.text()
+  const count = new Transform({
+    transform(chunk: Buffer, _enc, done) {
+      onBytes(chunk.byteLength)
+      done(null, chunk)
+    }
+  })
+  await pipeline(Readable.fromWeb(res.body as Parameters<typeof Readable.fromWeb>[0]), count, fs.createWriteStream(to))
+  return to
+}
+
+function startMacUpdate(): UpdateProgress {
+  if (progress.state === 'downloading' || progress.state === 'ready') return progress
+  const offer = macOffer
+  if (!offer) throw new Error('Check for updates first.')
+  if (compareVersions(offer.version, app.getVersion()) <= 0) {
+    progress = { state: 'idle', percent: 0, version: null, error: 'You already have the latest version.' }
+    return progress
+  }
+  const bundle = macBundleOf(app.getPath('exe'))!
+  progress = { state: 'downloading', percent: 0, version: offer.version, error: null }
+  macInFlight++
+  void (async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tally-update-'))
+    try {
+      const sha = parseSha512(await download(offer.shaUrl, null))
+      if (!sha) throw new Error('The release’s checksum file was not in the expected format.')
+      let got = 0
+      const zip = await download(offer.zipUrl, path.join(dir, 'Tally.zip'), (n) => {
+        got += n
+        if (offer.bytes > 0) progress = { ...progress, percent: Math.min(99, (got / offer.bytes) * 100) }
+      })
+      macStaged = { next: await stageMacUpdate({ zip, sha512: sha, bundle, version: offer.version }), bundle }
+      progress = { state: 'ready', percent: 100, version: offer.version, error: null }
+      // Like Windows: if Tally is closed rather than restarted, install the update on the way out.
+      app.once('will-quit', () => installMac(false))
+    } catch (e) {
+      progress = { state: 'error', percent: 0, version: offer.version, error: friendly(e) }
+    } finally {
+      macInFlight--
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
+  })()
+  return progress
+}
+
+function installMac(relaunch: boolean): void {
+  if (!macStaged || macInstalling) return
+  macInstalling = true
+  installMacUpdate({ ...macStaged, pid: process.pid, relaunch })
+}
+
 /** Quit, install the downloaded update and open the new version. */
 export function installUpdate(): void {
   if (progress.state !== 'ready') throw new Error('No update has been downloaded yet.')
+  if (process.platform === 'darwin') {
+    installMac(true)
+    setImmediate(() => app.quit())
+    return
+  }
   const u = updater()
   // Silent on Windows (no installer pages: the install folder is already known), then reopen Tally.
   setImmediate(() => u.quitAndInstall(true, true))

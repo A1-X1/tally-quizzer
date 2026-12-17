@@ -2,6 +2,10 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.6.2
+
+**Macs update inside Tally too.** Click **Update now**, then **Restart and update**: Tally downloads the new version, checks it, and replaces itself in Applications. No .dmg to download. This copy has to be installed by hand once; from then on it updates itself, as on Windows.
+
 ## 1.6.1
 
 **Fixes:**
