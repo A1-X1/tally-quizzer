@@ -18,7 +18,8 @@ const TYPE_WORDS: Record<SessionQuestion['type'], string> = {
   single: 'choose one',
   multi: 'select all that apply',
   written: 'written answer',
-  short: 'short answer'
+  short: 'short answer',
+  match: 'match each item'
 }
 
 export function TakeQuiz({ id }: { id: number }) {

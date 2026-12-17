@@ -82,7 +82,7 @@ function latestVersionId(db: DB, quizId: number): number {
 function quizQuestions(db: DB, quizId: number, withAnswers: boolean): unknown[] {
   const vid = latestVersionId(db, quizId)
   const qs = db
-    .prepare('SELECT id, position, prompt, type, marks, explanation, topic, model_answer, mark_scheme_json, answers_json FROM questions WHERE quiz_version_id = ? ORDER BY position')
+    .prepare('SELECT id, position, prompt, type, marks, explanation, topic, model_answer, mark_scheme_json, answers_json, answer_rules, items_json, match_json, group_stem FROM questions WHERE quiz_version_id = ? ORDER BY position')
     .all(vid) as {
     id: number
     position: number
@@ -94,12 +94,26 @@ function quizQuestions(db: DB, quizId: number, withAnswers: boolean): unknown[] 
     model_answer: string | null
     mark_scheme_json: string | null
     answers_json?: string | null
+    answer_rules?: string | null
+    items_json?: string | null
+    match_json?: string | null
+    group_stem?: string | null
   }[]
   const opts = db.prepare('SELECT label, text, is_correct FROM options WHERE question_id = ? ORDER BY length(label), label')
   return qs.map((q) => {
     const options = opts.all(q.id) as { label: string; text: string; is_correct: number }[]
     const base: Record<string, unknown> = { number: q.position, type: q.type, question: q.prompt, marks: q.marks, topic: q.topic }
+    const list = (json: string | null | undefined): unknown[] => {
+      try {
+        const v = JSON.parse(json ?? '[]') as unknown
+        return Array.isArray(v) ? v : []
+      } catch {
+        return []
+      }
+    }
+    if (q.group_stem) base.shared_stem = q.group_stem
     if (q.type !== 'written' && q.type !== 'short') base.options = Object.fromEntries(options.map((o) => [o.label, o.text]))
+    if (q.type === 'match') base.items = list(q.items_json)
     if (withAnswers) {
       if (q.type === 'written') {
         base.model_answer = q.model_answer
@@ -109,11 +123,10 @@ function quizQuestions(db: DB, quizId: number, withAnswers: boolean): unknown[] 
           base.mark_scheme = []
         }
       } else if (q.type === 'short') {
-        try {
-          base.accepted_answers = JSON.parse(q.answers_json ?? '[]')
-        } catch {
-          base.accepted_answers = []
-        }
+        base.accepted_answers = list(q.answers_json)
+        if (q.answer_rules) base.answer_rules = q.answer_rules
+      } else if (q.type === 'match') {
+        base.matches = Object.fromEntries(list(q.match_json).map((l, i) => [String(i + 1), l]))
       } else {
         base.correct = options.filter((o) => o.is_correct).map((o) => o.label)
       }

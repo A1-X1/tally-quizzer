@@ -2,6 +2,7 @@ import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
 import type { ModuleColour, ModuleInput, ModuleRow, QuizRow } from '../../shared/types'
 import { mean, round1, trendOf, UserError } from './rows'
+import { parseQuizSettings } from './quizSettings'
 
 interface RawModule {
   id: number
@@ -130,6 +131,7 @@ interface RawQuiz {
   version_no: number
   question_count: number
   total_marks: number
+  settings_json: string | null
 }
 
 const QUIZ_SELECT = `
@@ -166,7 +168,8 @@ function buildQuizRow(db: DB, q: RawQuiz): QuizRow {
     latest: pct.length ? pct[pct.length - 1] : null,
     average: round1(mean(pct)),
     lastAttempted: scores.length ? scores[scores.length - 1].submitted_at : null,
-    inProgressAttemptId: inProgress ?? null
+    inProgressAttemptId: inProgress ?? null,
+    settings: parseQuizSettings(q.settings_json)
   }
 }
 

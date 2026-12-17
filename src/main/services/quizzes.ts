@@ -14,6 +14,7 @@ import type {
   QuizVersionInfo
 } from '../../shared/types'
 import { getModule, getQuizRow } from './modules'
+import { normaliseQuizSettings, readQuizSettings } from './quizSettings'
 import { quizTiming } from './analytics'
 import { generationInfo, recordGeneration } from './materials'
 import { ATTEMPT_SELECT, mapAttempt, type RawAttemptRow, UserError } from './rows'
@@ -78,7 +79,8 @@ export function previewImport(db: DB, moduleId: number, filename: string, text: 
   const firstSingle = qs.find((q) => q.type === 'single')
   const firstMulti = qs.find((q) => q.type === 'multi')
   const firstWritten = qs.find((q) => q.type === 'written')
-  const sample = [firstSingle, firstMulti, firstWritten, ...qs]
+  const firstMatch = qs.find((q) => q.type === 'match')
+  const sample = [firstSingle, firstMulti, firstWritten, firstMatch, ...qs]
     .filter((q, i, arr): q is NonNullable<typeof q> => !!q && arr.indexOf(q) === i)
     .slice(0, 4)
   return {
@@ -93,6 +95,7 @@ export function previewImport(db: DB, moduleId: number, filename: string, text: 
     multiCount: qs.filter((q) => q.type === 'multi').length,
     writtenCount: qs.filter((q) => q.type === 'written').length,
     shortCount: qs.filter((q) => q.type === 'short').length,
+    matchCount: qs.filter((q) => q.type === 'match').length,
     topics,
     sample,
     assets: Object.fromEntries(used.map((u) => [u.path, u.url])),
@@ -145,6 +148,10 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
       quizId = Number(info.lastInsertRowid)
       versionNo = 1
     }
+    if (req.settings) {
+      const merged = normaliseQuizSettings({ ...readQuizSettings(db, quizId), ...req.settings })
+      db.prepare('UPDATE quizzes SET settings_json = ? WHERE id = ?').run(JSON.stringify(merged), quizId)
+    }
     const vInfo = db
       .prepare(
         `INSERT INTO quiz_versions (quiz_id, version_no, content_sha256, source_filename, csv_text,
@@ -155,10 +162,10 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
     const versionId = Number(vInfo.lastInsertRowid)
     const insQ = db.prepare(
       `INSERT INTO questions (quiz_version_id, position, prompt, type, marks, explanation, topic, model_answer,
-         mark_scheme_json, answers_json, image)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         mark_scheme_json, answers_json, image, scoring, group_key, group_stem, items_json, match_json, answer_rules)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    const insO = db.prepare('INSERT INTO options (question_id, label, text, is_correct, marks) VALUES (?, ?, ?, ?, ?)')
+    const insO = db.prepare('INSERT INTO options (question_id, label, text, is_correct, marks, feedback, pinned) VALUES (?, ?, ?, ?, ?, ?, ?)')
     if (req.generation) recordGeneration(db, versionId, req.generation)
     const insA = db.prepare('INSERT INTO quiz_assets (quiz_version_id, path, mime, data) VALUES (?, ?, ?, ?)')
     for (const u of used) {
@@ -177,10 +184,16 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
         q.type === 'written' ? (q.modelAnswer ?? null) : null,
         q.type === 'written' ? JSON.stringify(q.markScheme ?? []) : null,
         q.type === 'short' ? JSON.stringify(q.answers ?? []) : null,
-        q.image ?? null
+        q.image ?? null,
+        q.scoring ?? null,
+        q.group ?? null,
+        q.groupStem ?? null,
+        q.type === 'match' ? JSON.stringify(q.items ?? []) : null,
+        q.type === 'match' ? JSON.stringify(q.matches ?? []) : null,
+        q.type === 'short' ? (q.answerRules ?? null) : null
       )
       const qid = Number(qInfo.lastInsertRowid)
-      for (const o of q.options) insO.run(qid, o.label, o.text, o.isCorrect ? 1 : 0, o.marks ?? null)
+      for (const o of q.options) insO.run(qid, o.label, o.text, o.isCorrect ? 1 : 0, o.marks ?? null, o.feedback ?? null, o.pinned ? 1 : 0)
     })
     return { quizId, versionNo, title }
   })
@@ -197,10 +210,11 @@ function versionInfo(db: DB, row: {
 }): QuizVersionInfo {
   const counts = db
     .prepare(
-      `SELECT SUM(type = 'single') AS s, SUM(type = 'multi') AS m, SUM(type = 'written') AS w, SUM(type = 'short') AS sh
+      `SELECT SUM(type = 'single') AS s, SUM(type = 'multi') AS m, SUM(type = 'written') AS w, SUM(type = 'short') AS sh,
+         SUM(type = 'match') AS mt
        FROM questions WHERE quiz_version_id = ?`
     )
-    .get(row.id) as { s: number | null; m: number | null; w: number | null; sh: number | null }
+    .get(row.id) as { s: number | null; m: number | null; w: number | null; sh: number | null; mt: number | null }
   const topics = db
     .prepare(
       `SELECT topic FROM questions WHERE quiz_version_id = ? AND topic IS NOT NULL
@@ -219,6 +233,7 @@ function versionInfo(db: DB, row: {
     multiCount: counts.m ?? 0,
     writtenCount: counts.w ?? 0,
     shortCount: counts.sh ?? 0,
+    matchCount: counts.mt ?? 0,
     topics
   }
 }

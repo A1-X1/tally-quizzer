@@ -13,7 +13,7 @@ export class UserError extends Error {
 export const ATTEMPT_SELECT = `
   SELECT a.id, a.quiz_id, q.title AS quiz_title, m.id AS module_id, m.name AS module_name,
          m.colour AS module_colour, v.version_no, a.attempt_number, a.is_practice, a.status,
-         a.marking_mode, a.started_at, a.submitted_at, a.duration_seconds, a.marks_awarded,
+         COALESCE(json_extract(a.settings_json, '$.marking'), a.marking_mode) AS marking_mode, a.started_at, a.submitted_at, a.duration_seconds, a.marks_awarded,
          a.marks_available, a.percentage,
          (SELECT COUNT(*) FROM responses r WHERE r.attempt_id = a.id) AS question_count
   FROM attempts a

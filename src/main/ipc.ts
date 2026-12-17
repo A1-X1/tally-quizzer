@@ -36,6 +36,7 @@ import {
 } from './storage'
 import * as modules from './services/modules'
 import * as quizzes from './services/quizzes'
+import { setQuizSettings } from './services/quizSettings'
 import * as attempts from './services/attempts'
 import * as analytics from './services/analytics'
 import * as materials from './services/materials'
@@ -90,9 +91,20 @@ const settingsSchema = z
     shuffleOptions: z.boolean(),
     feedback: z.enum(['end', 'each']),
     timeLimitMinutes: z.number().int().min(1).max(600).nullable(),
-    marking: z.enum(['strict', 'partial']),
+    marking: z.enum(['strict', 'partial', 'moodle', 'custom']),
     aiMarking: z.boolean().optional(),
-    questionTypes: z.enum(['all', 'choice', 'written']).optional()
+    questionTypes: z.enum(['all', 'choice', 'written']).optional(),
+    timeWarning: z.boolean().optional(),
+    practice: z.boolean().optional()
+  })
+  .strict()
+
+const quizSettingsSchema = z
+  .object({
+    scoring: z.enum(['strict', 'partial', 'moodle', 'custom']).nullable(),
+    timeLimitMinutes: z.number().int().min(1).max(600).nullable(),
+    timeWarning: z.boolean(),
+    shuffleOptions: z.boolean()
   })
   .strict()
 
@@ -285,6 +297,9 @@ export function registerIpc(): void {
   handle('quizzes:rename', z.object({ id, title: text(200), description: nullableText(2000) }).strict(), (req) =>
     quizzes.renameQuiz(requireDb().db, req.id, req.title, req.description)
   )
+  handle('quizzes:settings', z.object({ id, settings: quizSettingsSchema }).strict(), (req) =>
+    setQuizSettings(requireDb().db, req.id, req.settings)
+  )
   handle('quizzes:archive', z.object({ id, archived: z.boolean() }).strict(), (req) =>
     quizzes.archiveQuiz(requireDb().db, req.id, req.archived)
   )
@@ -329,6 +344,7 @@ export function registerIpc(): void {
         title: text(200),
         mode: z.enum(['new', 'version']),
         targetQuizId: id.nullable(),
+        settings: quizSettingsSchema.partial().optional(),
         generation: z
           .object({
             topic: z.string().max(2000),
@@ -414,8 +430,13 @@ export function registerIpc(): void {
   handle('attempts:session', z.object({ id }).strict(), (req) => attempts.getSession(requireDb().db, req.id))
   handle(
     'attempts:answer',
-    z.object({ attemptId: id, questionId: id, selected: z.array(id).max(5) }).strict(),
+    z.object({ attemptId: id, questionId: id, selected: z.array(id).max(702) }).strict(),
     (req) => attempts.saveAnswer(requireDb().db, req)
+  )
+  handle(
+    'attempts:answerMatch',
+    z.object({ attemptId: id, questionId: id, answer: z.array(id.nullable()).max(200) }).strict(),
+    (req) => attempts.saveMatch(requireDb().db, req)
   )
   handle('attempts:reveal', z.object({ attemptId: id, questionId: id }).strict(), async (req) => {
     const { db } = requireDb()
