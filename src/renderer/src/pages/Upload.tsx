@@ -36,7 +36,7 @@ export function UploadPage({
   }, [quizId, extend])
   const { data: modules, reload } = useLoad(() => api('modules:list', { includeArchived: false }), [])
   const [moduleId, setModuleId] = useState<number | null>(initialModule)
-  const [file, setFile] = useState<Loaded | null>(null)
+  const [file, setLoaded] = useState<Loaded | null>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [title, setTitle] = useState('')
   const [mode, setMode] = useState<'version' | 'separate'>('version')
@@ -50,6 +50,11 @@ export function UploadPage({
   const [importSettings, setImportSettings] = useState<Partial<QuizSettings>>({})
   // The exam preset: null follows the settings file, then the module; 'none' turns it off.
   const [presetChoice, setPresetChoice] = useState<PresetId | 'none' | null>(null)
+  // A new file starts from its own settings file and the module's preset again.
+  const setFile = (f: Loaded | null): void => {
+    setPresetChoice(null)
+    setLoaded(f)
+  }
   const toast = useToast()
   const dropRef = useRef<HTMLDivElement>(null)
 

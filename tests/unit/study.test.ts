@@ -175,6 +175,7 @@ describe('sets, history and export in the database', () => {
     traps: [],
     weightWeak: false,
     practice: false,
+    showPace: false,
     replaceInProgress: true,
     ...extra
   })
@@ -262,6 +263,21 @@ describe('sets, history and export in the database', () => {
     expect(o.sources).toContain('2024 Q1')
     expect(o.traps).toEqual([{ trap: 'off-by-one', total: 2 }])
     expect(o.trapTags).toEqual(['negation', 'off-by-one'])
+  })
+
+  it('retrying the ones missed in a set keeps its preset and says what it retries', () => {
+    const { moduleId } = setup()
+    const id = startSet(db, req(moduleId, { count: 6 }), seeded(3))
+    answer(id, ['a1', 'b2'])
+    attempts.submitAttempt(db, id)
+    const r = attempts.getResult(db, id)
+    // As the results page sends it: the attempt's own settings, untimed.
+    const retry = attempts.startAttempt(db, { quizId: r.attempt.quizId, settings: { ...r.settings, timeLimitMinutes: null }, practiceFromAttemptId: id, replaceInProgress: false })
+    const s = attempts.getSession(db, retry)
+    expect(s.questions).toHaveLength(2)
+    expect(s.settings).toMatchObject({ preset: 'CS1', warnUnanswered: true, paceSeconds: 288 })
+    expect(s.quizTitle).toMatch(/^Retry: 6 questions/)
+    expect(s.moduleId).toBe(moduleId)
   })
 
   it('counts traps fallen for, here and across attempts', () => {

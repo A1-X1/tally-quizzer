@@ -202,8 +202,10 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
   const practice = req.settings.practice === true
   // A quiz set to keep its options in order never shuffles them.
   const quizSettings = readQuizSettings(db, req.quizId)
+  // A retry of a practice set keeps the set's preset (the hidden quiz holding sets has none).
+  const preset = quizSettings.preset ?? (isPractice ? (req.settings.preset ?? null) : null)
   // Pace: the time limit (or the quiz's, or its preset's) spread over the questions.
-  const paceLimit = req.settings.timeLimitMinutes ?? quizSettings.timeLimitMinutes ?? (quizSettings.preset ? PRESETS[quizSettings.preset].timeLimitMinutes : null)
+  const paceLimit = req.settings.timeLimitMinutes ?? quizSettings.timeLimitMinutes ?? (preset ? PRESETS[preset].timeLimitMinutes : null)
   const s: AttemptSettings = {
     shuffleQuestions: req.settings.shuffleQuestions,
     shuffleOptions: req.settings.shuffleOptions && quizSettings.shuffleOptions,
@@ -215,10 +217,13 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
     questionTypes: req.settings.questionTypes ?? 'all',
     timeWarning: !practice && req.settings.timeWarning !== false && req.settings.timeLimitMinutes !== null,
     practice,
-    preset: quizSettings.preset,
+    preset,
     warnUnanswered: req.settings.warnUnanswered !== undefined ? req.settings.warnUnanswered : quizSettings.warnUnanswered,
-    paceSeconds: paceSeconds(paceLimit, questionIds.length, quizSettings.preset),
-    showPace: req.settings.showPace ?? quizSettings.showPace
+    paceSeconds: paceSeconds(paceLimit, questionIds.length, preset),
+    showPace: req.settings.showPace ?? quizSettings.showPace,
+    ...(isPractice && req.settings.set
+      ? { set: { ...req.settings.set, label: req.settings.set.label.startsWith('Retry: ') ? req.settings.set.label : `Retry: ${req.settings.set.label}` } }
+      : {})
   }
   return createAttempt(db, { quizId: req.quizId, versionId, isPractice, parentId, settings: s, questionIds, replaceInProgress: req.replaceInProgress }, random)
 }

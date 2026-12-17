@@ -97,7 +97,16 @@ const settingsSchema = z
     aiMarking: z.boolean().optional(),
     questionTypes: z.enum(['all', 'choice', 'written']).optional(),
     timeWarning: z.boolean().optional(),
-    practice: z.boolean().optional()
+    practice: z.boolean().optional(),
+    preset: z.enum(['FC1', 'CS1', 'ELA']).nullable().optional(),
+    warnUnanswered: z.boolean().nullable().optional(),
+    showPace: z.boolean().optional(),
+    // Sent back when retrying the questions missed in an attempt; the pace is worked out again.
+    paceSeconds: z.number().nullable().optional(),
+    set: z
+      .object({ kind: z.enum(['bank', 'mistakes', 'review']), label: z.string().max(500), quizId: z.number().int().positive().nullable() })
+      .strict()
+      .optional()
   })
   .strict()
 
