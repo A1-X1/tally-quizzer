@@ -75,7 +75,9 @@ describe('validateQuizCsv', () => {
   it('accepts the shipped template and example quiz', () => {
     const t = validateQuizCsv(readSample('template.csv'))
     expect(t.errors).toEqual([])
-    expect(t.questions).toHaveLength(2)
+    expect(t.questions.map((q) => q.type)).toEqual(['single', 'multi', 'multi', 'short'])
+    expect(t.questions[2].options.map((o) => o.marks)).toEqual([5, -5, 5, -5])
+    expect(t.questions[3].answers).toEqual(['16'])
     expect(t.questions[1]).toMatchObject({ type: 'multi', marks: 2, topic: 'Propositional logic' })
     expect(t.questions[1].options.filter((o) => o.isCorrect).map((o) => o.label)).toEqual(['A', 'C', 'E'])
 
@@ -448,6 +450,26 @@ describe('images', () => {
 
   it('accepts already-imported quizzes when re-reading them', () => {
     expect(validateQuizCsv(withImage('images/fig1.png'), { images: 'any' }).ok).toBe(true)
+  })
+})
+
+describe('shipped examples of the newer formats', () => {
+  it('validate, including the image bundle with its images', () => {
+    const n = validateQuizCsv(readSample('example_new_formats.csv'))
+    expect(n.errors).toEqual([])
+    expect(n.questions.map((q) => [q.type, q.options.length])).toEqual([
+      ['single', 2],
+      ['multi', 6],
+      ['multi', 4],
+      ['single', 2],
+      ['short', 0],
+      ['short', 0]
+    ])
+    const dir = path.resolve(__dirname, '../../samples/example_bundle')
+    const images = new Set(fs.readdirSync(path.join(dir, 'images')).map((f) => `images/${f}`))
+    const b = validateQuizCsv(fs.readFileSync(path.join(dir, 'graphs.csv'), 'utf8'), { images })
+    expect(b.errors).toEqual([])
+    expect(b.imagePaths.sort()).toEqual([...images].sort())
   })
 })
 

@@ -48,14 +48,58 @@ const MULTI_EXAMPLE: ParsedQuestion = {
   ]
 }
 
+const MARKS_EXAMPLE: ParsedQuestion = {
+  row: 4,
+  prompt: 'Which of these are prime? Each right tick earns 5 marks and each wrong tick loses 5.',
+  type: 'multi',
+  marks: 10,
+  topic: 'Number theory',
+  explanation: '2 and 11 are prime; $9 = 3^2$ and $15 = 3 \\times 5$.',
+  options: [
+    { label: 'A', text: '2', isCorrect: true, marks: 5 },
+    { label: 'B', text: '9', isCorrect: false, marks: -5 },
+    { label: 'C', text: '11', isCorrect: true, marks: 5 },
+    { label: 'D', text: '15', isCorrect: false, marks: -5 }
+  ]
+}
+
+const SHORT_EXAMPLE: ParsedQuestion = {
+  row: 5,
+  prompt: 'How many subsets does a set with 4 elements have?',
+  type: 'short',
+  marks: 1,
+  topic: 'Sets',
+  explanation: 'Each element is in or out: $2^4 = 16$.',
+  answers: ['16'],
+  options: []
+}
+
 const COLUMNS: { name: string; required: boolean; rule: string }[] = [
-  { name: 'question', required: true, rule: 'The question text. Maths in $…$, code in backticks.' },
-  { name: 'option_a … option_e', required: true, rule: 'Five options. All must be filled in and different from each other.' },
-  { name: 'type', required: true, rule: 'single (one correct answer, radio buttons), multi (one or more, tick boxes) or written (a typed answer).' },
-  { name: 'correct', required: true, rule: 'The correct letters, separated by semicolons: C, or A;C;E. Case does not matter.' },
-  { name: 'marks', required: false, rule: 'A positive number such as 1, 2 or 0.5. Empty means 1.' },
+  { name: 'question', required: true, rule: 'The question text, in Markdown: tables, lists, code, images and line breaks. Maths in $…$.' },
+  {
+    name: 'option_a, option_b, …',
+    required: false,
+    rule: 'The options: at least two for single and multi. Add option_f, option_g, … for more than five. Empty options at the end are fine; an empty option before a filled one is not. Options must differ.'
+  },
+  {
+    name: 'type',
+    required: true,
+    rule: 'single (one correct answer), multi (one or more), short (a short typed answer, marked automatically) or written (a typed answer marked against a mark scheme).'
+  },
+  {
+    name: 'correct',
+    required: true,
+    rule: 'single and multi: the correct letters, separated by semicolons: C, or A;C;E. short: every accepted answer, separated by semicolons: 0.5;1/2. written: empty.'
+  },
+  { name: 'marks', required: false, rule: 'A positive number such as 1, 2 or 0.5. Empty means 1, or with option_marks the most the question can score.' },
   { name: 'explanation', required: false, rule: 'Shown after the question is marked. Say why the answer is right.' },
   { name: 'topic', required: false, rule: 'A short subtopic name, used for the per-topic breakdown.' },
+  { name: 'image', required: false, rule: 'An image above the question: a web address, or a path relative to the CSV such as images/fig1.png (import a .zip of the CSV and its images).' },
+  {
+    name: 'option_marks',
+    required: false,
+    rule: 'Marks per option, in order, separated by semicolons: 5;5;-5;-5. The score is the sum for the ticked options, never below 0 or above marks.'
+  },
   { name: 'model_answer', required: false, rule: 'Written questions only: a full-mark answer, shown after marking.' },
   {
     name: 'mark_scheme',
@@ -78,7 +122,10 @@ const ERRORS: { problem: string; fix: string }[] = [
     fix: 'Use semicolons between letters: A;C.'
   },
   { problem: 'Option D is the same as option B.', fix: 'Every option in a question must be different. Replace one.' },
-  { problem: 'Option E is empty.', fix: 'All five options are required. Add a plausible wrong answer.' },
+  { problem: 'Option C is empty, but option D after it is filled in.', fix: 'Fill in option C, or move the later options up so there are no gaps.' },
+  { problem: '"D" points to option D, which is empty.', fix: 'Point correct at a filled-in option, or fill in option D.' },
+  { problem: '"5;5;-5" gives 3 marks, but the question has 4 options.', fix: 'Give one number per option in option_marks, in order A to D.' },
+  { problem: 'The image "images/fig1.png" is a file next to the CSV, but this import has no images with it.', fix: 'Import a .zip of the CSV and its images folder, or use Choose a file on the CSV.' },
   {
     problem: 'The required column "correct" is missing.',
     fix: 'Check the header row is exactly the one in the template, spelled the same way.'
@@ -168,8 +215,8 @@ export function HelpPage({ section }: { section: string | null }) {
           <section id="help-csv" className="help-section" aria-labelledby="h-csv">
             <h2 id="h-csv">CSV columns</h2>
             <p className="muted">
-              One question per row, below a header row. Every question has exactly five options. Columns can be in any
-              order.
+              One question per row, below a header row. Multiple-choice questions have two or more options; short
+              answers have none. Columns can be in any order, and CSVs from earlier versions still work.
             </p>
             <table className="table col-table">
               <caption className="sr-only">CSV columns</caption>
@@ -205,7 +252,29 @@ export function HelpPage({ section }: { section: string | null }) {
                 </pre>
                 <QuestionPreview q={MULTI_EXAMPLE} />
               </div>
+              <div>
+                <h3 className="mini-h">Marks per option (option_marks)</h3>
+                <pre className="csv-raw">
+                  <code>{`...,2,9,11,15,,multi,A;C,10,...,5;-5;5;-5`}</code>
+                </pre>
+                <QuestionPreview q={MARKS_EXAMPLE} />
+              </div>
+              <div>
+                <h3 className="mini-h">Short answer</h3>
+                <pre className="csv-raw">
+                  <code>{`"How many subsets does a set with 4 elements have?",,,,,,short,16,1,...`}</code>
+                </pre>
+                <QuestionPreview q={SHORT_EXAMPLE} />
+                <p className="muted small">
+                  Case and surrounding spaces are ignored; numbers are compared as numbers, so 0.50 matches 0.5.
+                  Separate several accepted answers with semicolons.
+                </p>
+              </div>
             </div>
+            <p className="muted small">
+              Images: write a web address, or a path relative to the CSV and import a .zip that holds the CSV and its
+              images folder. Markdown images such as <code>![tree](images/tree.png)</code> work in questions and options.
+            </p>
           </section>
 
           <section id="help-files" className="help-section" aria-labelledby="h-files">
@@ -214,7 +283,7 @@ export function HelpPage({ section }: { section: string | null }) {
               <div className="file-row">
                 <div>
                   <p className="file-name mono">tally-template.csv</p>
-                  <p className="muted small">The header and the two example questions above. Replace them with your own.</p>
+                  <p className="muted small">The header and the example questions above. Replace them with your own; delete any optional columns you do not need.</p>
                 </div>
                 <button type="button" className="btn btn-secondary" onClick={() => save('template')}>
                   <Icon name="download" size={16} /> Save template

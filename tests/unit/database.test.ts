@@ -23,6 +23,11 @@ function answerAllCorrectly(db: Database.Database, attemptId: number, except: nu
   const s = attempts.getSession(db, attemptId)
   for (const q of s.questions) {
     if (except.includes(q.displayPosition)) continue
+    if (q.type === 'short') {
+      const answers = JSON.parse(db.prepare('SELECT answers_json FROM questions WHERE id = ?').pluck().get(q.id) as string) as string[]
+      attempts.saveWritten(db, attemptId, q.id, answers[0])
+      continue
+    }
     const correct = db
       .prepare('SELECT id FROM options WHERE question_id = ? AND is_correct = 1')
       .pluck()

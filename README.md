@@ -92,39 +92,61 @@ Only the path to your data folder is stored outside it, in a small `config.json`
 
 ## Quiz CSV format
 
-One question per row. The header row must contain these columns, in any order:
+One question per row. The header row must contain `question`, `type` and `correct`, in any order, plus option columns for multiple-choice questions:
 
 ```text
 question,option_a,option_b,option_c,option_d,option_e,type,correct
 ```
 
-These columns are optional: `marks`, `explanation`, `topic`, and, for written questions, `model_answer` and `mark_scheme`.
+These columns are optional: `marks`, `explanation`, `topic`, `image`, `option_marks`, and, for written questions, `model_answer` and `mark_scheme`. CSVs made for earlier versions of Tally import and score exactly as before.
 
 | Column | What goes in it |
 |---|---|
-| `question` | The question. Maths between `$…$` (inline) or `$$…$$` (display); code between backticks. |
-| `option_a` … `option_e` | Exactly five options, all filled in and all different. |
-| `type` | `single` (one correct answer), `multi` (one or more correct answers) or `written` (a typed answer; leave the options and `correct` empty). |
-| `correct` | The correct letters, separated by semicolons: `C`, or `A;C;E`. Case doesn't matter. A `single` question has exactly one; a `multi` question has between one and five. |
-| `marks` | A positive number. Empty means 1. |
+| `question` | The question, in Markdown (see below). |
+| `option_a`, `option_b`, … | The options. A multiple-choice question needs **at least two**. Add `option_f`, `option_g`, … (then `option_aa`, …) for more than five; there is no upper limit. Option columns must not skip a letter. Empty options at the end of a row are fine, so questions with different numbers of options can share a file, but an empty option followed by a filled one is an error. |
+| `type` | `single` (one correct answer), `multi` (one or more correct answers), `short` (a short typed answer, marked automatically) or `written` (a longer typed answer marked against a mark scheme). |
+| `correct` | For `single` and `multi`: the correct letters, separated by semicolons: `C`, or `A;C;E`. Case doesn't matter, and every letter must point to a filled-in option. For `short`: every accepted answer, separated by semicolons, e.g. `0.5;1/2`. For `written`: leave empty. |
+| `marks` | A positive number. Empty means 1, or, with `option_marks`, the most the question can score. |
 | `explanation` | Shown when the answer is revealed. |
 | `topic` | A short subtopic name, used for per-topic statistics. |
+| `image` | An image shown above the question: a web address (`https://…`) or a path relative to the CSV, such as `images/figure1.png`. |
+| `option_marks` | Marks per option, one number per filled-in option, in option order, separated by semicolons, e.g. `5;5;-5;-5`. The question scores the sum of the marks of the options ticked, never below 0 and never above `marks`. This replaces strict or partial marking for that question. |
 | `model_answer` | Written questions only: a full-mark answer, shown after marking. |
 | `mark_scheme` | Written questions only: each creditworthy point as `[marks] description`, separated by semicolons, e.g. `[2] Names the mitochondrion; [1] Mentions ATP`. Add `(accept: …)` or `(do not accept: …)` inside a point. `marks` must equal the total, or be left empty. |
 
 Wrap any value containing a comma, a double quote or a line break in double quotes, and write a double quote inside such a value as `""`. Tally reads UTF-8 with or without a BOM, and Windows or Unix line endings.
 
 ```csv
-question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic
-"Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication P → Q fails only when P is true and Q is false.",Propositional logic
-"Which of these are tautologies?",$P \lor \neg P$,$P \land \neg P$,$P \to P$,$P \to Q$,$\neg(P \land \neg P)$,multi,A;C;E,2,"A, C and E are true under every assignment; B is a contradiction and D is contingent.",Propositional logic
+question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,image,option_marks
+"Which of these are tautologies?",$P \lor \neg P$,$P \land \neg P$,$P \to P$,$P \to Q$,$\neg(P \land \neg P)$,multi,A;C;E,2,"A, C and E are true under every assignment.",Propositional logic,,
+"Which of these are prime? Each right tick earns 5 marks and each wrong tick loses 5.",2,9,11,15,,multi,A;C,10,"2 and 11 are prime.",Number theory,,5;-5;5;-5
+"How many subsets does a set with 4 elements have?",,,,,,short,16,1,"$2^4 = 16$.",Sets,,
 ```
 
-This is [`samples/template.csv`](samples/template.csv). [`samples/example_quiz.csv`](samples/example_quiz.csv) is a complete 12-question sample. Both can also be saved from **Help** inside the app, along with a ready-made prompt for asking an AI assistant to write quizzes from your notes.
+That is part of [`samples/template.csv`](samples/template.csv). [`samples/example_quiz.csv`](samples/example_quiz.csv) is a complete 12-question sample in the classic five-option format; [`samples/example_new_formats.csv`](samples/example_new_formats.csv) shows two-option and six-option questions, per-option marks, a table in an option, Markdown and short answers; and [`samples/example_bundle/`](samples/example_bundle) is a CSV with an images folder (zip the folder's contents to import it). The template and the classic sample can also be saved from **Help** inside the app, along with a ready-made prompt for asking an AI assistant to write quizzes from your notes.
 
-When you upload a file, Tally checks all of it first. If anything is wrong, it lists every problem with its row number (the header is row 1, as in a spreadsheet), the column, and how to fix it, and saves nothing. Uploading the exact same file to the same module twice is detected. Uploading a changed file with the same title lets you **Save as new version** (past attempts keep the questions they were taken on) or **Create separate quiz**.
+### Text: Markdown and maths
 
-Files are limited to 2 MB and 500 questions. Everything in a CSV is treated as text: HTML is shown literally and never runs.
+Question, option and explanation text is GitHub-flavoured Markdown: **bold**, *italic*, lists, `code`, fenced code blocks, tables and images (`![alt](images/diagram.png)`). A line break inside a quoted CSV field is a line break on screen. Maths goes between `$…$` (inline) or `$$…$$` (display), also inside tables; write a literal dollar sign as `\$`. Raw HTML is shown as text and never runs.
+
+### Short answers
+
+A `short` question has no options; you type the answer. It scores full marks if it matches any accepted answer in `correct`, otherwise zero. Spaces at either end and letter case are ignored, and runs of spaces count as one. When the typed answer and an accepted answer both read as numbers, they are compared as numbers, so ` 145152 ` matches `145152` and `0.50` matches `0.5`. Fractions such as `1/2` are compared as text, so list them as separate answers.
+
+### Images
+
+An image is a web address or a path relative to the CSV. For relative paths, Tally needs the images with the CSV:
+
+- import a **.zip** holding the CSV and its images folder (for example `quiz.csv` and `images/figure1.png`), by dropping it on the import page or with **Choose a file**; or
+- use **Choose a file** on the CSV itself, and Tally reads the images it refers to from beside it.
+
+Images can be PNG, JPEG, GIF, WebP or SVG, up to 5 MB each and 40 MB per quiz. They are stored with the quiz in your data folder, so they work offline and sync with it. Images from web addresses load from the web each time they are shown; that is the only request Tally makes without being asked.
+
+### Checking
+
+When you upload a file, Tally checks all of it first. If anything is wrong, it lists every problem with its row number (the header is row 1, as in a spreadsheet), the column, and how to fix it, and saves nothing. Uploading the exact same file (and images) to the same module twice is detected. Uploading a changed file with the same title lets you **Save as new version** (past attempts keep the questions they were taken on) or **Create separate quiz**.
+
+Files are limited to 2 MB and 500 questions.
 
 ## Creating quizzes with AI
 
@@ -208,7 +230,7 @@ Whichever way, you can change any mark afterwards and the score updates.
 
 ## Updating
 
-Tally never updates itself in the background, and it makes no network requests on its own.
+Tally never updates itself in the background, and it makes no network requests on its own, except to show a quiz image that is a web address.
 
 - **Settings → About → Check for updates** asks GitHub for the latest release, only when you click it. If there is a newer version, Tally shows what changed and offers the right download for your computer. You can also turn on **Check for updates when Tally starts** (off by default).
 - To update, install the new version over the old one: run the new installer on Windows, drag the new Tally into Applications on a Mac and choose **Replace**, or replace the AppImage on Linux.

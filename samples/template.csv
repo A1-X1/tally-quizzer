@@ -1,3 +1,5 @@
-question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic
-"Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication P → Q fails only when P is true and Q is false.",Propositional logic
-"Which of these are tautologies?",$P \lor \neg P$,$P \land \neg P$,$P \to P$,$P \to Q$,$\neg(P \land \neg P)$,multi,A;C;E,2,"A, C and E are true under every assignment; B is a contradiction and D is contingent.",Propositional logic
+question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,image,option_marks
+"Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication P → Q fails only when P is true and Q is false.",Propositional logic,,
+"Which of these are tautologies?",$P \lor \neg P$,$P \land \neg P$,$P \to P$,$P \to Q$,$\neg(P \land \neg P)$,multi,A;C;E,2,"A, C and E are true under every assignment; B is a contradiction and D is contingent.",Propositional logic,,
+"Which of these are prime? Each right tick earns 5 marks and each wrong tick loses 5.",2,9,11,15,,multi,A;C,10,"2 and 11 are prime; $9 = 3^2$ and $15 = 3 \times 5$.",Number theory,,5;-5;5;-5
+"How many subsets does a set with 4 elements have?",,,,,,short,16,1,"Each element is in or out: $2^4 = 16$.",Sets,,

@@ -1,8 +1,13 @@
 // Prompts for people who generate quizzes in their own AI chat (Claude, ChatGPT,
 // Gemini) and import the CSV. The multiple-choice prompt is the original from the brief.
 
-import templateCsv from '../../samples/template.csv?raw'
 import { LATEX_RULE } from './latex'
+
+// The classic five-option format, which every AI chat handles well. (The template in samples/
+// shows the newer optional columns too.)
+const CHOICE_EXAMPLE = `question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic
+"Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication P → Q fails only when P is true and Q is false.",Propositional logic
+"Which of these are tautologies?",$P \\lor \\neg P$,$P \\land \\neg P$,$P \\to P$,$P \\to Q$,$\\neg(P \\land \\neg P)$,multi,A;C;E,2,"A, C and E are true under every assignment; B is a contradiction and D is contingent.",Propositional logic`
 
 export const CHOICE_PROMPT = `Create a multiple-choice quiz as raw CSV from the material I provide.
 
@@ -32,7 +37,7 @@ Rules:
 - Check every row against these rules before responding.
 
 Follow the structure of this example:
-${templateCsv.trim()}`
+${CHOICE_EXAMPLE}`
 
 const WRITTEN_EXAMPLE = `question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,model_answer,mark_scheme
 "Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication $P \\to Q$ fails only when $P$ is true and $Q$ is false.",Propositional logic,,
