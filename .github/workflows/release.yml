@@ -136,6 +136,30 @@ jobs:
           for f in "Tally-Setup-$v.exe" "Tally-Setup-$v.exe.blockmap" "Tally-$v-arm64.dmg" "Tally-$v-x64.dmg" "Tally-$v-x86_64.AppImage" latest.yml latest-linux.yml; do
             test -s "dist/$f" || { echo "Missing $f"; exit 1; }
           done
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          awk -v h="## $v" '$0 == h {on=1; next} on && /^## / {exit} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no section headed '## $v'. Add one: it becomes the release notes Tally shows when it offers the update."
+            exit 1
+          fi
+          sed "s/@VERSION@/$v/g" >> "$RUNNER_TEMP/notes.md" <<'NOTES'
+
+          ## Download
+
+          | Your computer | File |
+          |---|---|
+          | Windows 10 or 11 (64-bit) | `Tally-Setup-@VERSION@.exe` (installer) |
+          | Mac with Apple silicon (M1 or later) | `Tally-@VERSION@-arm64.dmg` |
+          | Mac with an Intel processor | `Tally-@VERSION@-x64.dmg` |
+          | Linux (64-bit) | `Tally-@VERSION@-x86_64.AppImage` |
+
+          The installers are not signed with a paid certificate. See the README for the one-time steps to open Tally on Windows and macOS.
+
+          Already installed Tally from this repository on Windows or as an AppImage on Linux? Open Settings, choose Check for updates, then Update now: no installer to download. On a Mac, download the new .dmg.
+          NOTES
+          cat "$RUNNER_TEMP/notes.md"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
@@ -144,19 +168,7 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: false
-          body: |
-            ## Download
-
-            | Your computer | File |
-            |---|---|
-            | Windows 10 or 11 (64-bit) | `Tally-Setup-${{ steps.v.outputs.version }}.exe` (installer) |
-            | Mac with Apple silicon (M1 or later) | `Tally-${{ steps.v.outputs.version }}-arm64.dmg` |
-            | Mac with an Intel processor | `Tally-${{ steps.v.outputs.version }}-x64.dmg` |
-            | Linux (64-bit) | `Tally-${{ steps.v.outputs.version }}-x86_64.AppImage` |
-
-            The installers are not signed with a paid certificate. See the README for the one-time steps to open Tally on Windows and macOS.
-
-            Already installed Tally from this repository on Windows or as an AppImage on Linux? Open Settings, choose Check for updates, then Update now: no installer to download. On a Mac, download the new .dmg.
+          body_path: ${{ runner.temp }}/notes.md
           files: |
             dist/Tally-Setup-*.exe
             dist/Tally-Setup-*.exe.blockmap

@@ -1,0 +1,31 @@
+# Changes
+
+Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
+
+## 1.6.0
+
+**Updates now come from this repository and install inside Tally.** On Windows and with the Linux AppImage, click **Update now**, then **Restart and update**: no installer to download. On a Mac, Tally offers the new `.dmg`. Copies older than 1.6.0 still check the original project, so install this one by hand.
+
+**Exam presets.** Choose **FC1**, **CS1** or **ELA** when you import (or per module, or in a settings file beside the CSV) to set the quiz up like the real exam: scoring, time limit and a warning about blank answers. Tally checks the file against the exam's rules as it imports.
+
+**Studying a module.** A module's **Study** panel draws on all its quizzes:
+- **Generate a set** of N questions by topic, source or trap, weighted towards your weak topics.
+- **Redo my mistakes** asks every question you last got wrong or partly wrong.
+- **Review due** brings questions back after 1, 3, 7, 14, 30 and 60 days.
+
+Results show each question's past answers, the traps you fell for, and your pace against the exam's target. Every answer can be exported as CSV or JSON.
+
+**More kinds of question:**
+- Any number of options.
+- Short typed answers, with tolerances, units, number bases and logic.
+- Matching questions.
+- Questions that share a stem, such as a table or a trace.
+- Per-option marks and feedback, and pinned options.
+- Partial credit as in Moodle.
+- Markdown, tables, code, natural-deduction proofs and images in questions.
+
+Import a .zip of a CSV and its images. New optional CSV columns: `id`, `source` and `traps`. Every CSV from earlier versions imports and scores exactly as before.
+
+**Fixes:**
+- Practice sets made on two synced computers stay together after **Combine both**.
+- Some page styles that weren't being applied now are.
