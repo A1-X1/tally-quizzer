@@ -35,6 +35,8 @@ import type {
   ThemePreference,
   TickRequest,
   UpdateInfo,
+  MatchAnswerRequest,
+  QuizSettings,
   UpdateProgress
 } from './types'
 
@@ -65,6 +67,7 @@ export interface IpcContract {
 
   'quizzes:detail': [{ id: number }, QuizDetail]
   'quizzes:rename': [{ id: number; title: string; description: string | null }, void]
+  'quizzes:settings': [{ id: number; settings: QuizSettings }, void]
   'quizzes:archive': [{ id: number; archived: boolean }, void]
   'quizzes:delete': [{ id: number }, void]
   'quizzes:all': [void, { id: number; title: string; moduleId: number }[]]
@@ -80,6 +83,7 @@ export interface IpcContract {
   'attempts:start': [StartAttemptRequest, AttemptSession]
   'attempts:session': [{ id: number }, AttemptSession]
   'attempts:answer': [AnswerRequest, void]
+  'attempts:answerMatch': [MatchAnswerRequest, void]
   'attempts:reveal': [{ attemptId: number; questionId: number }, QuestionFeedback]
   'attempts:flag': [{ attemptId: number; questionId: number; flagged: boolean }, void]
   'attempts:tick': [TickRequest, void]
@@ -190,6 +194,7 @@ export const CHANNELS = [
   'modules:detail',
   'quizzes:detail',
   'quizzes:rename',
+  'quizzes:settings',
   'quizzes:archive',
   'quizzes:delete',
   'quizzes:all',
@@ -201,6 +206,7 @@ export const CHANNELS = [
   'attempts:start',
   'attempts:session',
   'attempts:answer',
+  'attempts:answerMatch',
   'attempts:reveal',
   'attempts:flag',
   'attempts:tick',

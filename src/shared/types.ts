@@ -1,8 +1,58 @@
 // Types shared by the main process, the preload bridge and the renderer.
 // Nothing in here may import Node or Electron modules.
 
-export type QuestionType = 'single' | 'multi' | 'written' | 'short'
-export type MarkingMode = 'strict' | 'partial'
+export type QuestionType = 'single' | 'multi' | 'written' | 'short' | 'match'
+/**
+ * How a choice or matching question is scored.
+ * strict  – all or nothing: full marks only for exactly the right answer.
+ * moodle  – partial, Moodle-style: +marks/k for each of the k correct options ticked, −marks/w
+ *           for each of the w wrong ones, never below 0. (The CSV calls this "partial".)
+ * custom  – the marks in option_marks, summed, between 0 and the question's marks.
+ * partial – Tally's original partial marking, kept so earlier attempts score as before:
+ *           (right ticks − wrong ticks) ÷ correct options × marks, never below 0.
+ */
+export type MarkingMode = 'strict' | 'partial' | 'moodle' | 'custom'
+
+/** The word a CSV or quiz settings use for each scoring mode. */
+export const SCORING_WORDS: Record<MarkingMode, string> = {
+  strict: 'all_or_nothing',
+  moodle: 'partial',
+  custom: 'custom',
+  partial: 'classic_partial'
+}
+
+/** Read a scoring word from a CSV: all_or_nothing, partial, custom (and a few spellings of each). */
+export function parseScoringWord(word: string): MarkingMode | null {
+  const w = word.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  if (['all_or_nothing', 'allornothing', 'strict', 'aon'].includes(w)) return 'strict'
+  if (['partial', 'moodle', 'partial_credit'].includes(w)) return 'moodle'
+  if (['custom', 'option_marks'].includes(w)) return 'custom'
+  if (['classic_partial', 'classic', 'tally_partial'].includes(w)) return 'partial'
+  return null
+}
+
+/** Defaults a quiz carries into every attempt; each can still be changed before starting. */
+export interface QuizSettings {
+  /** Scoring for questions without their own `scoring` column. Null: all or nothing. */
+  scoring: MarkingMode | null
+  /** Exam time limit in minutes, or null for none. */
+  timeLimitMinutes: number | null
+  /** Warn when 15 minutes are left in a timed attempt. */
+  timeWarning: boolean
+  /** False keeps every question's options in CSV order. */
+  shuffleOptions: boolean
+}
+
+export const DEFAULT_QUIZ_SETTINGS: QuizSettings = { scoring: null, timeLimitMinutes: null, timeWarning: true, shuffleOptions: true }
+
+/** A group of consecutive questions that share a stem (text, an image or a table). */
+export interface QuestionGroup {
+  key: string
+  stem: string | null
+  /** 1-based place of this question in its group, and the group's size. */
+  index: number
+  size: number
+}
 export type FeedbackMode = 'end' | 'each'
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type AttemptStatus = 'in_progress' | 'submitted' | 'abandoned'
@@ -112,6 +162,7 @@ export interface QuizRow {
   average: number | null
   lastAttempted: string | null
   inProgressAttemptId: number | null
+  settings: QuizSettings
 }
 
 export interface QuizVersionInfo {
@@ -125,6 +176,7 @@ export interface QuizVersionInfo {
   multiCount: number
   writtenCount: number
   shortCount: number
+  matchCount: number
   topics: string[]
 }
 
@@ -173,6 +225,10 @@ export interface ParsedOption {
   isCorrect: boolean
   /** From the option_marks column: marks gained (or lost, if negative) for ticking this option. */
   marks?: number | null
+  /** From option_feedback: shown once the question is answered. */
+  feedback?: string | null
+  /** Stays in place when options are shuffled (the pin column, or it refers to other letters). */
+  pinned?: boolean
 }
 
 /** One creditworthy point in a written question's mark scheme. */
@@ -192,6 +248,16 @@ export interface ParsedQuestion {
   answers?: string[]
   /** An image shown above the question: a URL, or a path relative to the CSV. */
   image?: string | null
+  /** The scoring column: overrides the quiz's scoring mode for this question. */
+  scoring?: MarkingMode | null
+  /** The group column, and the stem shown above every question in the group. */
+  group?: string | null
+  groupStem?: string | null
+  /** Matching questions: the items, and the label of the option each one matches. */
+  items?: string[]
+  matches?: OptionLabel[]
+  /** Short answers: rules from the answer_rules column, such as "tol=1%" or "base=16". */
+  answerRules?: string | null
   marks: number
   explanation: string | null
   topic: string | null
@@ -216,6 +282,7 @@ export interface ImportPreview {
   multiCount: number
   writtenCount: number
   shortCount: number
+  matchCount: number
   topics: string[]
   sample: ParsedQuestion[]
   /** Images the sample questions refer to. */
@@ -235,6 +302,8 @@ export interface ImportRequest {
   title: string
   mode: 'new' | 'version'
   targetQuizId: number | null
+  /** Quiz defaults chosen at import (scoring mode, time limit, …). Kept as they were if omitted. */
+  settings?: Partial<QuizSettings>
   /** Present when the quiz was generated by AI: what it came from. */
   generation?: GenerationRecord | null
 }
@@ -266,6 +335,10 @@ export interface AttemptSettings {
   feedback: FeedbackMode
   timeLimitMinutes: number | null
   marking: MarkingMode
+  /** Warn when 15 minutes are left. */
+  timeWarning?: boolean
+  /** Practice: no timer, and the answer and explanation straight after each question. */
+  practice?: boolean
   /** Mark written answers with the AI when submitted (needs a key). Otherwise you mark them yourself. */
   aiMarking?: boolean
   /** Which questions to include when a quiz mixes formats. */
@@ -287,6 +360,9 @@ export interface SessionOption {
   text: string
 }
 
+/** Matching questions: an answer per item, as the chosen option's id (null when not chosen). */
+export type MatchAnswer = (number | null)[]
+
 export interface SessionQuestion {
   id: number
   displayPosition: number
@@ -297,6 +373,12 @@ export interface SessionQuestion {
   topic: string | null
   options: SessionOption[]
   selected: number[]
+  /** How this question is scored in this attempt. */
+  scoring: MarkingMode
+  group: QuestionGroup | null
+  /** Matching questions: the items to match, and the answer so far. */
+  items: string[]
+  matchAnswer: MatchAnswer
   flagged: boolean
   timeSpent: number
   /** Written and short-answer questions: the answer typed so far. */
@@ -315,6 +397,10 @@ export interface QuestionFeedback {
   acceptedAnswers?: string[]
   /** Questions with per-option marks: what ticking each option is worth, by option id. */
   optionMarks?: Record<number, number> | null
+  /** Feedback for each option that has some, by option id. */
+  optionFeedback?: Record<number, string> | null
+  /** Matching questions: the right option id for each item. */
+  correctMatch?: number[]
 }
 
 export interface WrittenReview {
@@ -347,6 +433,12 @@ export interface AnswerRequest {
   attemptId: number
   questionId: number
   selected: number[]
+}
+
+export interface MatchAnswerRequest {
+  attemptId: number
+  questionId: number
+  answer: MatchAnswer
 }
 
 export interface TickRequest {
@@ -389,8 +481,14 @@ export interface ReviewQuestion {
   topic: string | null
   explanation: string | null
   /** `marks` is the option's per-option mark, when the question has them. */
-  options: (SessionOption & { isCorrect: boolean; marks: number | null })[]
+  options: (SessionOption & { isCorrect: boolean; marks: number | null; feedback: string | null })[]
   selected: number[]
+  scoring: MarkingMode
+  group: QuestionGroup | null
+  /** Matching questions: the items, the answer given and the right option id for each. */
+  items: string[]
+  matchAnswer: MatchAnswer
+  correctMatch: number[]
   marksAwarded: number
   isCorrect: boolean
   answered: boolean
@@ -431,6 +529,8 @@ export interface AttemptResult {
   previous: { attemptNumber: number; percentage: number } | null
   best: { attemptNumber: number; percentage: number } | null
   topics: { topic: string; awarded: number; available: number; percentage: number; questions: number }[]
+  /** Each topic in this attempt, across every finished official attempt at this quiz, oldest first. */
+  topicHistory: { topic: string; attempts: { attemptNumber: number; percentage: number }[]; overall: number }[]
   questions: ReviewQuestion[]
   wrongCount: number
   timing: AttemptTiming

@@ -230,3 +230,60 @@ describe('migration 7: any number of options, short answers, per-option marks, i
     db.close()
   })
 })
+
+describe('migration 8: matching, scoring per question, groups, option feedback and pins, quiz settings', () => {
+  it('keeps a version 7 database intact, adds the new columns and keeps sync and cascades working', () => {
+    const dir = path.join(tmpDir(), DATA_FOLDER_NAME)
+    fs.mkdirSync(path.join(dir, 'backups'), { recursive: true })
+    const file = path.join(dir, 'userdata.sqlite')
+    const raw = new Database(file)
+    raw.pragma(`application_id = ${APPLICATION_ID}`)
+    for (let v = 0; v < 7; v++) MIGRATIONS[v](raw)
+    raw.pragma('user_version = 7')
+    raw.prepare(`INSERT INTO settings (key, value) VALUES ('app_version', '1.6.0')`).run()
+    raw.prepare(`INSERT INTO modules (name, colour, created_at) VALUES ('Logic', 'cobalt', '2026-01-01T00:00:00Z')`).run()
+    raw.prepare(`INSERT INTO quizzes (module_id, title, created_at) VALUES (1, 'Q', '2026-01-01T00:00:00Z')`).run()
+    raw
+      .prepare(
+        `INSERT INTO quiz_versions (quiz_id, version_no, content_sha256, csv_text, question_count, total_marks, imported_at)
+         VALUES (1, 1, 'x', 'csv', 2, 3, '2026-01-01T00:00:00Z')`
+      )
+      .run()
+    raw.prepare(`INSERT INTO questions (quiz_version_id, position, prompt, type, marks, image) VALUES (1, 1, 'Which?', 'multi', 2, 'a.png')`).run()
+    raw.prepare(`INSERT INTO questions (quiz_version_id, position, prompt, type, marks, answers_json) VALUES (1, 2, 'How many?', 'short', 1, '["4"]')`).run()
+    raw.prepare(`INSERT INTO options (question_id, label, text, is_correct, marks) VALUES (1, 'A', 'yes', 1, 2)`).run()
+    raw.prepare(`INSERT INTO options (question_id, label, text, is_correct, marks) VALUES (1, 'B', 'no', 0, -1)`).run()
+    raw
+      .prepare(
+        `INSERT INTO attempts (quiz_id, quiz_version_id, status, marking_mode, feedback_mode, settings_json, started_at, marks_available)
+         VALUES (1, 1, 'in_progress', 'strict', 'end', '{}', '2026-01-01T00:00:00Z', 3)`
+      )
+      .run()
+    raw.prepare(`INSERT INTO responses (attempt_id, question_id, display_position, option_order_json) VALUES (1, 1, 1, '[1,2]')`).run()
+    raw.close()
+
+    const res = openDataFolder(dir, '1.7.0')
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    const db = res.db
+    expect(db.prepare('SELECT id, prompt, type, marks, image, answers_json, scoring, group_key FROM questions ORDER BY id').all()).toEqual([
+      { id: 1, prompt: 'Which?', type: 'multi', marks: 2, image: 'a.png', answers_json: null, scoring: null, group_key: null },
+      { id: 2, prompt: 'How many?', type: 'short', marks: 1, image: null, answers_json: '["4"]', scoring: null, group_key: null }
+    ])
+    expect(db.prepare('SELECT label, marks, feedback, pinned FROM options ORDER BY id').all()).toEqual([
+      { label: 'A', marks: 2, feedback: null, pinned: 0 },
+      { label: 'B', marks: -1, feedback: null, pinned: 0 }
+    ])
+    expect(db.prepare('SELECT settings_json FROM quizzes').pluck().get()).toBeNull()
+    db.prepare(`INSERT INTO questions (quiz_version_id, position, prompt, type, marks, items_json, match_json) VALUES (1, 3, 'Match', 'match', 2, '["x","y"]', '["A","B"]')`).run()
+    expect(() => db.prepare(`INSERT INTO questions (quiz_version_id, position, prompt, type, marks, scoring) VALUES (1, 4, 'Bad', 'single', 1, 'lenient')`).run()).toThrow()
+    const clock = (): number => db.prepare('SELECT n FROM sync_clock').pluck().get() as number
+    const before = clock()
+    db.prepare(`UPDATE questions SET group_stem = 'Shared' WHERE id = 1`).run()
+    expect(clock()).toBeGreaterThan(before)
+    // Responses still point at the recreated questions and cascade with them.
+    db.prepare('DELETE FROM quiz_versions WHERE id = 1').run()
+    expect(db.prepare('SELECT COUNT(*) FROM responses').pluck().get()).toBe(0)
+    db.close()
+  })
+})

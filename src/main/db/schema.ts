@@ -329,6 +329,46 @@ export const MIGRATIONS: ((db: Database.Database) => void)[] = [
     `)
     // Dropping a table drops its triggers, so put back the ones sync relies on.
     db.exec([clockTriggers('questions'), clockTriggers('options'), clockTriggers('quiz_assets')].join('\n'))
+  },
+  // 8: matching questions, a scoring mode per question, groups of questions that share a stem,
+  // rules for checking short answers, feedback and pinning per option, a match answer per
+  // response, and default settings per quiz (scoring, time limit, option shuffling).
+  (db) => {
+    db.exec(`
+      CREATE TABLE questions_v8 (
+        id INTEGER PRIMARY KEY,
+        quiz_version_id INTEGER NOT NULL REFERENCES quiz_versions(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        prompt TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('single', 'multi', 'written', 'short', 'match')),
+        marks REAL NOT NULL CHECK (marks > 0),
+        explanation TEXT,
+        topic TEXT,
+        model_answer TEXT,
+        mark_scheme_json TEXT,
+        answers_json TEXT,
+        image TEXT,
+        scoring TEXT CHECK (scoring IS NULL OR scoring IN ('strict', 'partial', 'moodle', 'custom')),
+        group_key TEXT,
+        group_stem TEXT,
+        items_json TEXT,
+        match_json TEXT,
+        answer_rules TEXT,
+        UNIQUE (quiz_version_id, position)
+      );
+      INSERT INTO questions_v8 (id, quiz_version_id, position, prompt, type, marks, explanation, topic, model_answer,
+          mark_scheme_json, answers_json, image)
+        SELECT id, quiz_version_id, position, prompt, type, marks, explanation, topic, model_answer,
+          mark_scheme_json, answers_json, image FROM questions;
+      DROP TABLE questions;
+      ALTER TABLE questions_v8 RENAME TO questions;
+
+      ALTER TABLE options ADD COLUMN feedback TEXT;
+      ALTER TABLE options ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE responses ADD COLUMN match_json TEXT;
+      ALTER TABLE quizzes ADD COLUMN settings_json TEXT;
+    `)
+    db.exec(clockTriggers('questions'))
   }
 ]
 
