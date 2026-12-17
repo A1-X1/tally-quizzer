@@ -22,7 +22,14 @@ const code = [
   ['zod', 'Input validation.'],
   ['unpdf', 'Reading text from PDF study material. Bundles PDF.js by Mozilla (Apache License 2.0).'],
   ['mammoth', 'Reading text from Word (.docx) study material.'],
-  ['jszip', 'Reading PowerPoint (.pptx) files. Used under the MIT licence option.']
+  ['jszip', 'Reading PowerPoint (.pptx) files and quiz .zip bundles. Used under the MIT licence option.'],
+  ['markdown-it', 'Markdown in quiz text: tables, lists, code and images.'],
+  ['mdurl', 'Dependency of markdown-it.'],
+  ['uc.micro', 'Dependency of markdown-it.'],
+  ['entities', 'Dependency of markdown-it.'],
+  ['linkify-it', 'Dependency of markdown-it.'],
+  ['punycode.js', 'Dependency of markdown-it.'],
+  ['argparse', 'Dependency of markdown-it (its command-line tool, not used by Tally).']
 ]
 const fonts = [
   ['@fontsource-variable/bricolage-grotesque', 'Bricolage Grotesque', 'Display type'],

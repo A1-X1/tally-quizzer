@@ -1009,6 +1009,16 @@
   outline: none;
 }
 
+/* A question with a table, code or several paragraphs: wider, at reading size. */
+.question-prompt:has(.rich-block) {
+  max-width: none;
+  font-family: var(--font-text);
+  font-size: clamp(18px, 1.6vw, 21px);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.45;
+}
+
 .options {
   display: flex;
   flex-direction: column;
@@ -1019,6 +1029,8 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  width: 100%;
+  min-width: 0;
   gap: 16px;
   min-height: 60px;
   padding: 10px 18px;
@@ -3871,4 +3883,78 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+/* Long, multi-line or Markdown options: wrap, align to the top, and let tables scroll. */
+.opt-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.opt:has(.rich-block),
+.opt:has(.rich-img) {
+  align-items: start;
+}
+
+.opt:has(.rich-block) .opt-key {
+  margin-top: 2px;
+}
+
+.opt-marks {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.opt-marks.is-gain {
+  color: var(--good-text);
+}
+
+.opt-marks.is-loss {
+  color: var(--bad-text);
+}
+
+.short-answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  max-width: 560px;
+}
+
+.short-answer .input {
+  flex: 1 1 240px;
+  font-size: 18px;
+}
+
+.accepted {
+  margin-top: 6px;
+}
+
+@media (max-width: 640px) {
+  .opt {
+    gap: 10px;
+    padding: 10px 12px;
+    min-height: 52px;
+  }
+
+  .opt-key {
+    width: 30px;
+    height: 30px;
+  }
+
+  .opt-hint {
+    display: none;
+  }
+
+  .question-prompt {
+    font-size: 21px;
+    max-width: none;
+  }
+
+  .rich pre,
+  .rich-table table {
+    font-size: 13px;
+  }
 }

@@ -125,8 +125,135 @@ code {
 }
 
 .rich {
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+  min-width: 0;
+}
+
+/* Markdown with block structure: paragraphs, lists, tables, code. */
+.rich-block {
+  display: block;
+}
+
+.rich-block > :first-child {
+  margin-top: 0;
+}
+
+.rich-block > :last-child {
+  margin-bottom: 0;
+}
+
+.rich-block p,
+.rich-block ul,
+.rich-block ol,
+.rich-block pre,
+.rich-block blockquote,
+.rich-block .rich-table {
+  margin: 0 0 0.6em;
+}
+
+.rich-block ul,
+.rich-block ol {
+  padding-left: 1.4em;
+}
+
+.rich-block ul {
+  list-style: disc;
+}
+
+.rich-block ol {
+  list-style: decimal;
+}
+
+.rich-block blockquote {
+  padding-left: 0.8em;
+  border-left: 3px solid var(--rule-card);
+  color: var(--ink-2);
+}
+
+.rich-block h1,
+.rich-block h2,
+.rich-block h3,
+.rich-block h4 {
+  margin: 0 0 0.4em;
+  font-size: 1.05em;
+}
+
+.rich code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  padding: 0.05em 0.3em;
+  border-radius: 4px;
+  background: var(--bg-sunk);
+  overflow-wrap: anywhere;
+}
+
+.rich pre {
+  overflow-x: auto;
+  padding: 0.6em 0.8em;
+  border-radius: 8px;
+  background: var(--bg-sunk);
+  font-size: 15px;
+  line-height: 1.45;
+  font-weight: 400;
+}
+
+.rich pre code {
+  padding: 0;
+  background: none;
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+/* Tables scroll sideways rather than squeezing their columns. */
+.rich-table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.rich-table table {
+  border-collapse: collapse;
+  font-family: var(--font-text);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+
+.rich-table th,
+.rich-table td {
+  padding: 0.3em 0.7em;
+  border: 1px solid var(--rule-card);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.rich-table th {
+  font-weight: 600;
+  background: var(--bg-quiet);
+}
+
+.rich-img,
+.question-image img {
+  display: inline-block;
+  max-width: 100%;
+  max-height: 60vh;
+  height: auto;
+  vertical-align: middle;
+  border-radius: 6px;
+}
+
+.question-image {
+  margin: 0 0 16px;
+}
+
+.question-image img {
+  display: block;
+}
+
+.rich-img-missing {
+  color: var(--ink-3);
+  font-style: italic;
 }
 
 .rich .math {

@@ -82,7 +82,7 @@ function latestVersionId(db: DB, quizId: number): number {
 function quizQuestions(db: DB, quizId: number, withAnswers: boolean): unknown[] {
   const vid = latestVersionId(db, quizId)
   const qs = db
-    .prepare('SELECT id, position, prompt, type, marks, explanation, topic, model_answer, mark_scheme_json FROM questions WHERE quiz_version_id = ? ORDER BY position')
+    .prepare('SELECT id, position, prompt, type, marks, explanation, topic, model_answer, mark_scheme_json, answers_json FROM questions WHERE quiz_version_id = ? ORDER BY position')
     .all(vid) as {
     id: number
     position: number
@@ -93,12 +93,13 @@ function quizQuestions(db: DB, quizId: number, withAnswers: boolean): unknown[] 
     topic: string | null
     model_answer: string | null
     mark_scheme_json: string | null
+    answers_json?: string | null
   }[]
   const opts = db.prepare('SELECT label, text, is_correct FROM options WHERE question_id = ? ORDER BY length(label), label')
   return qs.map((q) => {
     const options = opts.all(q.id) as { label: string; text: string; is_correct: number }[]
     const base: Record<string, unknown> = { number: q.position, type: q.type, question: q.prompt, marks: q.marks, topic: q.topic }
-    if (q.type !== 'written') base.options = Object.fromEntries(options.map((o) => [o.label, o.text]))
+    if (q.type !== 'written' && q.type !== 'short') base.options = Object.fromEntries(options.map((o) => [o.label, o.text]))
     if (withAnswers) {
       if (q.type === 'written') {
         base.model_answer = q.model_answer
@@ -106,6 +107,12 @@ function quizQuestions(db: DB, quizId: number, withAnswers: boolean): unknown[] 
           base.mark_scheme = JSON.parse(q.mark_scheme_json ?? '[]')
         } catch {
           base.mark_scheme = []
+        }
+      } else if (q.type === 'short') {
+        try {
+          base.accepted_answers = JSON.parse(q.answers_json ?? '[]')
+        } catch {
+          base.accepted_answers = []
         }
       } else {
         base.correct = options.filter((o) => o.is_correct).map((o) => o.label)

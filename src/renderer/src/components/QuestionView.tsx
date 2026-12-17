@@ -1,8 +1,16 @@
 import type { MarkPoint, ParsedQuestion, QuestionType } from '../../../shared/types'
 import { fmtMarks } from '../lib/format'
-import { RichText } from './RichText'
+import { QuestionImage, RichText } from './RichText'
 
 export function TypeBadge({ type }: { type: QuestionType }) {
+  if (type === 'short') {
+    return (
+      <span className="type-badge type-written">
+        <span className="type-glyph type-glyph-line" aria-hidden="true" />
+        Short answer
+      </span>
+    )
+  }
   if (type === 'written') {
     return (
       <span className="type-badge type-written">
@@ -40,6 +48,20 @@ export function MarkSchemeList({ points }: { points: MarkPoint[] }) {
   )
 }
 
+/** What ticking an option is worth, once marked: +5 earned, −5 lost. */
+export function OptionMarks({ marks, ticked }: { marks: number; ticked: boolean }) {
+  const sign = marks > 0 ? '+' : marks < 0 ? '−' : '±'
+  const cls = !ticked ? 'opt-marks faint' : marks > 0 ? 'opt-marks is-gain' : marks < 0 ? 'opt-marks is-loss' : 'opt-marks faint'
+  return (
+    <span className={cls} title={ticked ? (marks >= 0 ? 'Marks earned by this tick' : 'Marks lost by this tick') : 'Worth this if ticked'}>
+      {sign}
+      {fmtMarks(Math.abs(marks))}
+      {ticked ? '' : ' if ticked'}
+    </span>
+  )
+}
+
+
 export function QuestionPreview({ q }: { q: ParsedQuestion }) {
   return (
     <article className="qpreview">
@@ -51,9 +73,16 @@ export function QuestionPreview({ q }: { q: ParsedQuestion }) {
         </span>
         {q.topic ? <span className="tag">{q.topic}</span> : null}
       </header>
-      <p className="qpreview-prompt">
+      <QuestionImage src={q.image} />
+      <div className="qpreview-prompt">
         <RichText text={q.prompt} large />
-      </p>
+      </div>
+      {q.type === 'short' ? (
+        <p className="qpreview-model">
+          <span className="mini-h">{(q.answers ?? []).length === 1 ? 'Accepted answer' : 'Accepted answers'}</span>{' '}
+          {(q.answers ?? []).join(' · ')}
+        </p>
+      ) : null}
       {q.type === 'written' ? (
         <div className="qpreview-written">
           <MarkSchemeList points={q.markScheme ?? []} />
@@ -70,14 +99,15 @@ export function QuestionPreview({ q }: { q: ParsedQuestion }) {
           <li key={o.label} className={o.isCorrect ? 'is-correct' : ''}>
             <span className={`opt-key opt-key-${q.type}`}>{o.label}</span>
             <RichText text={o.text} large />
+            {o.marks !== null && o.marks !== undefined ? <OptionMarks marks={o.marks} ticked /> : null}
             {o.isCorrect ? <span className="sr-only">(correct)</span> : null}
           </li>
         ))}
       </ul>
       {q.explanation ? (
-        <p className="qpreview-expl">
+        <div className="qpreview-expl">
           <RichText text={q.explanation} />
-        </p>
+        </div>
       ) : null}
     </article>
   )

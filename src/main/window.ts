@@ -21,6 +21,11 @@ export function isTrustedUrl(url: string): boolean {
   return !!dev && url.startsWith(dev)
 }
 
+/** A quiz image from the web: an <img> load over http(s), and nothing else. */
+export function isAllowedImageRequest(details: { url: string; resourceType?: string; method?: string }): boolean {
+  return details.resourceType === 'image' && (details.method ?? 'GET') === 'GET' && /^https?:\/\//i.test(details.url)
+}
+
 /** Every network request the app refused, for diagnostics and tests. */
 export const blockedRequests: string[] = []
 
@@ -60,6 +65,8 @@ export function hardenSession(): void {
       if (new URL(details.url).host === origin) return cb({})
     }
     if (isAllowedUpdateRequest(details.url) || isAllowedAiRequest(details.url) || isAllowedSyncRequest(details.url)) return cb({})
+    // A quiz may show an image from a web address. Only image loads, never pages or scripts.
+    if (isAllowedImageRequest(details)) return cb({})
     blockedRequests.push(details.url)
     console.warn('[net] blocked', details.url)
     cb({ cancel: true })

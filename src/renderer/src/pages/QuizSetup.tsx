@@ -123,8 +123,8 @@ export function QuizSetup({ id }: { id: number }) {
               <dd className="num">{v.singleCount}</dd>
             </div>
             <div>
-              <dt>{v.writtenCount ? 'Select all · Written' : 'Select all'}</dt>
-              <dd className="num">{v.writtenCount ? `${v.multiCount} · ${v.writtenCount}` : v.multiCount}</dd>
+              <dt>{['Select all', v.shortCount ? 'Short' : '', v.writtenCount ? 'Written' : ''].filter(Boolean).join(' · ')}</dt>
+              <dd className="num">{[v.multiCount, v.shortCount || null, v.writtenCount || null].filter((x) => x !== null).join(' · ')}</dd>
             </div>
           </dl>
           <div className="best">
@@ -251,7 +251,7 @@ export function QuizSetup({ id }: { id: number }) {
                 ? 'Full marks only for exactly the right selection; anything else scores zero.'
                 : 'On “select all” questions, each right tick earns a share of the marks and each wrong tick cancels one out, never below zero.'}
             </p>
-            {v.writtenCount > 0 && v.singleCount + v.multiCount > 0 ? (
+            {v.writtenCount > 0 && v.singleCount + v.multiCount + v.shortCount > 0 ? (
               <div className="setup-row">
                 <span className="setup-row-label">Questions</span>
                 <Segmented
@@ -260,7 +260,7 @@ export function QuizSetup({ id }: { id: number }) {
                   onChange={(x) => setS({ ...s, questionTypes: x })}
                   options={[
                     { value: 'all', label: `All ${v.questionCount}` },
-                    { value: 'choice', label: `Multiple choice ${v.singleCount + v.multiCount}` },
+                    { value: 'choice', label: `${v.shortCount ? 'Marked automatically' : 'Multiple choice'} ${v.singleCount + v.multiCount + v.shortCount}` },
                     { value: 'written', label: `Written ${v.writtenCount}` }
                   ]}
                 />

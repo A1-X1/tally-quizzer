@@ -8,6 +8,7 @@ import { api, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
 import { ModuleDialog, nextColour } from '../components/ModuleForm'
 import { QuestionPreview } from '../components/QuestionView'
+import { QuizAssetsProvider } from '../components/RichText'
 import { Empty, ErrorNote, Field, Loading, Swatch, useLoad, useToast } from '../components/ui'
 import { fmtMarks, plural } from '../lib/format'
 import { go, href } from '../lib/router'
@@ -325,6 +326,12 @@ export function UploadPage({
                     <dt>Select all that apply</dt>
                     <dd className="num">{preview.multiCount}</dd>
                   </div>
+                  {preview.shortCount ? (
+                    <div>
+                      <dt>Short answer</dt>
+                      <dd className="num">{preview.shortCount}</dd>
+                    </div>
+                  ) : null}
                   {preview.writtenCount ? (
                     <div>
                       <dt>Written</dt>
@@ -408,9 +415,11 @@ export function UploadPage({
 
                 <h3 className="mini-h">Sample questions</h3>
                 <div className="sample-list">
-                  {preview.sample.map((q) => (
-                    <QuestionPreview key={q.row} q={q} />
-                  ))}
+                  <QuizAssetsProvider assets={preview.assets}>
+                    {preview.sample.map((q) => (
+                      <QuestionPreview key={q.row} q={q} />
+                    ))}
+                  </QuizAssetsProvider>
                 </div>
               </div>
             ) : null}

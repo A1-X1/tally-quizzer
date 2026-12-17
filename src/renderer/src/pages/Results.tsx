@@ -4,8 +4,8 @@ import { MarkEditor, MarkingTable } from '../components/Marking'
 import { MarkWithClaude } from '../components/Claude'
 import { api, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
-import { TypeBadge } from '../components/QuestionView'
-import { RichText } from '../components/RichText'
+import { OptionMarks, TypeBadge } from '../components/QuestionView'
+import { QuestionImage, QuizAssetsProvider, RichText } from '../components/RichText'
 import { ErrorNote, Loading, Segmented, Swatch, useLoad, useToast } from '../components/ui'
 import { Bars, Donut, HBars } from '../components/Charts'
 import { band, fmtDateTime, fmtDuration, fmtMarks, plural, signed } from '../lib/format'
@@ -56,6 +56,7 @@ export function ResultsPage({ id }: { id: number }) {
   )
 
   return (
+    <QuizAssetsProvider assets={data.assets}>
     <div className="page results">
       <nav className="crumbs" aria-label="Breadcrumb">
         <Swatch colour={a.moduleColour} size={10} />
@@ -227,6 +228,7 @@ export function ResultsPage({ id }: { id: number }) {
         )}
       </section>
     </div>
+    </QuizAssetsProvider>
   )
 }
 
@@ -319,10 +321,29 @@ function ReviewItem({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId:
           </span>
         ) : null}
       </header>
-      <p className="review-prompt">
+      <QuestionImage src={q.image} />
+      <div className="review-prompt">
         <RichText text={q.prompt} large />
-      </p>
+      </div>
       {q.written ? <WrittenReviewBlock q={q} attemptId={attemptId} onUpdated={onUpdated} /> : null}
+      {q.acceptedAnswers ? (
+        <div className="short-review">
+          <p>
+            <span className="mini-h">Your answer</span>{' '}
+            {q.writtenAnswer?.trim() ? <span className="mono">{q.writtenAnswer.trim()}</span> : <span className="faint">No answer given.</span>}
+          </p>
+          <p>
+            <span className="mini-h">{q.acceptedAnswers.length === 1 ? 'Accepted answer' : 'Accepted answers'}</span>{' '}
+            {q.acceptedAnswers.map((x, i) => (
+              <span key={i}>
+                {i ? ', ' : ''}
+                <RichText text={x} />
+              </span>
+            ))}
+          </p>
+        </div>
+      ) : null}
+      {q.options.length ? (
       <ul className="review-options">
         {q.options.map((o) => {
           const chosen = q.selected.includes(o.id)
@@ -334,6 +355,7 @@ function ReviewItem({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId:
                 <RichText text={o.text} large />
               </span>
               <span className="ro-notes">
+                {o.marks !== null ? <OptionMarks marks={o.marks} ticked={chosen} /> : null}
                 {chosen ? <span className="ro-note">Your answer</span> : null}
                 {o.isCorrect ? <span className="ro-note ro-note-correct">Correct</span> : null}
               </span>
@@ -341,6 +363,8 @@ function ReviewItem({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId:
           )
         })}
       </ul>
+      ) : null}
+      {q.options.some((o) => o.marks !== null) ? <TickSummary q={q} /> : null}
       {q.explanation ? (
         <div className="review-expl">
           <span className="mini-h">Why</span>
@@ -350,6 +374,22 @@ function ReviewItem({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId:
         </div>
       ) : null}
     </li>
+  )
+}
+
+/** For per-option marks: how the ticks added up to the question's score. */
+function TickSummary({ q }: { q: ReviewQuestion }) {
+  const ticked = q.options.filter((o) => q.selected.includes(o.id) && o.marks !== null)
+  if (ticked.length === 0) return <p className="faint small tick-summary">No options ticked, so no marks gained or lost.</p>
+  const sum = ticked.reduce((n, o) => n + (o.marks ?? 0), 0)
+  const parts = ticked.map((o) => `${o.label} ${(o.marks ?? 0) < 0 ? '−' : '+'}${fmtMarks(Math.abs(o.marks ?? 0))}`)
+  const note = sum < 0 ? ', floored at 0' : sum > q.marks ? `, capped at ${fmtMarks(q.marks)}` : ''
+  return (
+    <p className="small tick-summary num">
+      Ticks: {parts.join(', ')} = {sum < 0 ? '−' : ''}
+      {fmtMarks(Math.abs(sum))}
+      {note} → {fmtMarks(q.marksAwarded)}/{fmtMarks(q.marks)}
+    </p>
   )
 }
 
