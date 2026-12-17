@@ -453,7 +453,7 @@ export function UpdatePanel({ version }: { version: string }) {
             {info.inApp && progress?.state !== 'error' ? null : (
             <ol className="update-steps">
               <li>Download the new version and close Tally.</li>
-              <li>Install it over this one: run the installer on Windows, replace the app in Applications on a Mac, or swap the AppImage on Linux.</li>
+              <li>Install it over this one: run the installer on Windows, or replace the app in Applications on a Mac.</li>
               <li>Open Tally. It backs up your data, updates it for the new version if needed, and carries on where you left off.</li>
             </ol>
             )}

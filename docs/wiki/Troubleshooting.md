@@ -16,16 +16,6 @@ xattr -dr com.apple.quarantine /Applications/Tally.app
 
 See [Installing](Installing#macos).
 
-## The Linux AppImage doesn't start
-
-AppImages need FUSE 2. On Ubuntu 22.04 or later:
-
-```bash
-sudo apt install libfuse2t64
-```
-
-On Ubuntu 22.04 itself the package is called `libfuse2`. Also check the file is executable (`chmod +x Tally-*-x86_64.AppImage`).
-
 ## "Check for updates" finds nothing new
 
 - Copies of Tally released before updates moved to this repository check the original project instead. Install one release from [this repository's releases](https://github.com/aditya-66s/tally-quizzer/releases) by hand; after that, Tally checks here.

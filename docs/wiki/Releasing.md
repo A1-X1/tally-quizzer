@@ -1,6 +1,6 @@
 How to publish a new version of Tally, so installed copies are offered the update.
 
-A release is built and published by GitHub Actions. Every installer is built natively on its own system (Windows, Apple-silicon Mac, Intel Mac, Linux), checked, and tested end to end before anything is published. If any of them fails, nothing is published.
+A release is built and published by GitHub Actions. Every installer is built natively on its own system (Windows, Apple-silicon Mac, Intel Mac), checked, and tested end to end before anything is published. If any of them fails, nothing is published.
 
 ## 1. Prepare the version on `main`
 
@@ -14,7 +14,7 @@ A release is built and published by GitHub Actions. Every installer is built nat
 2. Choose the `main` branch.
 3. Tick **Also publish a GitHub release**, then click **Run workflow**.
 
-The run takes about half an hour. When it finishes, the release `v<version>` is on the [releases page](https://github.com/aditya-66s/tally-quizzer/releases) with all four installers, and the commit is tagged.
+The run takes about 20 minutes. When it finishes, the release `v<version>` is on the [releases page](https://github.com/aditya-66s/tally-quizzer/releases) with the Windows installer, both Mac disk images and the files Tally updates itself from, and the commit is tagged.
 
 To test the installers without publishing, run it with **Also publish a GitHub release** unticked: the installers are kept for a week as the run's artifacts.
 

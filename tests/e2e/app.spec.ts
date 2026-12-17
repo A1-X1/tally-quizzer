@@ -433,7 +433,7 @@ test.describe('packaged app', () => {
       version: null,
       error: null
     })
-    // Not started from an AppImage, so Linux has nothing to replace in place. A Mac can replace
+    // Tally has no Linux release to update to (Linux only runs these tests). A Mac can replace
     // itself, but only with an update that a check has found.
     if (process.platform !== 'win32') {
       const err = await r.page.evaluate(() =>

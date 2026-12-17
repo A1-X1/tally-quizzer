@@ -16,7 +16,6 @@
     "test": "node scripts/run-vitest.mjs run",
     "test:e2e": "playwright test --trace off",
     "dist": "electron-vite build && electron-builder --publish never",
-    "dist:linux": "electron-vite build && electron-builder --linux --publish never",
     "dist:dir": "electron-vite build && electron-builder --dir --publish never",
     "icons": "node scripts/make-icons.mjs",
     "postinstall": "electron-builder install-app-deps",

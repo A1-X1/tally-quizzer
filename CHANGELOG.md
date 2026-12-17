@@ -9,6 +9,8 @@ Each version's section becomes its release notes, which Tally shows under **What
 **Fixes:**
 - Typing straight after a symbol button (¬, →, ∧ and the rest) under a short answer carries on after the symbol, instead of sometimes jumping back in front of what you typed.
 
+**Linux builds have stopped.** Tally is released for Windows and macOS only. 1.6.1 is the last Linux AppImage.
+
 ## 1.6.1
 
 **Fixes:**

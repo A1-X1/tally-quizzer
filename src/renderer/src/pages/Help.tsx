@@ -498,9 +498,10 @@ export function HelpPage({ section }: { section: string | null }) {
               </dd>
               <dt>Updating Tally</dt>
               <dd>
-                Use <em>Check for updates</em> in <a href={href({ name: 'settings' })}>Settings</a>. On Windows and with the
-                Linux AppImage, choose <em>Update now</em>, then <em>Restart and update</em>: Tally installs the new version
-                itself. On a Mac, download the new version and replace the app in Applications. Updating never touches your
+                Use <em>Check for updates</em> in <a href={href({ name: 'settings' })}>Settings</a>, then choose{' '}
+                <em>Update now</em> and <em>Restart and update</em>: Tally installs the new version itself, on Windows and
+                on a Mac. If it can&apos;t (say, on a Mac where Tally isn&apos;t in Applications), download the new version
+                and install it over this one. Updating never touches your
                 data folder. The first time the new version opens
                 your data it saves a pre-upgrade backup, then updates the data if needed; if anything goes wrong, the
                 backup is put back.

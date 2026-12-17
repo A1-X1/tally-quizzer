@@ -94,20 +94,17 @@ export function pickAsset(assets: ReleaseAsset[], platform = process.platform, a
       ? (n: string) => /^Tally-Setup-.*\.exe$/i.test(n)
       : platform === 'darwin'
         ? (n: string) => n.endsWith(`-${arch === 'arm64' ? 'arm64' : 'x64'}.dmg`)
-        : (n: string) => /\.AppImage$/i.test(n)
-  return assets.find((a) => test(a.name)) ?? null
+        : null
+  return test ? (assets.find((a) => test(a.name)) ?? null) : null
 }
 
 /**
- * The update description electron-updater reads for this computer, or null where Tally
- * cannot update itself: macOS replaces only apps signed with a paid Apple certificate, and on
- * Linux only the AppImage (not a copy run from elsewhere) can swap itself for the new one.
+ * The update description electron-updater reads for this computer, or null where it does not
+ * do the update: electron-updater replaces a Mac app only if it is signed with a paid Apple
+ * certificate, so Macs use Tally's own updater (macUpdate.ts). Tally is not released for Linux.
  */
-export function inAppChannelFile(platform = process.platform, env: NodeJS.ProcessEnv = process.env, packaged = app.isPackaged): string | null {
-  if (!packaged) return null
-  if (platform === 'win32') return 'latest.yml'
-  if (platform === 'linux' && env.APPIMAGE) return 'latest-linux.yml'
-  return null
+export function inAppChannelFile(platform = process.platform, packaged = app.isPackaged): string | null {
+  return packaged && platform === 'win32' ? 'latest.yml' : null
 }
 
 /** On macOS, whether this copy of Tally can replace itself (see macUpdate.ts). */

@@ -7,9 +7,10 @@
 | Windows 10 or 11 (64-bit) | `Tally-Setup-<version>.exe` |
 | Mac with Apple silicon (M1, M2, M3, M4 or later) | `Tally-<version>-arm64.dmg` |
 | Mac with an Intel processor | `Tally-<version>-x64.dmg` |
-| Linux (64-bit) | `Tally-<version>-x86_64.AppImage` |
 
 Not sure which Mac you have? Open the Apple menu, choose **About This Mac**, and look at **Chip** (Apple silicon) or **Processor** (Intel).
+
+Tally is made for Windows and macOS. Linux builds stopped after 1.6.1.
 
 ---
 
@@ -57,23 +58,6 @@ If macOS instead says the app *"is damaged and can’t be opened"*, the download
 ```bash
 xattr -dr com.apple.quarantine /Applications/Tally.app
 ```
-
-### Linux
-
-1. Download `Tally-<version>-x86_64.AppImage`.
-2. Make it executable: right-click → **Properties → Permissions → Allow executing file as program**, or in a terminal:
-
-```bash
-chmod +x Tally-*-x86_64.AppImage
-```
-
-3. Double-click it to run. AppImages need FUSE 2. If it doesn't start on Ubuntu 22.04 or later, install it:
-
-```bash
-sudo apt install libfuse2t64
-```
-
-(On Ubuntu 22.04 the package is called `libfuse2`.) To add Tally to your app launcher, use a tool such as AppImageLauncher or Gear Lever.
 
 ## First launch: choosing where your data lives
 
@@ -351,8 +335,8 @@ Whichever way, you can change any mark afterwards and the score updates.
 Tally never updates itself without asking, and it makes no network requests on its own, except to show a quiz image that is a web address.
 
 - **Settings → About → Check for updates** asks GitHub for the latest release of [aditya-66s/tally-quizzer](https://github.com/aditya-66s/tally-quizzer/releases), only when you click it. If there is a newer version, Tally shows what changed. You can also turn on **Check for updates when Tally starts** (off by default).
-- **Click Update now.** Tally downloads the update, checks it and shows **Restart and update** when it is ready. Tally then closes, puts the new version in place and opens again; no installer to run. If you close Tally instead, it installs on the way out. This works on Windows, on a Mac, and from the Linux AppImage.
-- **Windows and Linux:** the download is checked against the SHA-512 in the release's `latest.yml`.
+- **Click Update now.** Tally downloads the update, checks it and shows **Restart and update** when it is ready. Tally then closes, puts the new version in place and opens again; no installer to run. If you close Tally instead, it installs on the way out. This works on Windows and on a Mac.
+- **Windows:** the download is checked against the SHA-512 in the release's `latest.yml`.
 - **macOS:** Apple's updater only replaces apps signed with a paid Developer ID certificate, and Tally's Mac builds are ad-hoc signed, so Tally does it itself. It downloads the app as a `.zip`, checks it against the release's SHA-512, unpacks it next to Tally and checks the new app's signature, identity and version. Once Tally has quit, it swaps the two and opens the new one. This needs Tally to be in a folder your account can change, such as Applications. Run from the disk image, or where it can't, Tally offers the `.dmg` instead: drag the new Tally into Applications and choose **Replace**. Mac copies older than 1.6.2 can't update themselves, so install 1.6.2 or later by hand once.
 - **Coming from an older copy:** builds released before this change check the original project (`A1-X1/tally-quizzer`), not this one. Install one release from this repository by hand; from then on it checks here and updates itself.
 - While an update downloads, the updater may reach only this repository's release files on github.com (and GitHub's download servers it redirects to). At any other time those requests are blocked like every other.
@@ -440,6 +424,6 @@ npm run test:e2e
 - Electron, TypeScript and electron-vite; React with hand-written CSS; SQLite through better-sqlite3 in the main process only.
 - The window runs with `contextIsolation`, `sandbox` and no `nodeIntegration`. The renderer can only call a fixed list of typed functions, and the main process validates every request. A strict Content Security Policy applies, navigation and new windows are blocked, and every outbound network request is refused. Files are opened and saved only through the system's own dialogs.
 - Fonts (Bricolage Grotesque, Instrument Sans, Spline Sans Mono) and KaTeX are bundled; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- Releases are built by [GitHub Actions](.github/workflows/release.yml) on Windows, macOS (Apple silicon and Intel) and Linux runners, each natively. Every build is checked for the right native binary architecture, macOS builds pass `codesign --verify --deep --strict`, and the end-to-end tests run against each packaged app before anything is published.
+- Releases are built by [GitHub Actions](.github/workflows/release.yml) on Windows and macOS (Apple silicon and Intel) runners, each natively. Every build is checked for the right native binary architecture, macOS builds pass `codesign --verify --deep --strict`, and the end-to-end tests run against each packaged app before anything is published.
 
 See [docs/PLAN.md](docs/PLAN.md) for the build plan and design decisions.

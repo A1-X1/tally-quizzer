@@ -31,7 +31,7 @@ const code = [
   ['linkify-it', 'Dependency of markdown-it.'],
   ['punycode.js', 'Dependency of markdown-it.'],
   ['argparse', 'Dependency of markdown-it and js-yaml (its command-line tool, not used by Tally).'],
-  ['electron-updater', 'Downloading and installing updates from inside Tally on Windows and Linux.'],
+  ['electron-updater', 'Downloading and installing updates from inside Tally on Windows.'],
   ['builder-util-runtime', 'Dependency of electron-updater.'],
   ['fs-extra', 'Dependency of electron-updater.'],
   ['graceful-fs', 'Dependency of electron-updater.'],

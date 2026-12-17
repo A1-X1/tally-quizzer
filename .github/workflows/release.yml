@@ -63,11 +63,6 @@ jobs:
             os: mac
             arch: x64
             builder: --mac --x64
-          - name: Linux x64
-            runner: ubuntu-24.04
-            os: linux
-            arch: x64
-            builder: --linux --x64
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
@@ -99,11 +94,7 @@ jobs:
           ditto -c -k --keepParent "$app" "$zip"
           shasum -a 512 "$zip" | cut -d' ' -f1 > "$zip.sha512"
           TALLY_MAC_APP="$PWD/$app" TALLY_MAC_ZIP="$PWD/$zip" npm test -- tests/unit/mac-update.test.ts
-      - name: End-to-end tests against the packaged app (Linux)
-        if: matrix.os == 'linux'
-        run: xvfb-run -a npx playwright test --trace off
       - name: End-to-end tests against the packaged app
-        if: matrix.os != 'linux'
         run: npx playwright test --trace off
       - uses: actions/upload-artifact@v4
         with:
@@ -113,10 +104,8 @@ jobs:
             release/Tally-*.dmg
             release/Tally-*-mac.zip
             release/Tally-*-mac.zip.sha512
-            release/Tally-*.AppImage
             release/Tally-Setup-*.exe.blockmap
             release/latest.yml
-            release/latest-linux.yml
           if-no-files-found: error
           retention-days: 7
 
@@ -147,7 +136,7 @@ jobs:
       - name: Check all release files are present
         run: |
           v="${{ steps.v.outputs.version }}"
-          for f in "Tally-Setup-$v.exe" "Tally-Setup-$v.exe.blockmap" "Tally-$v-arm64.dmg" "Tally-$v-x64.dmg" "Tally-$v-arm64-mac.zip" "Tally-$v-arm64-mac.zip.sha512" "Tally-$v-x64-mac.zip" "Tally-$v-x64-mac.zip.sha512" "Tally-$v-x86_64.AppImage" latest.yml latest-linux.yml; do
+          for f in "Tally-Setup-$v.exe" "Tally-Setup-$v.exe.blockmap" "Tally-$v-arm64.dmg" "Tally-$v-x64.dmg" "Tally-$v-arm64-mac.zip" "Tally-$v-arm64-mac.zip.sha512" "Tally-$v-x64-mac.zip" "Tally-$v-x64-mac.zip.sha512" latest.yml; do
             test -s "dist/$f" || { echo "Missing $f"; exit 1; }
           done
       - name: Release notes from CHANGELOG.md
@@ -167,11 +156,10 @@ jobs:
           | Windows 10 or 11 (64-bit) | `Tally-Setup-@VERSION@.exe` (installer) |
           | Mac with Apple silicon (M1 or later) | `Tally-@VERSION@-arm64.dmg` |
           | Mac with an Intel processor | `Tally-@VERSION@-x64.dmg` |
-          | Linux (64-bit) | `Tally-@VERSION@-x86_64.AppImage` |
 
           The installers are not signed with a paid certificate. See the README for the one-time steps to open Tally on Windows and macOS.
 
-          Already have Tally 1.6.2 or later from this repository (or Tally from it on Windows, or as an AppImage on Linux)? Open Settings, choose Check for updates, then Update now: no installer to download. Copies on a Mac older than 1.6.2 need the new .dmg once.
+          Already have Tally 1.6.2 or later from this repository (or any version of it on Windows)? Open Settings, choose Check for updates, then Update now: no installer to download. Copies on a Mac older than 1.6.2 need the new .dmg once.
           NOTES
           cat "$RUNNER_TEMP/notes.md"
       - uses: softprops/action-gh-release@v2
@@ -189,7 +177,5 @@ jobs:
             dist/Tally-*.dmg
             dist/Tally-*-mac.zip
             dist/Tally-*-mac.zip.sha512
-            dist/Tally-*.AppImage
             dist/latest.yml
-            dist/latest-linux.yml
           fail_on_unmatched_files: true

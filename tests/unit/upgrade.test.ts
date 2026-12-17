@@ -120,7 +120,8 @@ describe('update check helpers', () => {
     expect(pickAsset(assets, 'win32', 'x64')?.name).toBe('Tally-Setup-1.1.0.exe')
     expect(pickAsset(assets, 'darwin', 'arm64')?.name).toBe('Tally-1.1.0-arm64.dmg')
     expect(pickAsset(assets, 'darwin', 'x64')?.name).toBe('Tally-1.1.0-x64.dmg')
-    expect(pickAsset(assets, 'linux', 'x64')?.name).toBe('Tally-1.1.0-x86_64.AppImage')
+    // Tally is no longer released for Linux, so an old AppImage on a release is never offered.
+    expect(pickAsset(assets, 'linux', 'x64')).toBeNull()
   })
 
   it('checks this fork for releases, not the original project', () => {
@@ -139,12 +140,11 @@ describe('update check helpers', () => {
     expect(pickMacUpdate([asset('Tally-1.7.0-arm64-mac.zip', 'A1-X1'), asset('Tally-1.7.0-arm64-mac.zip.sha512', 'A1-X1')], '1.7.0', 'arm64')).toBeNull()
   })
 
-  it('updates in the app on Windows and from an AppImage, never on macOS or unpackaged', () => {
-    expect(inAppChannelFile('win32', {}, true)).toBe('latest.yml')
-    expect(inAppChannelFile('linux', { APPIMAGE: '/home/me/Tally.AppImage' }, true)).toBe('latest-linux.yml')
-    expect(inAppChannelFile('linux', {}, true)).toBeNull()
-    expect(inAppChannelFile('darwin', {}, true)).toBeNull()
-    expect(inAppChannelFile('win32', {}, false)).toBeNull()
+  it('uses electron-updater only on Windows, and never unpackaged', () => {
+    expect(inAppChannelFile('win32', true)).toBe('latest.yml')
+    expect(inAppChannelFile('linux', true)).toBeNull()
+    expect(inAppChannelFile('darwin', true)).toBeNull()
+    expect(inAppChannelFile('win32', false)).toBeNull()
   })
 
   it('lets the in-app updater reach only this project\'s releases, and only during an update', () => {

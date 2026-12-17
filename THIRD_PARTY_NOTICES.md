@@ -900,7 +900,7 @@ OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 
 ### electron-updater 6.8.11
 
-Downloading and installing updates from inside Tally on Windows and Linux. Licence: MIT.
+Downloading and installing updates from inside Tally on Windows. Licence: MIT.
 
 ```text
 The MIT License (MIT)
