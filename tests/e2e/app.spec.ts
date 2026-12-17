@@ -587,6 +587,110 @@ test.describe('packaged app', () => {
     await close(r)
   })
 
+  test('presets and studying: CS1 checks, blank warning, history, traps, pace, sets, mistakes and export', async () => {
+    const shots = process.env.TALLY_SHOTS
+    const shot = async (name: string): Promise<void> => {
+      if (shots) await r.page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: true })
+    }
+    const env = newEnv()
+    const r = await launch(env)
+    await r.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280, 900))
+    await setupDefault(r.page)
+    await createModule(r.page, 'CS1')
+    // The module's preset: CS1, with a topic list.
+    await r.page.getByTestId('module-settings').click()
+    await r.page.locator('#ms-preset').selectOption('CS1')
+    await r.page.locator('#ms-topics').fill('Expressions\nLists\nLoops\nStrings\nRecursion')
+    await r.page.getByTestId('save-module-settings').click()
+    await expect(r.page.getByTestId('module-preset')).toHaveText('CS1 preset')
+
+    // Under the module's preset, a row whose E isn't "None of the other answers" is refused.
+    const bad = path.join(env.root, 'bad.csv')
+    fs.writeFileSync(bad, 'question,option_a,option_b,option_c,option_d,option_e,type,correct\nQ,a,b,c,d,All of the above,single,A\n')
+    await importCsv(r, bad)
+    await expect(r.page.getByTestId('import-errors')).toContainText('None of the other answers')
+    await expect(r.page.getByTestId('save-import')).toHaveCount(0)
+    // Turning the preset off on the import page accepts it.
+    await r.page.locator('#imp-preset').selectOption('none')
+    await expect(r.page.getByTestId('save-import')).toBeVisible()
+
+    // The CS1 sample, with its settings file beside it.
+    await stubOpenDialog(r.app, path.resolve(__dirname, '../../samples/cs1_example.csv'))
+    await r.page.getByTestId('choose-csv').click()
+    await expect(r.page.getByTestId('settings-file')).toContainText('cs1_example.tally.json')
+    await expect(r.page.getByTestId('import-warnings')).toContainText('A CS1 exam has 25 questions; this file has 5')
+    await shot('r3-01-import')
+    await r.page.getByTestId('save-import').click()
+    await expect(r.page.getByTestId('start-quiz')).toBeVisible()
+    await expect(r.page.getByTestId('quiz-preset')).toHaveText('CS1')
+    await expect(r.page.getByTestId('scoring-explain')).toContainText('Full marks only for exactly the right answer')
+    await expect(r.page.getByLabel('Time limit in minutes')).toHaveValue('120')
+
+    // Answer only the first question (B is right); the pace note is on, from the settings file.
+    await r.page.getByTestId('start-quiz').click()
+    await onQuestion(r.page, 1)
+    await expect(r.page.getByTestId('pace-indicator')).toHaveText('On pace')
+    await r.page.keyboard.press('b')
+    for (let i = 0; i < 5; i++) await r.page.getByTestId('next').click()
+    await expect(r.page.getByTestId('blank-note')).toContainText('a guess can only help')
+    // No penalty in CS1, so blanks get a warning before submitting.
+    await r.page.getByTestId('submit').click()
+    await expect(r.page.getByRole('heading', { name: '4 questions not answered' })).toBeVisible()
+    await shot('r3-02-blanks')
+    await r.page.getByTestId('submit-anyway').click()
+    await expect(r.page.getByTestId('result-pct')).toBeVisible()
+    await expect(r.page.getByTestId('result-mark')).toHaveText(/^4\s*\/\s*20$/)
+    await expect(r.page.getByTestId('review-source').first()).toContainText('Sample paper Q1')
+    await expect(r.page.getByTestId('question-history').first()).toContainText('next review tomorrow')
+    await expect(r.page.getByTestId('traps-fallen')).toContainText('off-by-one')
+    await expect(r.page.getByTestId('pace')).toContainText('4m 48s')
+    await shot('r3-03-results')
+    const attemptCsv = path.join(env.root, 'attempt.csv')
+    await stubSaveDialog(r.app, attemptCsv)
+    await r.page.getByTestId('export-attempt-csv').click()
+    await expect.poll(() => fs.existsSync(attemptCsv)).toBe(true)
+    const exported = fs.readFileSync(attemptCsv, 'utf8')
+    expect(exported).toContain('question_id')
+    expect(exported).toMatch(/cs1-s-01,1,Expressions,integer division,Sample paper Q1,single,B,B,4,4,yes/)
+
+    // The module: four mistakes, four due now (wrong answers come back at once).
+    await r.page.locator('.crumbs').getByRole('link', { name: 'CS1', exact: true }).click()
+    await expect(r.page.getByTestId('mistake-count')).toHaveText('4')
+    await expect(r.page.getByTestId('due-count')).toHaveText('4')
+    await expect(r.page.getByTestId('study-traps')).toContainText('off-by-one')
+    await shot('r3-04-module')
+    await r.page.getByTestId('start-mistakes').click()
+    await onQuestion(r.page, 1)
+    await expect(r.page.locator('.question-n')).toHaveText('Question 1 of 4')
+    await expect(r.page.locator('.take-quiz')).toContainText('Your mistakes')
+    await r.page.getByRole('button', { name: 'Exit quiz' }).click()
+    await r.page.getByRole('button', { name: 'Discard attempt' }).click()
+    await expect(r.page.getByTestId('study')).toBeVisible()
+
+    // A set from one topic.
+    await r.page.getByTestId('generate-set').click()
+    await r.page.getByTestId('set-topics').getByText('Recursion').click()
+    await shot('r3-05-set')
+    await r.page.getByTestId('start-set').click()
+    await expect(r.page.locator('.question-n')).toHaveText('Question 1 of 1')
+    await expect(r.page.locator('.take-quiz')).toContainText('Recursion')
+    await r.page.getByRole('button', { name: 'Exit quiz' }).click()
+    await r.page.getByRole('button', { name: 'Discard attempt' }).click()
+
+    // Every answer from History, as JSON.
+    await nav(r.page, 'History').click()
+    const answersJson = path.join(env.root, 'answers.json')
+    await stubSaveDialog(r.app, answersJson)
+    await r.page.getByTestId('export-answers-json').click()
+    await expect.poll(() => fs.existsSync(answersJson)).toBe(true)
+    const json = JSON.parse(fs.readFileSync(answersJson, 'utf8')) as { answers: { question_id: string; my_answer: string; correct_answer: string; traps: string[] }[] }
+    expect(json.answers.map((a) => a.question_id)).toEqual(['cs1-s-01', 'cs1-s-02', 'cs1-s-03', 'cs1-s-04', 'cs1-s-05'])
+    expect(json.answers[3]).toMatchObject({ my_answer: '', correct_answer: 'E', traps: ['off-by-one', 'None vs None of the other answers'] })
+    expect(r.consoleErrors).toEqual([])
+    expect(await blockedRequests(r.app)).toEqual([])
+    await close(r)
+  })
+
   test('written questions: typed answers are saved, then marked against the scheme by hand', async () => {
     const env = newEnv()
     const r = await launch(env)
