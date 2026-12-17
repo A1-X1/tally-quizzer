@@ -265,7 +265,9 @@ test.describe('packaged app', () => {
         'Fine?,a,b,c,d,e,single,A',
         'Two answers?,a,b,c,d,e,single,A;B',
         'Duplicate?,a,b,b,d,e,multi,A',
-        'Missing,a,b,c,d,,single,Z'
+        // A blank last option is allowed; a blank option before a filled one is not.
+        'Missing,a,b,c,,e,single,Z',
+        'Four options,a,b,c,d,,single,D'
       ].join('\n')
     )
     await importCsv(r, bad)
@@ -277,7 +279,7 @@ test.describe('packaged app', () => {
     await expect(rows.nth(0)).toContainText('3')
     await expect(rows.nth(0)).toContainText('correct')
     await expect(rows.nth(1)).toContainText('option_c')
-    await expect(rows.nth(2)).toContainText('option_e')
+    await expect(rows.nth(2)).toContainText('option_d')
     await expect(rows.nth(3)).toContainText('"Z" is not an option letter')
     await expect(r.page.getByTestId('save-import')).toHaveCount(0)
 
