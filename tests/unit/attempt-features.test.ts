@@ -196,6 +196,16 @@ describe('quiz settings and practice mode', () => {
     expect(getQuizRow(db, quizId).settings).toEqual({ scoring: 'custom', timeLimitMinutes: null, timeWarning: false, shuffleOptions: false })
   })
 
+  it('a quiz set to keep its answers in order never shuffles them, whatever the attempt asks', () => {
+    const { db, quizId } = setup({ shuffleOptions: false })
+    for (let seed = 1; seed <= 5; seed++) {
+      const id = attempts.startAttempt(db, { quizId, settings: settings('strict', { shuffleOptions: true }), practiceFromAttemptId: null, replaceInProgress: true }, seeded(seed))
+      const s = attempts.getSession(db, id)
+      expect(s.settings.shuffleOptions).toBe(false)
+      expect(s.questions[0].options.map((o) => o.text)).toEqual(['a', 'b', 'c', 'd', 'e'])
+    }
+  })
+
   it('a quiz without settings uses the defaults', () => {
     const { db, quizId } = setup()
     expect(readQuizSettings(db, quizId)).toEqual({ scoring: null, timeLimitMinutes: null, timeWarning: true, shuffleOptions: true })

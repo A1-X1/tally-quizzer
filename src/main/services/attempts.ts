@@ -2,6 +2,8 @@ import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
 import { effectiveMode, markMatch, markOptionMarks, markQuestion, markShortAnswer, percentage, shuffle, type MarkOutcome } from '../marking'
 import { blankMarking, markingTotal } from '../ai/mark'
+import { describeAnswer } from '../../shared/answers'
+import { readQuizSettings } from './quizSettings'
 import {
   compareLabels,
   optionLabel,
@@ -195,9 +197,11 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
     .all(req.quizId) as number[]
 
   const practice = req.settings.practice === true
+  // A quiz set to keep its options in order never shuffles them.
+  const quizSettings = readQuizSettings(db, req.quizId)
   const s: AttemptSettings = {
     shuffleQuestions: req.settings.shuffleQuestions,
-    shuffleOptions: req.settings.shuffleOptions,
+    shuffleOptions: req.settings.shuffleOptions && quizSettings.shuffleOptions,
     // Practice: no clock, and each answer and explanation straight after the question.
     feedback: practice ? 'each' : req.settings.feedback,
     timeLimitMinutes: practice ? null : req.settings.timeLimitMinutes,
@@ -442,7 +446,7 @@ function feedbackFor(r: RawResponse, opts: RawOption[], mode: MarkingMode): Ques
     isCorrect: outcome.isCorrect,
     explanation: r.explanation,
     ...(r.type === 'short'
-      ? { acceptedAnswers: answersOf(r) }
+      ? { acceptedAnswers: answersOf(r).map((x) => describeAnswer(x, r.answer_rules)) }
       : {
           optionMarks: modeFor(r, opts, mode) === 'custom' ? optionMarksOf(opts) : null,
           optionFeedback: optionFeedbackOf(opts),
@@ -838,7 +842,7 @@ export function getResult(db: DB, id: number): AttemptResult {
       firstAnswerSeconds: r.first_answer_seconds === null ? null : Math.round(r.first_answer_seconds),
       writtenAnswer: r.type === 'written' || r.type === 'short' ? (r.written_answer ?? '') : null,
       written: r.type === 'written' ? writtenReview(r) : null,
-      acceptedAnswers: r.type === 'short' ? answersOf(r) : null
+      acceptedAnswers: r.type === 'short' ? answersOf(r).map((x) => describeAnswer(x, r.answer_rules)) : null
     }
   })
 
