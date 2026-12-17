@@ -27,6 +27,9 @@ Everything stays on your computer in a single file you choose. There is no accou
 - Every answer, mark and second recorded for every attempt. Close the app mid-quiz and pick up where you left off.
 - Results with per-topic breakdowns, time spent on every question and topic, a full review, retries and practice runs on the questions you got wrong.
 - Time and accuracy by question, topic and attempt for each quiz, so you can see where your time goes.
+- Exam presets (FC1, CS1, ELA) that set a quiz up like the real exam and check the file at import; a settings file beside the CSV can choose one.
+- Practice sets drawn from all of a module's quizzes, by topic, source or trap and weighted to weak topics; "Redo my mistakes"; spaced-repetition review; each question's history followed by its id.
+- Pace against the exam's target per question, traps fallen for, and every answer exportable as CSV or JSON.
 - A dashboard with score trends (per attempt, weekly or as a spread), a twelve-week activity calendar, time by module, and time against accuracy by topic; module pages; and a filterable, exportable history.
 - Light and dark themes.
 
@@ -98,17 +101,20 @@ One question per row. The header row must contain `question`, `type` and `correc
 question,option_a,option_b,option_c,option_d,option_e,type,correct
 ```
 
-These columns are optional: `marks`, `explanation`, `topic`, `image`, `option_marks`, `scoring`, `group`, `group_stem`, `option_feedback`, `pin`, `answer_rules`, `items` (matching questions), and, for written questions, `model_answer` and `mark_scheme`. CSVs made for earlier versions of Tally import and score exactly as before.
+These columns are optional: `id`, `marks`, `explanation`, `topic`, `source`, `traps`, `image`, `option_marks`, `scoring`, `group`, `group_stem`, `option_feedback`, `pin`, `answer_rules`, `items` (matching questions), and, for written questions, `model_answer` and `mark_scheme`. CSVs made for earlier versions of Tally import and score exactly as before.
 
 | Column | What goes in it |
 |---|---|
+| `id` | A name for the question that stays the same when you edit it, such as `cs1-2023-q7`: letters, digits, `-`, `_`, `.` and `:`. Tally follows a question's history by its id, across new versions of the file and across quizzes, so put the same id on the same question wherever it appears. Ids must be unique within a file. Without an id column, Tally makes an id from the question's text and options and says so with a warning: editing the text then starts the question's history again. |
 | `question` | The question, in Markdown (see below). |
 | `option_a`, `option_b`, … | The options. A multiple-choice question needs **at least two**. Add `option_f`, `option_g`, … (then `option_aa`, …) for more than five; there is no upper limit. Option columns must not skip a letter. Empty options at the end of a row are fine, so questions with different numbers of options can share a file, but an empty option followed by a filled one is an error. |
 | `type` | `single` (one correct answer), `multi` (one or more correct answers), `short` (a short typed answer, marked automatically), `match` (match each item to one of the options, see [Matching](#matching-questions)) or `written` (a longer typed answer marked against a mark scheme). |
 | `correct` | For `single` and `multi`: the correct letters, separated by semicolons: `C`, or `A;C;E`. Case doesn't matter, and every letter must point to a filled-in option. For `short`: every accepted answer, separated by semicolons, e.g. `0.5;1/2`, each optionally with [rules](#short-answers) such as `73.5 ns tol=0.05`. For `match`: item number and letter pairs, `1:B;2:A;3:C`. For `written`: leave empty. |
 | `marks` | A positive number. Empty means 1, or, with `option_marks`, the most the question can score. |
 | `explanation` | Shown when the answer is revealed. |
-| `topic` | A short subtopic name, used for per-topic statistics. |
+| `topic` | A short subtopic name, used for per-topic statistics and for picking practice sets. |
+| `source` | Where the question comes from, such as `2023 paper Q4` or `Lecture 5`. Shown in review; practice sets can be drawn from chosen sources. |
+| `traps` | The mistakes the question is built to catch, separated by semicolons, e.g. `off-by-one;sign error`. When you get the question wrong or partly wrong, its traps are listed under **Traps fallen for** in your results, with a running total for the module. |
 | `image` | An image shown above the question: a web address (`https://…`) or a path relative to the CSV, such as `images/figure1.png`. |
 | `option_marks` | Marks per option, one number per filled-in option, in option order, separated by semicolons, e.g. `5;5;-5;-5`. The question scores the sum of the marks of the options ticked, never below 0 and never above `marks`. With option marks the question is scored by them ([custom](#scoring-modes)) unless its `scoring` column says otherwise. |
 | `scoring` | How this question is scored, overriding the quiz's mode: `all_or_nothing`, `partial` or `custom` (see [Scoring modes](#scoring-modes)). |
@@ -204,7 +210,63 @@ Images can be PNG, JPEG, GIF, WebP or SVG, up to 5 MB each and 40 MB per quiz. T
 
 When you upload a file, Tally checks all of it first. If anything is wrong, it lists every problem with its row number (the header is row 1, as in a spreadsheet), the column, and how to fix it, and saves nothing. Uploading the exact same file (and images) to the same module twice is detected. Uploading a changed file with the same title lets you **Save as new version** (past attempts keep the questions they were taken on) or **Create separate quiz**.
 
+Some things are worth knowing but no reason to refuse a file; Tally lists them as **warnings** above the preview and saves the file anyway: questions without ids, a topic missing from the module's topic list, and the softer [preset](#exam-presets) checks.
+
 Files are limited to 2 MB and 500 questions.
+
+## Exam presets
+
+A preset sets a quiz up like a real exam and checks the file against that exam's rules when you import it. Tally knows three:
+
+| Preset | The exam | Scoring | Import checks |
+|---|---|---|---|
+| **FC1** | 10 questions in 2 hours (12 minutes each); one or more right options | All or nothing with negative marks per option ([`option_marks`](#scoring-modes)), at least 0 per question | A warning for any choice question without `option_marks` |
+| **CS1** | 25 questions × 4 marks in 2 hours (4.8 minutes each); one answer from five | All or nothing, no penalty for a wrong answer; Tally warns about blanks before you submit | **Refuses** a row without exactly five options, without exactly one right answer, or whose E isn't "None of the other answers" (E is then pinned). Empty `marks` become 4; other marks are a warning |
+| **ELA** | 2 hours; any number of right options; equal marks | Partial credit with penalties for wrong ticks (as in Moodle), at least 0 per question | A warning when questions are worth different marks |
+
+A file with fewer questions than the exam (10 for FC1, 25 for CS1) gets a warning only; the pace target stays the exam's.
+
+Choosing a preset sets the quiz's scoring, time limit and blank-answer warning; you can still change any of them in **Quiz settings**. Where penalties apply (FC1, ELA), Tally doesn't nag about unanswered questions, since a blank is safe; where they don't (CS1), it warns before you submit, since a guess can only help.
+
+The preset comes from, in order: your choice on the import page; a **settings file** next to the CSV; the module's preset (**Module settings** on the module page). Choose *None* on the import page to import without one.
+
+### Settings files
+
+A small JSON file beside the CSV, or in the same .zip, can hold the quiz's settings. Tally looks for `<name>.tally.json`, then `<name>.json`, then `tally.json` (for `cs1-2024.csv`: `cs1-2024.tally.json`, …):
+
+```json
+{ "preset": "CS1", "time_limit": 120, "show_pace": true }
+```
+
+| Key | Value |
+|---|---|
+| `preset` | `FC1`, `CS1` or `ELA` |
+| `scoring` | `all_or_nothing`, `partial` or `custom` |
+| `time_limit` | minutes, or `null` for none |
+| `time_warning` | `true` to warn with 15 minutes left |
+| `shuffle_options` | `false` to keep answers in the CSV's order |
+| `warn_unanswered` | `true` to warn about blanks before submitting, `false` never to |
+| `show_pace` | `true` to show whether you are on pace while answering |
+
+Keys can also be written in camelCase (`timeLimit`). A mistake in the file is listed with the CSV's problems, by key. [`samples/cs1_example.csv`](samples/cs1_example.csv), [`samples/fc1_example.csv`](samples/fc1_example.csv) and [`samples/ela_example.csv`](samples/ela_example.csv) are short examples of each preset, each with its settings file.
+
+## Studying a module
+
+Each module has its own preset, topic list (in **Module settings**) and statistics. Its **Study** panel draws on every quiz in the module (the latest version of each, each question once by id):
+
+- **Generate a set** picks N questions, optionally only from chosen topics, sources or traps, and optionally more often from your weak topics (a topic you always get wrong is picked about three times as often as one you always get right). Questions that share a stem stay together, so a set can run a question or two over N. The module's preset applies: its scoring, and in exam mode a time limit of the preset's pace × N.
+- **Redo my mistakes** asks every question whose latest answer was wrong or partly wrong.
+- **Review due** is spaced repetition: a question you get right comes back after 1 day, then 3, 7, 14, 30 and 60; partly right moves it back a step; wrong brings it back at once. Most overdue first.
+
+Sets are practice runs: they don't count as numbered attempts at any quiz, but every answer adds to each question's history. In results, each question shows its source, its traps, every past answer to it (✓/✗), and when it is next due.
+
+### Pace
+
+With a time limit, results compare your time with the target per question, the time limit spread over the exam's questions (12 minutes for FC1, 4.8 for CS1), overall and by topic. Turn on **Show whether I'm on pace** (in Quiz settings, at the start of an attempt, or when generating a set) for a note by the clock while you answer: *On pace* while your time fits the target for the questions answered plus the one in hand, otherwise how far behind you are.
+
+### Exporting
+
+**Results** can export the attempt's answers, and **History** every answer in the attempts it shows, as CSV (for a spreadsheet) or JSON. One row per question answered: `attempt_id`, `attempt_date`, `module`, `quiz`, `set`, `attempt_number`, `practice`, `question_id`, `position`, `topic`, `traps`, `source`, `type`, `my_answer`, `correct_answer`, `score`, `marks`, `correct` and `time_seconds`. Answers use the CSV's own option letters whatever order they were shown in (`A;C`, matching as `1:B;2:A`). **Attempts CSV** in History still exports one row per attempt.
 
 ## Creating quizzes with AI
 

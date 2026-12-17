@@ -6,12 +6,15 @@ import { ChatGuides } from '../components/AiSetup'
 import { useToast } from '../components/ui'
 import { href } from '../lib/router'
 import type { ParsedQuestion } from '../../../shared/types'
+import { PRESETS, PRESET_IDS } from '../../../shared/presets'
 
 const SECTIONS = [
   { id: 'start', label: 'Quick start' },
   { id: 'csv', label: 'CSV columns' },
   { id: 'files', label: 'Template and sample' },
   { id: 'errors', label: 'Import errors' },
+  { id: 'presets', label: 'Exam presets' },
+  { id: 'study', label: 'Sets, review and export' },
   { id: 'ai', label: 'Create quizzes with AI' },
   { id: 'data', label: 'Data and devices' }
 ]
@@ -75,6 +78,11 @@ const SHORT_EXAMPLE: ParsedQuestion = {
 }
 
 const COLUMNS: { name: string; required: boolean; rule: string }[] = [
+  {
+    name: 'id',
+    required: false,
+    rule: 'A name for the question that stays the same when you edit it, such as cs1-2023-q7; unique in the file. History follows a question by its id across versions and quizzes. Without one, Tally makes one from the text and warns.'
+  },
   { name: 'question', required: true, rule: 'The question text, in Markdown: tables, lists, code, images and line breaks. Maths in $…$.' },
   {
     name: 'option_a, option_b, …',
@@ -93,7 +101,9 @@ const COLUMNS: { name: string; required: boolean; rule: string }[] = [
   },
   { name: 'marks', required: false, rule: 'A positive number such as 1, 2 or 0.5. Empty means 1, or with option_marks the most the question can score.' },
   { name: 'explanation', required: false, rule: 'Shown after the question is marked. Say why the answer is right.' },
-  { name: 'topic', required: false, rule: 'A short subtopic name, used for the per-topic breakdown.' },
+  { name: 'topic', required: false, rule: 'A short subtopic name, used for the per-topic breakdown and for picking practice sets.' },
+  { name: 'source', required: false, rule: 'Where the question comes from, such as 2023 paper Q4. Shown in review; sets can be drawn from chosen sources.' },
+  { name: 'traps', required: false, rule: 'The mistakes the question is built to catch, separated by semicolons: off-by-one;sign error. Wrong answers list them under Traps fallen for.' },
   { name: 'image', required: false, rule: 'An image above the question: a web address, or a path relative to the CSV such as images/fig1.png (import a .zip of the CSV and its images).' },
   {
     name: 'option_marks',
@@ -157,6 +167,10 @@ const ERRORS: { problem: string; fix: string }[] = [
   { problem: 'No match is given for item 3.', fix: 'In a match question, correct needs one item:letter pair for every item: 1:B;2:A;3:C.' },
   { problem: 'Group "trace1" continues here, but its earlier rows end at row 4.', fix: 'Keep a group’s rows next to each other, or give the later rows another group name.' },
   { problem: '"tol=five" needs a number such as tol=0.05, or a percentage such as tol=1%.', fix: 'Write the tolerance as a number or a percentage after tol=.' },
+  { problem: 'The id "q7" is already used on row 4.', fix: 'Give every question its own id, or leave the id empty to have one made from the text.' },
+  { problem: 'CS1 questions have exactly 5 options; this one has 4.', fix: 'Give it options A to E, with E reading “None of the other answers”, or import without the CS1 preset.' },
+  { problem: 'In CS1, option E is always “None of the other answers”.', fix: 'Write that in option E and move the option’s text elsewhere.' },
+  { problem: 'cs1.json: "time_limit" must be a number of minutes from 1 to 600.', fix: 'Fix the settings file next to the CSV; its problems are listed by key.' },
   {
     problem: 'The required column "correct" is missing.',
     fix: 'Check the header row is exactly the one in the template, spelled the same way.'
@@ -355,6 +369,67 @@ export function HelpPage({ section }: { section: string | null }) {
                 ))}
               </tbody>
             </table>
+          </section>
+
+          <section id="help-presets" className="help-section" aria-labelledby="h-presets">
+            <h2 id="h-presets">Exam presets</h2>
+            <p className="muted">
+              A preset sets a quiz up like the real exam (scoring, time limit, whether to warn about blanks) and checks the file at import. It comes from
+              the import page, a settings file next to the CSV, or the module’s preset in Module settings, in that order.
+            </p>
+            <table className="table">
+              <caption className="sr-only">Exam presets</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Preset</th>
+                  <th scope="col">Exam and scoring</th>
+                </tr>
+              </thead>
+              <tbody>
+                {PRESET_IDS.map((p) => (
+                  <tr key={p}>
+                    <td className="mono">{p}</td>
+                    <td>{PRESETS[p].summary}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p>
+              CS1 refuses a row without exactly five options, without exactly one right answer, or whose E isn’t “None of the other answers”. Other
+              differences (a question count below the exam’s, other marks, FC1 questions without option_marks, ELA questions worth different marks) are
+              warnings. With penalties (FC1, ELA) Tally doesn’t nag about blanks; without them (CS1) it warns before you submit.
+            </p>
+            <p>
+              A settings file is JSON named <span className="mono">&lt;name&gt;.tally.json</span>, <span className="mono">&lt;name&gt;.json</span> or{' '}
+              <span className="mono">tally.json</span>, beside the CSV or in the same .zip, e.g.{' '}
+              <span className="mono">{'{ "preset": "CS1", "time_limit": 120, "show_pace": true }'}</span>. Keys: preset, scoring, time_limit, time_warning,
+              shuffle_options, warn_unanswered, show_pace.
+            </p>
+          </section>
+
+          <section id="help-study" className="help-section" aria-labelledby="h-study">
+            <h2 id="h-study">Practice sets, review and export</h2>
+            <ul className="help-list">
+              <li>
+                <strong>Generate a set</strong> on a module page draws N questions from all its quizzes, optionally by topic, source or trap and weighted to
+                your weak topics. Questions sharing a stem stay together; the module’s preset sets the scoring and, in exam mode, the time.
+              </li>
+              <li>
+                <strong>Redo my mistakes</strong> asks every question whose latest answer was wrong or partly wrong.
+              </li>
+              <li>
+                <strong>Review due</strong> is spaced repetition: right answers come back after 1, 3, 7, 14, 30 and 60 days; a wrong answer brings the
+                question back at once.
+              </li>
+              <li>
+                <strong>Pace</strong>: with a time limit, results compare your time per question and per topic with the exam’s target (2 h ÷ 10 = 12 min
+                for FC1, 2 h ÷ 25 = 4.8 min for CS1). Turn on “Show whether I’m on pace” for a note by the clock.
+              </li>
+              <li>
+                <strong>Export</strong> an attempt from its results, or every answer from History, as CSV or JSON: question id, topic, traps, source, your
+                answer, the right answer, score, time and date.
+              </li>
+            </ul>
           </section>
 
           <section id="help-ai" className="help-section help-ai" aria-labelledby="h-ai">
