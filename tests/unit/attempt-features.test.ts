@@ -191,9 +191,9 @@ describe('topics across attempts', () => {
 describe('quiz settings and practice mode', () => {
   it('stores settings chosen at import and changed later', () => {
     const { db, quizId } = setup({ scoring: 'moodle', timeLimitMinutes: 120 })
-    expect(readQuizSettings(db, quizId)).toEqual({ scoring: 'moodle', timeLimitMinutes: 120, timeWarning: true, shuffleOptions: true })
-    setQuizSettings(db, quizId, { scoring: 'custom', timeLimitMinutes: null, timeWarning: false, shuffleOptions: false })
-    expect(getQuizRow(db, quizId).settings).toEqual({ scoring: 'custom', timeLimitMinutes: null, timeWarning: false, shuffleOptions: false })
+    expect(readQuizSettings(db, quizId)).toEqual({ scoring: 'moodle', timeLimitMinutes: 120, timeWarning: true, shuffleOptions: true, preset: null, warnUnanswered: null, showPace: false })
+    setQuizSettings(db, quizId, { scoring: 'custom', timeLimitMinutes: null, timeWarning: false, shuffleOptions: false, preset: null, warnUnanswered: null, showPace: false })
+    expect(getQuizRow(db, quizId).settings).toEqual({ scoring: 'custom', timeLimitMinutes: null, timeWarning: false, shuffleOptions: false, preset: null, warnUnanswered: null, showPace: false })
   })
 
   it('a quiz set to keep its answers in order never shuffles them, whatever the attempt asks', () => {
@@ -208,7 +208,7 @@ describe('quiz settings and practice mode', () => {
 
   it('a quiz without settings uses the defaults', () => {
     const { db, quizId } = setup()
-    expect(readQuizSettings(db, quizId)).toEqual({ scoring: null, timeLimitMinutes: null, timeWarning: true, shuffleOptions: true })
+    expect(readQuizSettings(db, quizId)).toEqual({ scoring: null, timeLimitMinutes: null, timeWarning: true, shuffleOptions: true, preset: null, warnUnanswered: null, showPace: false })
   })
 
   it('practice has no timer and shows feedback after each question', () => {

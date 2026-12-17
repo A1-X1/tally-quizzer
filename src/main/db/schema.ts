@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { contentKey } from '../csv/qkey'
 
 /** "TALY" – written to PRAGMA application_id so a Tally database can be recognised. */
 export const APPLICATION_ID = 0x54414c59
@@ -369,6 +370,24 @@ export const MIGRATIONS: ((db: Database.Database) => void)[] = [
       ALTER TABLE quizzes ADD COLUMN settings_json TEXT;
     `)
     db.exec(clockTriggers('questions'))
+  },
+  // 9: a stable id per question (from the CSV's id column, or made from its content), where a
+  // question comes from and the traps it sets; settings per module (a preset, topics); and a
+  // kind per quiz, so each module can keep its generated practice sets in a quiz of their own.
+  (db) => {
+    db.exec(`
+      ALTER TABLE questions ADD COLUMN qkey TEXT;
+      ALTER TABLE questions ADD COLUMN source TEXT;
+      ALTER TABLE questions ADD COLUMN traps_json TEXT;
+      ALTER TABLE modules ADD COLUMN settings_json TEXT;
+      ALTER TABLE quizzes ADD COLUMN kind TEXT NOT NULL DEFAULT 'quiz' CHECK (kind IN ('quiz', 'bank'));
+    `)
+    // Questions imported before ids existed get one from their content, as new ones do.
+    const qs = db.prepare('SELECT id, prompt FROM questions').all() as { id: number; prompt: string }[]
+    const opts = db.prepare('SELECT text FROM options WHERE question_id = ? ORDER BY length(label), label').pluck()
+    const set = db.prepare('UPDATE questions SET qkey = ? WHERE id = ?')
+    for (const q of qs) set.run(contentKey(q.prompt, opts.all(q.id) as string[]), q.id)
+    db.exec('CREATE INDEX questions_qkey ON questions (qkey)')
   }
 ]
 

@@ -240,7 +240,7 @@ export const TOOLS: ToolDef[] = [
       const quizzes = db
         .prepare(
           `SELECT q.id, q.title, m.name AS module FROM quizzes q JOIN modules m ON m.id = q.module_id
-           WHERE q.title LIKE @like ESCAPE '\\' AND (@moduleId IS NULL OR m.id = @moduleId) LIMIT 20`
+           WHERE q.kind = 'quiz' AND q.title LIKE @like ESCAPE '\\' AND (@moduleId IS NULL OR m.id = @moduleId) LIMIT 20`
         )
         .all({ like, moduleId })
       const questions = db

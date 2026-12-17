@@ -5,6 +5,8 @@ import { normaliseForHash, suggestTitle, validateQuizCsv, type QuizValidation } 
 import { decodeAsset } from '../csv/bundle'
 import { MAX_CSV_BYTES } from '../../shared/api'
 import type {
+  ImportPreviewRequest,
+  QuizSettings,
   ImportPreview,
   ImportRequest,
   ImportResult,
@@ -14,7 +16,9 @@ import type {
   QuizVersionInfo
 } from '../../shared/types'
 import { getModule, getQuizRow } from './modules'
-import { normaliseQuizSettings, readQuizSettings } from './quizSettings'
+import { applyPreset, normaliseQuizSettings, readModuleSettings, readQuizSettings } from './quizSettings'
+import { parseSettingsFile } from '../csv/settingsFile'
+import type { PresetId } from '../../shared/presets'
 import { quizTiming } from './analytics'
 import { generationInfo, recordGeneration } from './materials'
 import { ATTEMPT_SELECT, mapAttempt, type RawAttemptRow, UserError } from './rows'
@@ -30,8 +34,13 @@ export function sha256(text: string, images: { path: string; url: string }[] = [
 }
 
 /** Validate an import, checking relative images against the ones that came with it. */
-function validateImport(text: string, assets: QuizAssets | undefined): { v: QuizValidation; used: { path: string; url: string }[] } {
-  const v = validateQuizCsv(text, { images: assets ? new Set(Object.keys(assets)) : undefined })
+function validateImport(
+  text: string,
+  assets: QuizAssets | undefined,
+  preset: PresetId | null = null,
+  topics: readonly string[] = []
+): { v: QuizValidation; used: { path: string; url: string }[] } {
+  const v = validateQuizCsv(text, { images: assets ? new Set(Object.keys(assets)) : undefined, preset, topics })
   const used = v.imagePaths.filter((p) => assets?.[p]).map((p) => ({ path: p, url: assets![p] }))
   for (const u of used) {
     if (!decodeAsset(u.url)) throw new UserError(`The image “${u.path}” could not be read. Save it again as PNG or JPEG under 5 MB.`)
@@ -52,7 +61,7 @@ function moduleQuizzes(db: DB, moduleId: number): ImportPreview['moduleQuizzes']
     .prepare(
       `SELECT q.id AS quizId, q.title, MAX(v.version_no) AS versionNo
        FROM quizzes q JOIN quiz_versions v ON v.quiz_id = q.id
-       WHERE q.module_id = ? GROUP BY q.id ORDER BY q.title COLLATE NOCASE`
+       WHERE q.module_id = ? AND q.kind = 'quiz' GROUP BY q.id ORDER BY q.title COLLATE NOCASE`
     )
     .all(moduleId) as ImportPreview['moduleQuizzes']
 }
@@ -68,10 +77,27 @@ function findDuplicate(db: DB, moduleId: number, hash: string): ImportPreview['d
   return dup ?? null
 }
 
-export function previewImport(db: DB, moduleId: number, filename: string, text: string, assets?: QuizAssets): ImportPreview {
+export function previewImport(
+  db: DB,
+  moduleId: number,
+  filename: string,
+  text: string,
+  assets?: QuizAssets,
+  extra: Pick<ImportPreviewRequest, 'settings' | 'preset'> = {}
+): ImportPreview {
   getModule(db, moduleId)
   assertCsvSize(text)
-  const { v, used } = validateImport(text, assets)
+  const moduleSettings = readModuleSettings(db, moduleId)
+  const file = extra.settings ? parseSettingsFile(extra.settings.text, extra.settings.name) : null
+  // The preset chosen on screen wins, then the settings file's, then the module's.
+  const preset: PresetId | null =
+    extra.preset === 'none' ? null : (extra.preset ?? (file && 'preset' in file.settings ? file.preset : null) ?? moduleSettings.preset)
+  const { v, used } = validateImport(text, assets, preset, moduleSettings.topics)
+  if (file?.errors.length) {
+    v.errors.unshift(...file.errors)
+    v.ok = false
+    v.questions = []
+  }
   const hash = sha256(text, used)
   const qs = v.questions
   const topics = [...new Set(qs.map((q) => q.topic).filter((t): t is string => !!t))]
@@ -86,6 +112,10 @@ export function previewImport(db: DB, moduleId: number, filename: string, text: 
   return {
     ok: v.ok,
     errors: v.errors,
+    warnings: v.warnings,
+    preset,
+    fileSettings: file && !file.errors.length ? file.settings : null,
+    settingsFile: extra.settings?.name ?? null,
     filename,
     sha256: hash,
     suggestedTitle: suggestTitle(filename),
@@ -107,7 +137,12 @@ export function previewImport(db: DB, moduleId: number, filename: string, text: 
 export function commitImport(db: DB, req: ImportRequest): ImportResult {
   getModule(db, req.moduleId)
   assertCsvSize(req.text)
-  const { v, used } = validateImport(req.text, req.assets)
+  const moduleSettings = readModuleSettings(db, req.moduleId)
+  const existing = req.mode === 'version' && req.targetQuizId !== null ? readQuizSettings(db, req.targetQuizId) : null
+  // The preset: as chosen at import, else the quiz's own (a new version), else the module's.
+  const explicit = req.settings ?? {}
+  const preset: PresetId | null = 'preset' in explicit ? (explicit.preset ?? null) : existing ? existing.preset : moduleSettings.preset
+  const { v, used } = validateImport(req.text, req.assets, preset, moduleSettings.topics)
   if (!v.ok) throw new UserError('The file has errors. Fix them and import it again.', 'INVALID_CSV')
   const hash = sha256(req.text, used)
   const dup = findDuplicate(db, req.moduleId, hash)
@@ -148,9 +183,12 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
       quizId = Number(info.lastInsertRowid)
       versionNo = 1
     }
-    if (req.settings) {
-      const merged = normaliseQuizSettings({ ...readQuizSettings(db, quizId), ...req.settings })
-      db.prepare('UPDATE quizzes SET settings_json = ? WHERE id = ?').run(JSON.stringify(merged), quizId)
+    const current = readQuizSettings(db, quizId)
+    // A newly chosen preset brings its scoring, time limit and warnings; explicit choices win.
+    const next: Partial<QuizSettings> =
+      preset !== current.preset ? applyPreset(current, preset, explicit) : { ...current, ...explicit }
+    if (req.settings || preset !== current.preset) {
+      db.prepare('UPDATE quizzes SET settings_json = ? WHERE id = ?').run(JSON.stringify(normaliseQuizSettings({ ...next, preset })), quizId)
     }
     const vInfo = db
       .prepare(
@@ -162,8 +200,9 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
     const versionId = Number(vInfo.lastInsertRowid)
     const insQ = db.prepare(
       `INSERT INTO questions (quiz_version_id, position, prompt, type, marks, explanation, topic, model_answer,
-         mark_scheme_json, answers_json, image, scoring, group_key, group_stem, items_json, match_json, answer_rules)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         mark_scheme_json, answers_json, image, scoring, group_key, group_stem, items_json, match_json, answer_rules,
+         qkey, source, traps_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     const insO = db.prepare('INSERT INTO options (question_id, label, text, is_correct, marks, feedback, pinned) VALUES (?, ?, ?, ?, ?, ?, ?)')
     if (req.generation) recordGeneration(db, versionId, req.generation)
@@ -190,7 +229,10 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
         q.groupStem ?? null,
         q.type === 'match' ? JSON.stringify(q.items ?? []) : null,
         q.type === 'match' ? JSON.stringify(q.matches ?? []) : null,
-        q.type === 'short' ? (q.answerRules ?? null) : null
+        q.type === 'short' ? (q.answerRules ?? null) : null,
+        q.key ?? null,
+        q.source ?? null,
+        q.traps?.length ? JSON.stringify(q.traps) : null
       )
       const qid = Number(qInfo.lastInsertRowid)
       for (const o of q.options) insO.run(qid, o.label, o.text, o.isCorrect ? 1 : 0, o.marks ?? null, o.feedback ?? null, o.pinned ? 1 : 0)

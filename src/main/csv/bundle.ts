@@ -6,12 +6,15 @@ import { MAX_ASSET_BYTES, MAX_IMAGE_BYTES, mimeForPath, normaliseAssetPath } fro
 import type { QuizAssets } from '../../shared/types'
 import { UserError } from '../services/rows'
 import { validateQuizCsv } from './validate'
+import { MAX_SETTINGS_BYTES, settingsFileNames } from './settingsFile'
 
 /** A quiz CSV with the images it refers to, by path relative to the CSV. */
 export interface QuizBundle {
   filename: string
   text: string
   assets: QuizAssets
+  /** A settings file found next to the CSV (tally.json, or named after the CSV). */
+  settings?: { name: string; text: string } | null
 }
 
 export const MAX_ZIP_BYTES = MAX_ASSET_BYTES + MAX_CSV_BYTES
@@ -67,7 +70,16 @@ export async function unpackQuizZip(bytes: Uint8Array, zipName: string): Promise
     if (total > MAX_ASSET_BYTES) throw new UserError(`The images in this .zip add up to more than ${mb(MAX_ASSET_BYTES)}. Make them smaller or split the quiz.`)
     assets[rel] = dataUrl(mime, data)
   }
-  return { filename: path.posix.basename(csv.name), text, assets }
+  const csvName = path.posix.basename(csv.name)
+  let settings: QuizBundle['settings'] = null
+  for (const name of settingsFileNames(csvName)) {
+    const f = entries.find((e) => e.name === dir + name)
+    if (!f) continue
+    if (declared(f) > MAX_SETTINGS_BYTES) throw new UserError(`The settings file “${name}” is larger than ${MAX_SETTINGS_BYTES / 1024} KB.`)
+    settings = { name, text: decodeText(await f.async('uint8array')) }
+    break
+  }
+  return { filename: csvName, text, assets, settings }
 }
 
 /**
@@ -100,7 +112,20 @@ export function readCsvWithImages(file: string): QuizBundle {
     if (total > MAX_ASSET_BYTES) throw new UserError(`The images for this quiz add up to more than ${mb(MAX_ASSET_BYTES)}. Make them smaller or split the quiz.`)
     assets[rel] = dataUrl(mime, fs.readFileSync(real))
   }
-  return { filename: path.basename(file), text, assets }
+  let settings: QuizBundle['settings'] = null
+  for (const name of settingsFileNames(path.basename(file))) {
+    const p = path.join(dir, name)
+    try {
+      const st = fs.statSync(p)
+      if (!st.isFile()) continue
+      if (st.size > MAX_SETTINGS_BYTES) throw new UserError(`The settings file “${name}” is larger than ${MAX_SETTINGS_BYTES / 1024} KB.`)
+      settings = { name, text: decodeText(fs.readFileSync(p)) }
+      break
+    } catch (e) {
+      if (e instanceof UserError) throw e
+    }
+  }
+  return { filename: path.basename(file), text, assets, settings }
 }
 
 /** Decode a data: URL made by this module (or sent back by the renderer) into bytes. */

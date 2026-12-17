@@ -71,6 +71,38 @@ describe('pre-upgrade check', () => {
   })
 })
 
+describe('migration 9: question ids, presets, practice sets', () => {
+  it('gives every existing question the id its content would get on import', async () => {
+    const { contentKey } = await import('../../src/main/csv/qkey')
+    const dir = path.join(tmpDir(), DATA_FOLDER_NAME)
+    fs.mkdirSync(path.join(dir, 'backups'), { recursive: true })
+    const db = new Database(path.join(dir, 'userdata.sqlite'))
+    db.pragma(`application_id = ${APPLICATION_ID}`)
+    for (let i = 0; i < 8; i++) MIGRATIONS[i](db)
+    db.pragma('user_version = 8')
+    db.prepare(`INSERT INTO settings (key, value) VALUES ('app_version', '1.6.0')`).run()
+    const m = db.prepare(`INSERT INTO modules (name, colour, created_at) VALUES ('Old', 'plum', '2026-01-01T00:00:00Z')`).run().lastInsertRowid
+    const q = db.prepare(`INSERT INTO quizzes (module_id, title, created_at) VALUES (?, 'Q', '2026-01-01T00:00:00Z')`).run(m).lastInsertRowid
+    const v = db
+      .prepare(
+        `INSERT INTO quiz_versions (quiz_id, version_no, content_sha256, csv_text, question_count, total_marks, imported_at)
+         VALUES (?, 1, 'x', '', 1, 1, '2026-01-01T00:00:00Z')`
+      )
+      .run(q).lastInsertRowid
+    const qu = db.prepare(`INSERT INTO questions (quiz_version_id, position, prompt, type, marks) VALUES (?, 1, 'Is 2 prime?', 'single', 1)`).run(v).lastInsertRowid
+    db.prepare(`INSERT INTO options (question_id, label, text, is_correct) VALUES (?, 'A', 'Yes', 1), (?, 'B', 'No', 0)`).run(qu, qu)
+    db.close()
+
+    const res = openDataFolder(dir, '1.7.0')
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    expect(res.db.prepare('SELECT qkey FROM questions').pluck().get()).toBe(contentKey('Is 2 prime?', ['Yes', 'No']))
+    expect(res.db.prepare('SELECT kind FROM quizzes').pluck().get()).toBe('quiz')
+    expect(res.db.prepare('SELECT settings_json FROM modules').pluck().get()).toBeNull()
+    res.db.close()
+  })
+})
+
 describe('update check helpers', () => {
   it('compares versions numerically', () => {
     expect(compareVersions('1.10.0', '1.9.9')).toBe(1)

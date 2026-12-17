@@ -14,9 +14,14 @@ import {
   type QuestionType
 } from '../../shared/types'
 import { parseCsv } from './parse'
+import { cleanKey, contentKey, KEY_MAX } from './qkey'
+import { isLastOption, PRESETS, type PresetId } from '../../shared/presets'
 
 export const REQUIRED_COLUMNS = ['question', 'type', 'correct'] as const
 export const OPTIONAL_COLUMNS = [
+  'id',
+  'source',
+  'traps',
   'marks',
   'explanation',
   'topic',
@@ -76,11 +81,17 @@ export interface ValidateOptions {
    * a quiz that has already been imported with its images.
    */
   images?: ReadonlySet<string> | 'any'
+  /** Check the quiz against an exam preset as well. */
+  preset?: PresetId | null
+  /** The module's topic list: a topic outside it is worth a warning. */
+  topics?: readonly string[]
 }
 
 export interface QuizValidation {
   ok: boolean
   errors: CsvIssue[]
+  /** Worth knowing, but no reason to refuse the file. */
+  warnings: CsvIssue[]
   questions: ParsedQuestion[]
   /** Every relative image path the questions refer to. */
   imagePaths: string[]
@@ -135,7 +146,11 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
   const add = (issue: CsvIssue): void => {
     if (errors.length < MAX_ERRORS) errors.push(issue)
   }
-  const fail = (): QuizValidation => ({ ok: false, errors, questions: [], imagePaths: [] })
+  const warnings: CsvIssue[] = []
+  const warn = (issue: CsvIssue): void => {
+    if (warnings.length < MAX_ERRORS) warnings.push(issue)
+  }
+  const fail = (): QuizValidation => ({ ok: false, errors, warnings, questions: [], imagePaths: [] })
 
   if (text.includes('\u0000')) {
     add({
@@ -245,6 +260,8 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
   const questions: ParsedQuestion[] = []
   /** Every row's group and stem, valid or not, to check groups are contiguous and agree. */
   const groupRows: { row: number; key: string | null; stem: string | null }[] = []
+  /** Per row: the id, source and traps columns, and whether marks were given. */
+  const extras = new Map<number, { key: string | null; source: string | null; traps: string[]; marksGiven: boolean }>()
   const dataRecords = records.slice(1)
   if (dataRecords.length === 0) {
     add({
@@ -323,6 +340,16 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
     }
     const explanation = index.has('explanation') ? get(f, 'explanation') || null : null
     const topic = index.has('topic') ? get(f, 'topic') || null : null
+
+    // ----- Identity, source and traps -----
+    const keyRaw = index.has('id') ? cleanKey(get(f, 'id')) : ''
+    if (keyRaw.length > KEY_MAX) err('id', `The id is ${keyRaw.length} characters long.`, `Use a short id of at most ${KEY_MAX} characters, such as cs1-2023-q7.`)
+    const source = index.has('source') ? get(f, 'source') || null : null
+    const trapsRaw = index.has('traps') ? get(f, 'traps') : ''
+    const traps = trapsRaw ? splitList(trapsRaw).map((t) => t.trim()) : []
+    if (traps.some((t) => t === '')) err('traps', `"${trapsRaw}" has an empty trap.`, 'Separate traps with single semicolons, such as off-by-one;sign error.')
+    else if (traps.some((t) => t.length > 60)) err('traps', 'A trap is longer than 60 characters.', 'Use short tags, such as off-by-one or confuses ⊢ with ⊨.')
+    extras.set(row, { key: keyRaw || null, source, traps: [...new Set(traps)], marksGiven: marksRaw !== '' })
     const optionMarksRaw = index.has('option_marks') ? get(f, 'option_marks') : ''
     const feedbackRaw = index.has('option_feedback') ? get(f, 'option_feedback') : ''
     const pinRaw = index.has('pin') ? get(f, 'pin') : ''
@@ -783,6 +810,63 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
     if (q.group) q.groupStem = groupStart.get(q.group)?.stem ?? null
   }
 
+  // ----- Ids: given ones must be unique; missing ones are made from the content -----
+  const keyRows = new Map<string, number>()
+  const generatedRows: number[] = []
+  for (const q of questions) {
+    const x = extras.get(q.row)
+    q.source = x?.source ?? null
+    q.traps = x?.traps ?? []
+    if (x?.key) {
+      const first = keyRows.get(x.key.toLowerCase())
+      if (first !== undefined) {
+        add({ row: q.row, column: 'id', message: `The id "${x.key}" is already used on row ${first}.`, fix: 'Give every question its own id.' })
+      } else keyRows.set(x.key.toLowerCase(), q.row)
+      q.key = x.key
+      q.keyGenerated = false
+    }
+  }
+  for (const q of questions) {
+    if (q.key) continue
+    let key = contentKey(q.prompt, q.options.map((o) => o.text))
+    // The same question twice in one file: number the copies so each keeps its own history.
+    for (let n = 2; keyRows.has(key.toLowerCase()); n++) key = `${contentKey(q.prompt, q.options.map((o) => o.text))}-${n}`
+    keyRows.set(key.toLowerCase(), q.row)
+    q.key = key
+    q.keyGenerated = true
+    generatedRows.push(q.row)
+  }
+  if (generatedRows.length > 0) {
+    warn({
+      row: index.has('id') && generatedRows.length < questions.length ? generatedRows[0] : null,
+      column: 'id',
+      message: index.has('id')
+        ? `${generatedRows.length === 1 ? 'Row' : 'Rows'} ${listRows(generatedRows)} ${generatedRows.length === 1 ? 'has' : 'have'} no id, so Tally made one from the question's text.`
+        : 'There is no id column, so Tally made an id for each question from its text.',
+      fix: 'History follows a question by its id. A made-up id changes when you edit the question’s text or options, and its history starts again; add an id column (such as cs1-2023-q7) to keep it.'
+    })
+  }
+
+  // ----- Topics outside the module's list -----
+  if (opts.topics && opts.topics.length > 0) {
+    const known = new Set(opts.topics.map((t) => t.toLowerCase()))
+    const strays = new Map<string, number[]>()
+    for (const q of questions) {
+      if (q.topic && !known.has(q.topic.toLowerCase())) strays.set(q.topic, [...(strays.get(q.topic) ?? []), q.row])
+    }
+    for (const [t, rows] of strays) {
+      warn({
+        row: rows[0],
+        column: 'topic',
+        message: `The topic "${t}" (${rows.length === 1 ? 'row' : 'rows'} ${listRows(rows)}) is not in this module's topic list.`,
+        fix: 'Check the spelling, or add the topic to the module’s list in Module settings, so its statistics are kept together.'
+      })
+    }
+  }
+
+  // ----- An exam preset's rules -----
+  if (opts.preset) presetChecks(opts.preset, questions, extras, add, warn)
+
   if (errors.length >= MAX_ERRORS) {
     errors[MAX_ERRORS - 1] = {
       row: null,
@@ -793,7 +877,95 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
   }
 
   const ok = errors.length === 0
-  return { ok, errors, questions: ok ? questions : [], imagePaths: ok ? [...imagePaths] : [] }
+  return { ok, errors, warnings: ok ? warnings : [], questions: ok ? questions : [], imagePaths: ok ? [...imagePaths] : [] }
+}
+
+/** "3, 5 and 9", or "3, 5, 9 and 12 more". */
+function listRows(rows: number[]): string {
+  const shown = rows.slice(0, 6)
+  const more = rows.length - shown.length
+  if (more > 0) return `${shown.join(', ')} and ${more} more`
+  return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}` : String(shown[0])
+}
+
+/**
+ * What a preset needs of a quiz. Rows that cannot be the exam's kind of question are errors
+ * (CS1: five options, one right, E reading "None of the other answers"); counts and marks that
+ * differ from the exam only warn, since practice sets are often shorter.
+ */
+function presetChecks(
+  id: PresetId,
+  questions: ParsedQuestion[],
+  extras: Map<number, { marksGiven: boolean }>,
+  add: (i: CsvIssue) => void,
+  warn: (i: CsvIssue) => void
+): void {
+  const p = PRESETS[id]
+  const choice = (q: ParsedQuestion): boolean => q.type === 'single' || q.type === 'multi'
+  for (const q of questions) {
+    const row = q.row
+    if (p.optionsPerQuestion !== null || p.answers === 'single') {
+      if (!choice(q)) {
+        add({ row, column: 'type', message: `${p.name} questions are multiple choice, but this one is ${q.type}.`, fix: `Make it a single-answer question with ${p.optionsPerQuestion ?? 'its'} options, or import it without the ${p.name} preset.` })
+        continue
+      }
+    }
+    if (p.optionsPerQuestion !== null && q.options.length !== p.optionsPerQuestion) {
+      add({
+        row,
+        column: q.options.length < p.optionsPerQuestion ? `option_${String.fromCharCode(97 + q.options.length)}` : `option_${String.fromCharCode(96 + q.options.length)}`,
+        message: `${p.name} questions have exactly ${p.optionsPerQuestion} options; this one has ${q.options.length}.`,
+        fix: `Give it options A to ${String.fromCharCode(64 + p.optionsPerQuestion)}${p.lastOption ? `, with E reading “${p.lastOption}”` : ''}.`
+      })
+    }
+    if (p.answers === 'single' && choice(q)) {
+      const right = q.options.filter((o) => o.isCorrect).length
+      if (right !== 1) {
+        add({ row, column: 'correct', message: `${p.name} questions have exactly one right answer; this one has ${right}.`, fix: 'Give one letter in "correct" and set the type to single.' })
+      } else if (q.type === 'multi') {
+        add({ row, column: 'type', message: `${p.name} questions are single-answer, but this one is "multi".`, fix: 'Change the type to single.' })
+      }
+    }
+    if (p.lastOption && choice(q) && q.options.length === p.optionsPerQuestion) {
+      const last = q.options[q.options.length - 1]
+      if (!isLastOption(last.text, p.lastOption)) {
+        add({
+          row,
+          column: `option_${last.label.toLowerCase()}`,
+          message: `In ${p.name}, option ${last.label} is always “${p.lastOption}”, but here it is “${last.text.length > 60 ? `${last.text.slice(0, 57)}…` : last.text}”.`,
+          fix: `Write “${p.lastOption}” in option ${last.label}, and move this option's text to another option.`
+        })
+      } else last.pinned = true
+    }
+    if (p.marksPerQuestion !== null) {
+      if (!extras.get(row)?.marksGiven) q.marks = p.marksPerQuestion
+      else if (q.marks !== p.marksPerQuestion) {
+        warn({ row, column: 'marks', message: `${p.name} questions are worth ${p.marksPerQuestion} marks; this one is worth ${fmt(q.marks)}.`, fix: `Set marks to ${p.marksPerQuestion}, or leave it empty.` })
+      }
+    }
+    if (p.wantsOptionMarks && choice(q) && q.options.every((o) => o.marks === null)) {
+      warn({
+        row,
+        column: 'option_marks',
+        message: `${p.name} marks each option, but this question has no option_marks, so it is all or nothing with no penalty.`,
+        fix: 'Add option_marks, for example 5;-5;5;-5, to give marks for right ticks and take them for wrong ones.'
+      })
+    }
+  }
+  if (p.equalMarks && p.marksPerQuestion === null) {
+    const marks = new Set(questions.map((q) => q.marks))
+    if (marks.size > 1) {
+      warn({ row: null, column: 'marks', message: `${p.name} gives every question the same marks, but these range from ${fmt(Math.min(...marks))} to ${fmt(Math.max(...marks))}.`, fix: 'Give every question the same marks, or leave marks empty.' })
+    }
+  }
+  if (p.questionCount !== null && questions.length !== p.questionCount) {
+    warn({
+      row: null,
+      column: null,
+      message: `A ${p.name} exam has ${p.questionCount} questions; this file has ${questions.length}.`,
+      fix: `That's fine for practice. The pace target stays ${Math.round(((p.timeLimitMinutes / p.questionCount) * 10)) / 10} minutes a question, as in the exam.`
+    })
+  }
 }
 
 
