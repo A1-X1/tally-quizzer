@@ -84,12 +84,12 @@ const COLUMNS: { name: string; required: boolean; rule: string }[] = [
   {
     name: 'type',
     required: true,
-    rule: 'single (one correct answer), multi (one or more), short (a short typed answer, marked automatically) or written (a typed answer marked against a mark scheme).'
+    rule: 'single (one correct answer), multi (one or more), short (a short typed answer, marked automatically), match (match each item to an option) or written (a typed answer marked against a mark scheme).'
   },
   {
     name: 'correct',
     required: true,
-    rule: 'single and multi: the correct letters, separated by semicolons: C, or A;C;E. short: every accepted answer, separated by semicolons: 0.5;1/2. written: empty.'
+    rule: 'single and multi: the correct letters, separated by semicolons: C, or A;C;E. short: every accepted answer, separated by semicolons: 0.5;1/2, each with optional rules such as 73.5 ns tol=0.05 or B2 base=16. match: item:letter pairs, 1:B;2:A. written: empty.'
   },
   { name: 'marks', required: false, rule: 'A positive number such as 1, 2 or 0.5. Empty means 1, or with option_marks the most the question can score.' },
   { name: 'explanation', required: false, rule: 'Shown after the question is marked. Say why the answer is right.' },
@@ -100,6 +100,32 @@ const COLUMNS: { name: string; required: boolean; rule: string }[] = [
     required: false,
     rule: 'Marks per option, in order, separated by semicolons: 5;5;-5;-5. The score is the sum for the ticked options, never below 0 or above marks.'
   },
+  {
+    name: 'scoring',
+    required: false,
+    rule: 'This question’s scoring, overriding the quiz’s: all_or_nothing (exactly right or 0), partial (Moodle-style: + marks ÷ right options per right tick, − marks ÷ wrong options per wrong tick, never below 0) or custom (option_marks).'
+  },
+  {
+    name: 'group, group_stem',
+    required: false,
+    rule: 'Rows with the same group share a stem (text, a table or an image), given in group_stem on the first row. A group’s rows must be next to each other; shuffling keeps them together.'
+  },
+  {
+    name: 'option_feedback',
+    required: false,
+    rule: 'One comment per option, separated by semicolons, shown after answering: Yes;;No. Write \\; for a semicolon inside a comment.'
+  },
+  {
+    name: 'pin',
+    required: false,
+    rule: 'Options that never move when answers are shuffled: E or D;E. “None of the other answers” and options that name other options are pinned automatically.'
+  },
+  {
+    name: 'answer_rules',
+    required: false,
+    rule: 'Short answers: rules for all accepted answers: tol=0.05, tol=1%, unit=ns, base=16, zeros=keep, logic.'
+  },
+  { name: 'items', required: false, rule: 'Matching questions: the items to match, separated by semicolons. Each is matched to one of the options.' },
   { name: 'model_answer', required: false, rule: 'Written questions only: a full-mark answer, shown after marking.' },
   {
     name: 'mark_scheme',
@@ -126,6 +152,11 @@ const ERRORS: { problem: string; fix: string }[] = [
   { problem: '"D" points to option D, which is empty.', fix: 'Point correct at a filled-in option, or fill in option D.' },
   { problem: '"5;5;-5" gives 3 marks, but the question has 4 options.', fix: 'Give one number per option in option_marks, in order A to D.' },
   { problem: 'The image "images/fig1.png" is a file next to the CSV, but this import has no images with it.', fix: 'Import a .zip of the CSV and its images folder, or use Choose a file on the CSV.' },
+  { problem: '"0.5;1;2" gives 3 entries, but the question has 4 options.', fix: 'In option_feedback, give one entry per option; leave one empty as ;; and write \\; for a semicolon inside an entry.' },
+  { problem: 'Custom scoring needs per-option marks.', fix: 'Fill in option_marks, or set scoring to all_or_nothing or partial.' },
+  { problem: 'No match is given for item 3.', fix: 'In a match question, correct needs one item:letter pair for every item: 1:B;2:A;3:C.' },
+  { problem: 'Group "trace1" continues here, but its earlier rows end at row 4.', fix: 'Keep a group’s rows next to each other, or give the later rows another group name.' },
+  { problem: '"tol=five" needs a number such as tol=0.05, or a percentage such as tol=1%.', fix: 'Write the tolerance as a number or a percentage after tol=.' },
   {
     problem: 'The required column "correct" is missing.',
     fix: 'Check the header row is exactly the one in the template, spelled the same way.'

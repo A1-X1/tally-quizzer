@@ -18,6 +18,7 @@ const code = [
   ['react-dom', 'User interface library.'],
   ['scheduler', 'Dependency of React.'],
   ['katex', 'Maths typesetting, including the KaTeX fonts.'],
+  ['@fontsource/stix-two-math', 'STIX Two Math, the font for logic, set and arrow symbols the interface fonts lack. SIL Open Font License 1.1.'],
   ['better-sqlite3', 'SQLite bindings. SQLite itself is in the public domain.'],
   ['zod', 'Input validation.'],
   ['unpdf', 'Reading text from PDF study material. Bundles PDF.js by Mozilla (Apache License 2.0).'],
