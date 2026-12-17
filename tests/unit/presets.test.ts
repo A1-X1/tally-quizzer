@@ -7,7 +7,7 @@ import { applyPreset, readModuleSettings, readQuizSettings, setModuleSettings } 
 import { commitImport, previewImport } from '../../src/main/services/quizzes'
 import { createModule } from '../../src/main/services/modules'
 import type { DB } from '../../src/main/db/connection'
-import { freshDb } from './helpers'
+import { freshDb, readSample } from './helpers'
 
 const CS1_HEAD = 'question,option_a,option_b,option_c,option_d,option_e,type,correct'
 const cs1Row = (q: string, e = 'None of the other answers', correct = 'A', type = 'single'): string =>
@@ -196,5 +196,44 @@ describe('importing under a preset', () => {
     const { quizId } = commitImport(db, { moduleId, filename: 'old.csv', text, title: 'Old', mode: 'new', targetQuizId: null })
     expect(readQuizSettings(db, quizId).preset).toBeNull()
     expect(db.prepare('SELECT settings_json FROM quizzes WHERE id = ?').pluck().get(quizId)).toBeNull()
+  })
+})
+
+describe('shipped preset examples', () => {
+  for (const [name, preset] of [
+    ['cs1_example', 'CS1'],
+    ['fc1_example', 'FC1'],
+    ['ela_example', 'ELA']
+  ] as const) {
+    it(`${name}.csv passes the ${preset} checks, and its settings file names ${preset}`, () => {
+      const text = readSample(`${name}.csv`)
+      const file = parseSettingsFile(readSample(`${name}.tally.json`), `${name}.tally.json`)
+      expect(file.errors).toEqual([])
+      expect(file.preset).toBe(preset)
+      const v = validateQuizCsv(text, { preset })
+      expect(v.errors).toEqual([])
+      // Only the "this is a sample, not a full paper" count warning.
+      expect(v.warnings.filter((w) => !/questions; this file has/.test(w.message))).toEqual([])
+      expect(v.questions.every((q) => q.key?.startsWith(name.slice(0, 3)) && q.source && q.traps?.length)).toBe(true)
+    })
+  }
+
+  it('CS1: every question is worth 4 with E pinned; FC1 negative marks floor at 0', () => {
+    const cs1 = validateQuizCsv(readSample('cs1_example.csv'), { preset: 'CS1' })
+    expect(cs1.questions.map((q) => q.marks)).toEqual([4, 4, 4, 4, 4])
+    expect(cs1.questions.every((q) => q.options[4].pinned && q.options[4].text === 'None of the other answers')).toBe(true)
+    const fc1 = validateQuizCsv(readSample('fc1_example.csv'), { preset: 'FC1' })
+    for (const q of fc1.questions) {
+      const right = q.options.filter((o) => o.isCorrect).reduce((n, o) => n + (o.marks ?? 0), 0)
+      expect(right).toBe(q.marks)
+      expect(q.options.filter((o) => !o.isCorrect).every((o) => (o.marks ?? 0) < 0)).toBe(true)
+    }
+  })
+
+  it('the template gives an id to every row and shows source and traps', () => {
+    const v = validateQuizCsv(readSample('template.csv'))
+    expect(v.errors).toEqual([])
+    expect(v.warnings).toEqual([])
+    expect(v.questions[1]).toMatchObject({ key: 'logic-02', source: '2024 exam Q3', traps: ['contradiction vs tautology'] })
   })
 })
