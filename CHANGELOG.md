@@ -2,6 +2,12 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.6.1
+
+**Fixes:**
+- A question whose per-option marks are thirds written as decimals (3.33 or 3.3333 for each of three right options) imports instead of being refused for falling just short of its marks. Ticking all the right options scores full marks.
+- The **Images and every type** prompt now asks for FC1 option marks that add up to exactly 10.
+
 ## 1.6.0
 
 **Updates now come from this repository and install inside Tally.** On Windows and with the Linux AppImage, click **Update now**, then **Restart and update**: no installer to download. On a Mac, Tally offers the new `.dmg`. Copies older than 1.6.0 still check the original project, so install this one by hand.

@@ -9,6 +9,12 @@ export interface MarkOutcome {
 const round = (n: number): number => Math.round(n * 10000) / 10000
 
 /**
+ * How far per-option marks may fall short of a question's marks and still reach them: thirds and
+ * the like written as decimals (3.33;3.33;3.33, or 3.3333 each) add up to just under the total.
+ */
+export const OPTION_MARKS_ROUNDING = 0.01
+
+/**
  * The scoring mode one question is marked with: its own `scoring` column if it has one, else
  * its per-option marks if it has them (as before scoring modes existed), else the attempt's.
  * An attempt in custom mode marks questions without per-option marks all or nothing.
@@ -71,8 +77,9 @@ export function markOptionMarks(
 ): MarkOutcome {
   let sum = 0
   for (const id of new Set(selectedIds)) sum += optionMarks.get(id) ?? 0
-  const awarded = round(Math.min(marks, Math.max(0, sum)))
-  return { marksAwarded: awarded, isCorrect: marks > 0 && awarded >= marks - 1e-9 }
+  const full = marks > 0 && sum >= marks - OPTION_MARKS_ROUNDING - 1e-9
+  const awarded = full ? marks : round(Math.min(marks, Math.max(0, sum)))
+  return { marksAwarded: awarded, isCorrect: full }
 }
 
 /**

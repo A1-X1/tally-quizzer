@@ -1,3 +1,4 @@
+import { OPTION_MARKS_ROUNDING } from '../marking'
 import { MAX_QUESTIONS } from '../../shared/api'
 import { parseAnswerSpec, parseRules } from '../../shared/answers'
 import { classifyImage, markdownImageSources } from '../../shared/assets'
@@ -711,7 +712,7 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
         const best = type === 'single' ? Math.max(0, ...optionMarks) : optionMarks.filter((n) => n > 0).reduce((a, b) => a + b, 0)
         if (best <= 0) {
           err('option_marks', 'None of the per-option marks is positive, so this question can never score.', 'Give the correct options a positive mark, for example 5;5;-5;-5.')
-        } else if (marks !== null && marks > best + 1e-9) {
+        } else if (marks !== null && marks > best + OPTION_MARKS_ROUNDING + 1e-9) {
           err(
             'marks',
             `The marks (${fmt(marks)}) are more than this question can score from option_marks (${fmt(best)}).`,

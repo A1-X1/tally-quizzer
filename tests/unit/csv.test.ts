@@ -394,6 +394,14 @@ describe('option_marks', () => {
     expect(e[0].message).toMatch(/more than this question can score from option_marks \(10\)/)
     expect(errorsFor(`${H}\n${r({}, '0;-1;-1;-1;-1')}\n`)[0].message).toMatch(/never score/)
   })
+
+  it('accepts thirds written as decimals that add up to just under the marks', () => {
+    const multi = { type: 'multi', correct: 'A;B;C', marks: '10' }
+    expect(errorsFor(`${H}\n${r(multi, '3.3333;3.3333;3.3333;-5;-5')}\n`)).toEqual([])
+    expect(errorsFor(`${H}\n${r(multi, '3.33;3.33;3.33;-5;-5')}\n`)).toEqual([])
+    // A real shortfall is still an error.
+    expect(errorsFor(`${H}\n${r(multi, '3.3;3.3;3.3;-5;-5')}\n`)[0]).toMatchObject({ column: 'marks' })
+  })
 })
 
 describe('images', () => {

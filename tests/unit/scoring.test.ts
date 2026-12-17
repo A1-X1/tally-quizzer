@@ -60,6 +60,22 @@ describe('scoring modes', () => {
     expect(markOptionMarks(marks, [A, C, B], 10).marksAwarded).toBe(5)
   })
 
+  it('custom gives full marks when the right options are thirds written as decimals', () => {
+    const thirds = (v: number) =>
+      new Map([
+        [A, v],
+        [B, v],
+        [C, v],
+        [D, -5]
+      ])
+    for (const v of [3.3333, 3.33]) {
+      expect(markOptionMarks(thirds(v), [A, B, C], 10)).toEqual({ marksAwarded: 10, isCorrect: true })
+      expect(markOptionMarks(thirds(v), [A, B], 10).isCorrect).toBe(false)
+    }
+    expect(markOptionMarks(thirds(3.3333), [A, B], 10).marksAwarded).toBe(6.6666)
+    expect(markOptionMarks(thirds(3.3), [A, B, C], 10)).toEqual({ marksAwarded: 9.9, isCorrect: false })
+  })
+
   it('a question uses its own scoring, then its option marks, then the attempt’s mode', () => {
     expect(effectiveMode('moodle', false, 'strict')).toBe('moodle')
     expect(effectiveMode('strict', true, 'moodle')).toBe('strict')

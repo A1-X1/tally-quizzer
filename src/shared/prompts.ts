@@ -153,7 +153,7 @@ General rules:
 - Use a mix of types where the material allows: mostly single and multi, with some short, match and grouped questions.
 
 Exam rules (only for the exam named above):
-- FC1: single and multi questions only, any number of right options. Every question has marks 10 and option_marks with one number per filled option, in order: each right option gets 10 divided by the number of right options, and each wrong option gets -5.
+- FC1: single and multi questions only, any number of right options. Every question has marks 10 and option_marks with one number per filled option, in order: the right options' marks add up to exactly 10, shared equally (two right options: 5 each; three: 3.34, 3.33 and 3.33, never 3.3333), and each wrong option gets -5.
 - CS1: single questions only, exactly five options, exactly one right answer, and option_e is exactly "None of the other answers" (it can be the right answer). marks is 4.
 - ELA: single and multi questions, any number of right options, every question worth the same marks.
 
