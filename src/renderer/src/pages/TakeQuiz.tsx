@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AttemptSession, MatchAnswer, QuestionFeedback, SessionQuestion } from '../../../shared/types'
 import { api, errorCode, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
@@ -869,16 +869,28 @@ function ShortAnswer({
       save(v)
     }, 500)
   }
+  // Where the cursor goes after a symbol is inserted. Placed as soon as the new text is in the
+  // box, before any key typed next is handled (a later frame could move it after that typing).
+  const caret = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (caret.current === null || !el) return
+    el.focus()
+    el.setSelectionRange(caret.current, caret.current)
+    caret.current = null
+  }, [text])
   const insert = (sym: string): void => {
     const el = inputRef.current
     const start = el?.selectionStart ?? text.length
     const end = el?.selectionEnd ?? text.length
     const v = (text.slice(0, start) + sym + text.slice(end)).slice(0, 500)
-    change(v)
-    requestAnimationFrame(() => {
+    if (v === text) {
+      // At the length limit nothing changes, so there is no new text to wait for.
       el?.focus()
-      el?.setSelectionRange(start + sym.length, start + sym.length)
-    })
+      return
+    }
+    caret.current = Math.min(start + sym.length, v.length)
+    change(v)
   }
   return (
     <div className="short-answer">

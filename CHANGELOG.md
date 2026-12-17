@@ -6,6 +6,9 @@ Each version's section becomes its release notes, which Tally shows under **What
 
 **Macs update inside Tally too.** Click **Update now**, then **Restart and update**: Tally downloads the new version, checks it, and replaces itself in Applications. No .dmg to download. This copy has to be installed by hand once; from then on it updates itself, as on Windows.
 
+**Fixes:**
+- Typing straight after a symbol button (¬, →, ∧ and the rest) under a short answer carries on after the symbol, instead of sometimes jumping back in front of what you typed.
+
 ## 1.6.1
 
 **Fixes:**
