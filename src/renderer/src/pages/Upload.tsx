@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MAX_CSV_BYTES } from '../../../shared/api'
-import type { GenerateResult, ImportPreview, ModuleRow } from '../../../shared/types'
+import type { GenerateResult, ImportPreview, ModuleRow, QuizAssets } from '../../../shared/types'
 import { GenerateForm, type GenerateBase } from '../components/GenerateForm'
 import { ClaudeLogo } from '../components/Brand'
 import { MakeWithClaude } from '../components/Claude'
@@ -12,7 +12,7 @@ import { Empty, ErrorNote, Field, Loading, Swatch, useLoad, useToast } from '../
 import { fmtMarks, plural } from '../lib/format'
 import { go, href } from '../lib/router'
 
-type Loaded = { filename: string; text: string }
+type Loaded = { filename: string; text: string; assets?: QuizAssets }
 
 export function UploadPage({
   initialModule,
@@ -60,7 +60,7 @@ export function UploadPage({
     let live = true
     setBusy(true)
     setError(null)
-    api('import:preview', { moduleId, filename: file.filename, text: file.text })
+    api('import:preview', { moduleId, filename: file.filename, text: file.text, assets: file.assets })
       .then((p) => {
         if (!live) return
         setPreview(p)
@@ -82,8 +82,16 @@ export function UploadPage({
 
   const accept = async (f: File): Promise<void> => {
     setError(null)
+    if (/\.zip$/i.test(f.name)) {
+      try {
+        setFile(await api('import:openZip', { filename: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))
+      } catch (e) {
+        setError(errorMessage(e))
+      }
+      return
+    }
     if (!/\.(csv|txt)$/i.test(f.name)) {
-      setError(`“${f.name}” is not a CSV file. Export your spreadsheet as CSV (UTF-8) and try again.`)
+      setError(`“${f.name}” is not a CSV or .zip file. Export your spreadsheet as CSV (UTF-8) and try again.`)
       return
     }
     if (f.size > MAX_CSV_BYTES) {
@@ -113,6 +121,7 @@ export function UploadPage({
         moduleId,
         filename: file.filename,
         text: file.text,
+        assets: file.assets,
         title,
         mode: asVersion ? 'version' : 'new',
         targetQuizId: asVersion ? titleMatch.quizId : null,
@@ -256,10 +265,16 @@ export function UploadPage({
                 {file ? (
                   <>
                     <span className="mono">{file.filename}</span>
-                    <span className="faint"> · {(new Blob([file.text]).size / 1024).toFixed(1)} KB</span>
+                    <span className="faint">
+                      {' '}
+                      · {(new Blob([file.text]).size / 1024).toFixed(1)} KB
+                      {file.assets && Object.keys(file.assets).length
+                        ? ` · ${Object.keys(file.assets).length} ${Object.keys(file.assets).length === 1 ? 'image' : 'images'}`
+                        : ''}
+                    </span>
                   </>
                 ) : (
-                  'Drag a CSV file here, or'
+                  'Drag a CSV file (or a .zip of a CSV and its images) here, or'
                 )}
               </p>
               <button type="button" className="btn btn-secondary" onClick={choose} disabled={!moduleId || busy} data-testid="choose-csv">

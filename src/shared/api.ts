@@ -26,6 +26,7 @@ import type {
   ModuleInput,
   ModuleRow,
   QuestionFeedback,
+  QuizAssets,
   QuizDetail,
   RestoreCheck,
   StartAttemptRequest,
@@ -67,8 +68,11 @@ export interface IpcContract {
   'quizzes:delete': [{ id: number }, void]
   'quizzes:all': [void, { id: number; title: string; moduleId: number }[]]
 
-  'import:pickFile': [void, { filename: string; text: string } | null]
-  'import:preview': [{ moduleId: number; filename: string; text: string }, ImportPreview]
+  /** A CSV (with any images beside it that it refers to) or a .zip of a CSV and its images. */
+  'import:pickFile': [void, { filename: string; text: string; assets: QuizAssets } | null]
+  /** Unpack a .zip dropped on the import page. */
+  'import:openZip': [{ filename: string; bytes: Uint8Array }, { filename: string; text: string; assets: QuizAssets }]
+  'import:preview': [{ moduleId: number; filename: string; text: string; assets?: QuizAssets }, ImportPreview]
   'import:commit': [ImportRequest, ImportResult]
   'import:sample': [void, ImportResult & { moduleId: number }]
 
@@ -186,6 +190,7 @@ export const CHANNELS = [
   'quizzes:delete',
   'quizzes:all',
   'import:pickFile',
+  'import:openZip',
   'import:preview',
   'import:commit',
   'import:sample',

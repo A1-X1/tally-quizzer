@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto'
 import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
-import { normaliseForHash, suggestTitle, validateQuizCsv } from '../csv/validate'
+import { normaliseForHash, suggestTitle, validateQuizCsv, type QuizValidation } from '../csv/validate'
+import { decodeAsset } from '../csv/bundle'
 import { MAX_CSV_BYTES } from '../../shared/api'
 import type {
   ImportPreview,
   ImportRequest,
   ImportResult,
   ModuleColour,
+  QuizAssets,
   QuizDetail,
   QuizVersionInfo
 } from '../../shared/types'
@@ -16,8 +18,24 @@ import { quizTiming } from './analytics'
 import { generationInfo, recordGeneration } from './materials'
 import { ATTEMPT_SELECT, mapAttempt, type RawAttemptRow, UserError } from './rows'
 
-export function sha256(text: string): string {
-  return createHash('sha256').update(normaliseForHash(text), 'utf8').digest('hex')
+/**
+ * The content hash of an import. A CSV without images hashes exactly as it always has; one
+ * with images also hashes each image it uses, so changing an image makes a new version.
+ */
+export function sha256(text: string, images: { path: string; url: string }[] = []): string {
+  const h = createHash('sha256').update(normaliseForHash(text), 'utf8')
+  for (const im of [...images].sort((a, b) => (a.path < b.path ? -1 : 1))) h.update(`\u0000${im.path}\u0000${im.url}`, 'utf8')
+  return h.digest('hex')
+}
+
+/** Validate an import, checking relative images against the ones that came with it. */
+function validateImport(text: string, assets: QuizAssets | undefined): { v: QuizValidation; used: { path: string; url: string }[] } {
+  const v = validateQuizCsv(text, { images: assets ? new Set(Object.keys(assets)) : undefined })
+  const used = v.imagePaths.filter((p) => assets?.[p]).map((p) => ({ path: p, url: assets![p] }))
+  for (const u of used) {
+    if (!decodeAsset(u.url)) throw new UserError(`The image “${u.path}” could not be read. Save it again as PNG or JPEG under 5 MB.`)
+  }
+  return { v, used }
 }
 
 export function assertCsvSize(text: string): void {
@@ -49,11 +67,11 @@ function findDuplicate(db: DB, moduleId: number, hash: string): ImportPreview['d
   return dup ?? null
 }
 
-export function previewImport(db: DB, moduleId: number, filename: string, text: string): ImportPreview {
+export function previewImport(db: DB, moduleId: number, filename: string, text: string, assets?: QuizAssets): ImportPreview {
   getModule(db, moduleId)
   assertCsvSize(text)
-  const v = validateQuizCsv(text)
-  const hash = sha256(text)
+  const { v, used } = validateImport(text, assets)
+  const hash = sha256(text, used)
   const qs = v.questions
   const topics = [...new Set(qs.map((q) => q.topic).filter((t): t is string => !!t))]
   // Prefer a varied sample: the first single and the first multi question, then the rest.
@@ -77,7 +95,7 @@ export function previewImport(db: DB, moduleId: number, filename: string, text: 
     shortCount: qs.filter((q) => q.type === 'short').length,
     topics,
     sample,
-    assets: {},
+    assets: Object.fromEntries(used.map((u) => [u.path, u.url])),
     duplicateOf: v.ok ? findDuplicate(db, moduleId, hash) : null,
     moduleQuizzes: moduleQuizzes(db, moduleId)
   }
@@ -86,9 +104,9 @@ export function previewImport(db: DB, moduleId: number, filename: string, text: 
 export function commitImport(db: DB, req: ImportRequest): ImportResult {
   getModule(db, req.moduleId)
   assertCsvSize(req.text)
-  const v = validateQuizCsv(req.text)
+  const { v, used } = validateImport(req.text, req.assets)
   if (!v.ok) throw new UserError('The file has errors. Fix them and import it again.', 'INVALID_CSV')
-  const hash = sha256(req.text)
+  const hash = sha256(req.text, used)
   const dup = findDuplicate(db, req.moduleId, hash)
   if (dup) {
     throw new UserError(
@@ -142,6 +160,11 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
     )
     const insO = db.prepare('INSERT INTO options (question_id, label, text, is_correct, marks) VALUES (?, ?, ?, ?, ?)')
     if (req.generation) recordGeneration(db, versionId, req.generation)
+    const insA = db.prepare('INSERT INTO quiz_assets (quiz_version_id, path, mime, data) VALUES (?, ?, ?, ?)')
+    for (const u of used) {
+      const a = decodeAsset(u.url)!
+      insA.run(versionId, u.path, a.mime, a.data)
+    }
     v.questions.forEach((q, i) => {
       const qInfo = insQ.run(
         versionId,

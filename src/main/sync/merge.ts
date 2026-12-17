@@ -180,6 +180,9 @@ export function mergeInto(local: DB, other: DB): MergeReport {
         }
       }
       if (isNew) {
+        for (const a of all(other, 'SELECT * FROM quiz_assets WHERE quiz_version_id = ?', v.id)) {
+          insert(local, 'quiz_assets', a, { quiz_version_id: id })
+        }
         for (const s of all(other, 'SELECT * FROM quiz_version_materials WHERE quiz_version_id = ?', v.id)) {
           const mid = s.material_id === null ? null : (materialMap.get(Number(s.material_id)) ?? null)
           insert(local, 'quiz_version_materials', s, {

@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { Channel, IpcEnvelope, Req, Res } from '../shared/api'
 import { MAX_CSV_BYTES, RELEASES_URL } from '../shared/api'
+import { MAX_ASSET_BYTES, MAX_IMAGE_BYTES } from '../shared/assets'
+import { MAX_ZIP_BYTES, readCsvWithImages, unpackQuizZip } from './csv/bundle'
 import { MODULE_COLOURS, type HistoryFilter, type ImportResult, type MaterialRow } from '../shared/types'
 import {
   adopt,
@@ -110,6 +112,13 @@ const historyFilter = z
 
 const csvText = z.string().max(MAX_CSV_BYTES)
 const filename = z.string().min(1).max(255)
+/** Bundled images as data: URLs by relative path; the import checks each one again. */
+const assetsSchema = z
+  .record(z.string().min(1).max(500), z.string().max(Math.ceil(MAX_IMAGE_BYTES * 1.4) + 100))
+  .refine((a) => Object.keys(a).length <= 500 && Object.values(a).reduce((n, v) => n + v.length, 0) <= MAX_ASSET_BYTES * 1.4, {
+    message: 'Too many or too large images.'
+  })
+  .optional()
 
 // ---------------------------------------------------------------------------
 
@@ -156,16 +165,6 @@ async function saveDialog(e: IpcMainInvokeEvent, opts: Electron.SaveDialogOption
   const res = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
   if (res.canceled || !res.filePath) return null
   return res.filePath
-}
-
-function readCsvFile(file: string): { filename: string; text: string } {
-  const stat = fs.statSync(file)
-  if (stat.size > MAX_CSV_BYTES) {
-    throw new UserError(`This file is larger than ${MAX_CSV_BYTES / 1024 / 1024} MB. Split it into smaller quizzes.`)
-  }
-  const buf = fs.readFileSync(file)
-  const text = new TextDecoder('utf-8', { fatal: false }).decode(buf)
-  return { filename: path.basename(file), text }
 }
 
 function mirrorQuiz(result: ImportResult, moduleId: number, csv: string): void {
@@ -300,16 +299,24 @@ export function registerIpc(): void {
   handle('import:pickFile', null, async (_r, e) => {
     const w = win(e)
     const opts: Electron.OpenDialogOptions = {
-      title: 'Choose a quiz CSV',
+      title: 'Choose a quiz CSV, or a .zip of a CSV and its images',
       properties: ['openFile'],
-      filters: [{ name: 'CSV files', extensions: ['csv', 'txt'] }]
+      filters: [{ name: 'Quiz files', extensions: ['csv', 'txt', 'zip'] }]
     }
     const res = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
     if (res.canceled || res.filePaths.length === 0) return null
-    return readCsvFile(res.filePaths[0])
+    const file = res.filePaths[0]
+    if (/\.zip$/i.test(file)) {
+      if (fs.statSync(file).size > MAX_ZIP_BYTES) throw new UserError(`This .zip is larger than ${MAX_ZIP_BYTES / 1024 / 1024} MB.`)
+      return unpackQuizZip(fs.readFileSync(file), path.basename(file))
+    }
+    return readCsvWithImages(file)
   })
-  handle('import:preview', z.object({ moduleId: id, filename, text: csvText }).strict(), (req) =>
-    quizzes.previewImport(requireDb().db, req.moduleId, req.filename, req.text)
+  handle('import:openZip', z.object({ filename, bytes: z.instanceof(Uint8Array).refine((b) => b.byteLength <= MAX_ZIP_BYTES) }).strict(), (req) =>
+    unpackQuizZip(req.bytes, req.filename)
+  )
+  handle('import:preview', z.object({ moduleId: id, filename, text: csvText, assets: assetsSchema }).strict(), (req) =>
+    quizzes.previewImport(requireDb().db, req.moduleId, req.filename, req.text, req.assets)
   )
   handle(
     'import:commit',
@@ -318,6 +325,7 @@ export function registerIpc(): void {
         moduleId: id,
         filename,
         text: csvText,
+        assets: assetsSchema,
         title: text(200),
         mode: z.enum(['new', 'version']),
         targetQuizId: id.nullable(),
