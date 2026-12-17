@@ -292,8 +292,6 @@ Then choose **New quiz → Generate with AI**: describe the topic, optionally ad
 
 When AI features are used, the topic, the text of your files and your written answers are sent to OpenRouter and the model's provider. Nothing else leaves your computer, and Tally makes no other network requests.
 
-**Maths.** Quizzes write maths in LaTeX between `$...$` (or `$$...$$` on its own line), and Tally typesets it, with fractions and integrals in questions and options at full size. Every prompt Tally uses, and Claude through Connect to Claude, is told to write all mathematical and scientific notation this way, including chemical formulas and units. A literal dollar sign is written `\$`.
-
 ## Connect to Claude
 
 Tally can connect to Claude Desktop or Claude Code on the same computer, so Claude can see your modules and quizzes, find your weak topics, read your study materials and write quizzes for you. Choose **Settings → Claude → Connect to Claude** (or **New quiz → Make it with Claude**).
