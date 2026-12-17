@@ -13,7 +13,8 @@ const FLUSH_EVERY = 5
 const TYPE_WORDS: Record<SessionQuestion['type'], string> = {
   single: 'choose one',
   multi: 'select all that apply',
-  written: 'written answer'
+  written: 'written answer',
+  short: 'short answer'
 }
 
 export function TakeQuiz({ id }: { id: number }) {

@@ -94,7 +94,7 @@ function quizQuestions(db: DB, quizId: number, withAnswers: boolean): unknown[] 
     model_answer: string | null
     mark_scheme_json: string | null
   }[]
-  const opts = db.prepare('SELECT label, text, is_correct FROM options WHERE question_id = ? ORDER BY label')
+  const opts = db.prepare('SELECT label, text, is_correct FROM options WHERE question_id = ? ORDER BY length(label), label')
   return qs.map((q) => {
     const options = opts.all(q.id) as { label: string; text: string; is_correct: number }[]
     const base: Record<string, unknown> = { number: q.position, type: q.type, question: q.prompt, marks: q.marks, topic: q.topic }

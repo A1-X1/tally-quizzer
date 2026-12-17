@@ -137,3 +137,69 @@ describe('time metrics', () => {
     db.close()
   })
 })
+
+describe('migration 7: any number of options, short answers, per-option marks, images', () => {
+  it('keeps every question, option and answer of a version 6 database and keeps sync triggers', () => {
+    const dir = path.join(tmpDir(), DATA_FOLDER_NAME)
+    fs.mkdirSync(path.join(dir, 'backups'), { recursive: true })
+    const file = path.join(dir, 'userdata.sqlite')
+    const raw = new Database(file)
+    raw.pragma(`application_id = ${APPLICATION_ID}`)
+    for (let v = 0; v < 6; v++) MIGRATIONS[v](raw)
+    raw.pragma('user_version = 6')
+    raw.prepare(`INSERT INTO settings (key, value) VALUES ('app_version', '1.5.0')`).run()
+    raw.close()
+
+    // Fill it through the services so the data is shaped as 1.5.0 would have left it.
+    const older = new Database(file)
+    older.prepare(`INSERT INTO modules (name, colour, created_at) VALUES ('Logic', 'cobalt', '2026-01-01T00:00:00Z')`).run()
+    older.prepare(`INSERT INTO quizzes (module_id, title, created_at) VALUES (1, 'Q', '2026-01-01T00:00:00Z')`).run()
+    older
+      .prepare(
+        `INSERT INTO quiz_versions (quiz_id, version_no, content_sha256, csv_text, question_count, total_marks, imported_at)
+         VALUES (1, 1, 'x', 'csv', 1, 2, '2026-01-01T00:00:00Z')`
+      )
+      .run()
+    older.prepare(`INSERT INTO questions (quiz_version_id, position, prompt, type, marks) VALUES (1, 1, 'Which?', 'multi', 2)`).run()
+    for (const [i, l] of ['A', 'B', 'C', 'D', 'E'].entries()) {
+      older.prepare('INSERT INTO options (question_id, label, text, is_correct) VALUES (1, ?, ?, ?)').run(l, `opt ${l}`, i % 2 === 0 ? 1 : 0)
+    }
+    older.close()
+
+    const res = openDataFolder(dir, '1.6.0')
+    expect(res.ok).toBe(true)
+    if (!res.ok) return
+    const db = res.db
+    expect(db.prepare('SELECT id, label, text, is_correct, marks FROM options ORDER BY id').all()).toEqual(
+      ['A', 'B', 'C', 'D', 'E'].map((l, i) => ({ id: i + 1, label: l, text: `opt ${l}`, is_correct: i % 2 === 0 ? 1 : 0, marks: null }))
+    )
+    expect(db.prepare('SELECT prompt, type, marks, image, answers_json FROM questions').get()).toEqual({
+      prompt: 'Which?',
+      type: 'multi',
+      marks: 2,
+      image: null,
+      answers_json: null
+    })
+    // Labels past E, per-option marks and short-answer questions are now allowed.
+    db.prepare(`INSERT INTO options (question_id, label, text, is_correct, marks) VALUES (1, 'F', 'six', 0, -1.5)`).run()
+    db.prepare(`INSERT INTO options (question_id, label, text, is_correct) VALUES (1, 'AA', 'twenty-seven', 0)`).run()
+    expect(() => db.prepare(`INSERT INTO options (question_id, label, text, is_correct) VALUES (1, 'a1', 'bad', 0)`).run()).toThrow()
+    db.prepare(`INSERT INTO questions (quiz_version_id, position, prompt, type, marks, answers_json) VALUES (1, 2, 'How many?', 'short', 1, '["4"]')`).run()
+    // Sync still notices changes to the recreated tables and the new one.
+    const clock = (): number => db.prepare('SELECT n FROM sync_clock').pluck().get() as number
+    for (const sql of [
+      `UPDATE options SET text = 'changed' WHERE id = 1`,
+      `UPDATE questions SET prompt = 'Changed?' WHERE id = 1`,
+      `INSERT INTO quiz_assets (quiz_version_id, path, mime, data) VALUES (1, 'images/a.png', 'image/png', x'89504e47')`
+    ]) {
+      const before = clock()
+      db.prepare(sql).run()
+      expect(clock()).toBeGreaterThan(before)
+    }
+    // Deleting a version still cascades to its questions, options and images.
+    db.prepare('DELETE FROM quiz_versions WHERE id = 1').run()
+    expect(db.prepare('SELECT COUNT(*) FROM options').pluck().get()).toBe(0)
+    expect(db.prepare('SELECT COUNT(*) FROM quiz_assets').pluck().get()).toBe(0)
+    db.close()
+  })
+})

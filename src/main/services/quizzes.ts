@@ -74,8 +74,10 @@ export function previewImport(db: DB, moduleId: number, filename: string, text: 
     singleCount: qs.filter((q) => q.type === 'single').length,
     multiCount: qs.filter((q) => q.type === 'multi').length,
     writtenCount: qs.filter((q) => q.type === 'written').length,
+    shortCount: qs.filter((q) => q.type === 'short').length,
     topics,
     sample,
+    assets: {},
     duplicateOf: v.ok ? findDuplicate(db, moduleId, hash) : null,
     moduleQuizzes: moduleQuizzes(db, moduleId)
   }
@@ -134,10 +136,11 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
       .run(quizId, versionNo, hash, req.filename.slice(0, 255), req.text, v.questions.length, totalMarks, now)
     const versionId = Number(vInfo.lastInsertRowid)
     const insQ = db.prepare(
-      `INSERT INTO questions (quiz_version_id, position, prompt, type, marks, explanation, topic, model_answer, mark_scheme_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO questions (quiz_version_id, position, prompt, type, marks, explanation, topic, model_answer,
+         mark_scheme_json, answers_json, image)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    const insO = db.prepare('INSERT INTO options (question_id, label, text, is_correct) VALUES (?, ?, ?, ?)')
+    const insO = db.prepare('INSERT INTO options (question_id, label, text, is_correct, marks) VALUES (?, ?, ?, ?, ?)')
     if (req.generation) recordGeneration(db, versionId, req.generation)
     v.questions.forEach((q, i) => {
       const qInfo = insQ.run(
@@ -149,10 +152,12 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
         q.explanation,
         q.topic,
         q.type === 'written' ? (q.modelAnswer ?? null) : null,
-        q.type === 'written' ? JSON.stringify(q.markScheme ?? []) : null
+        q.type === 'written' ? JSON.stringify(q.markScheme ?? []) : null,
+        q.type === 'short' ? JSON.stringify(q.answers ?? []) : null,
+        q.image ?? null
       )
       const qid = Number(qInfo.lastInsertRowid)
-      for (const o of q.options) insO.run(qid, o.label, o.text, o.isCorrect ? 1 : 0)
+      for (const o of q.options) insO.run(qid, o.label, o.text, o.isCorrect ? 1 : 0, o.marks ?? null)
     })
     return { quizId, versionNo, title }
   })
@@ -169,10 +174,10 @@ function versionInfo(db: DB, row: {
 }): QuizVersionInfo {
   const counts = db
     .prepare(
-      `SELECT SUM(type = 'single') AS s, SUM(type = 'multi') AS m, SUM(type = 'written') AS w
+      `SELECT SUM(type = 'single') AS s, SUM(type = 'multi') AS m, SUM(type = 'written') AS w, SUM(type = 'short') AS sh
        FROM questions WHERE quiz_version_id = ?`
     )
-    .get(row.id) as { s: number | null; m: number | null; w: number | null }
+    .get(row.id) as { s: number | null; m: number | null; w: number | null; sh: number | null }
   const topics = db
     .prepare(
       `SELECT topic FROM questions WHERE quiz_version_id = ? AND topic IS NOT NULL
@@ -190,6 +195,7 @@ function versionInfo(db: DB, row: {
     singleCount: counts.s ?? 0,
     multiCount: counts.m ?? 0,
     writtenCount: counts.w ?? 0,
+    shortCount: counts.sh ?? 0,
     topics
   }
 }

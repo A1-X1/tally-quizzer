@@ -1,6 +1,6 @@
 import { MAX_QUESTIONS } from '../../shared/api'
 import {
-  OPTION_LABELS,
+  optionLabel,
   type CsvIssue,
   type MarkPoint,
   type OptionLabel,
@@ -277,6 +277,7 @@ export function validateQuizCsv(text: string): QuizValidation {
           topic,
           modelAnswer,
           markScheme: scheme.points,
+          image: null,
           options: []
         })
       }
@@ -288,7 +289,7 @@ export function validateQuizCsv(text: string): QuizValidation {
       if (optionTexts[i] === '') {
         err(
           c,
-          `Option ${OPTION_LABELS[i]} is empty.`,
+          `Option ${optionLabel(i)} is empty.`,
           'Every multiple-choice question needs exactly five non-empty options. Add a plausible distractor.'
         )
       }
@@ -301,7 +302,7 @@ export function validateQuizCsv(text: string): QuizValidation {
       if (prev !== undefined) {
         err(
           OPTION_COLUMNS[i],
-          `Option ${OPTION_LABELS[i]} is the same as option ${OPTION_LABELS[prev]} ("${t}").`,
+          `Option ${optionLabel(i)} is the same as option ${optionLabel(prev)} ("${t}").`,
           'Options within a question must be distinct. Replace one of them.'
         )
       } else {
@@ -327,7 +328,7 @@ export function validateQuizCsv(text: string): QuizValidation {
             err('correct', `"${correctRaw}" has an empty entry.`, 'Remove the extra semicolon, for example A;C rather than A;;C.')
             break
           }
-          if (!(OPTION_LABELS as readonly string[]).includes(p)) {
+          if (!['A', 'B', 'C', 'D', 'E'].includes(p)) {
             correctOk = false
             err('correct', `"${p}" is not an option letter.`, 'Use only the letters A, B, C, D and E.')
             continue
@@ -357,10 +358,12 @@ export function validateQuizCsv(text: string): QuizValidation {
         marks: marks ?? 1,
         explanation,
         topic,
-        options: OPTION_LABELS.map((label, i) => ({
-          label,
-          text: optionTexts[i],
-          isCorrect: letters.includes(label)
+        image: null,
+        options: optionTexts.map((text, i) => ({
+          label: optionLabel(i),
+          text,
+          isCorrect: letters.includes(optionLabel(i)),
+          marks: null
         }))
       })
     }

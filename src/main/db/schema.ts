@@ -6,8 +6,8 @@ export const APPLICATION_ID = 0x54414c59
 /** Records with a stable identity across computers. */
 export const UID_TABLES = ['modules', 'quizzes', 'quiz_versions', 'attempts', 'materials', 'quiz_drafts'] as const
 
-/** Every table whose contents sync. Settings stay on each computer. */
-export const SYNCED_TABLES = [
+/** The tables that synced when sync was added (migration 6). Never change this list. */
+const SYNCED_TABLES_V6 = [
   'modules',
   'quizzes',
   'quiz_versions',
@@ -20,6 +20,21 @@ export const SYNCED_TABLES = [
   'quiz_drafts',
   'sync_tombstones'
 ] as const
+
+/** Every table whose contents sync. Settings stay on each computer. */
+export const SYNCED_TABLES = [...SYNCED_TABLES_V6, 'quiz_assets'] as const
+
+/** SQL for the triggers that tell sync a table has changed. */
+function clockTriggers(table: string): string {
+  return ['INSERT', 'UPDATE', 'DELETE']
+    .map(
+      (op) => `
+        CREATE TRIGGER ${table}_clock_${op.toLowerCase()} AFTER ${op} ON ${table} BEGIN
+          UPDATE sync_clock SET n = n + 1 WHERE id = 1;
+        END;`
+    )
+    .join('\n')
+}
 
 /**
  * Migrations, applied in order. Index 0 migrates user_version 0 → 1, and so on.
@@ -255,7 +270,7 @@ export const MIGRATIONS: ((db: Database.Database) => void)[] = [
             VALUES (OLD.uid, '${t}', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
         END;`)
     }
-    for (const t of SYNCED_TABLES) {
+    for (const t of SYNCED_TABLES_V6) {
       for (const op of ['INSERT', 'UPDATE', 'DELETE']) {
         parts.push(`
           CREATE TRIGGER ${t}_clock_${op.toLowerCase()} AFTER ${op} ON ${t} BEGIN
@@ -264,6 +279,56 @@ export const MIGRATIONS: ((db: Database.Database) => void)[] = [
       }
     }
     db.exec(parts.join('\n'))
+  },
+  // 7: any number of options (labels past E), per-option marks, short-answer questions with
+  // accepted answers, an image per question, and the images that came with a quiz.
+  (db) => {
+    db.exec(`
+      CREATE TABLE questions_v7 (
+        id INTEGER PRIMARY KEY,
+        quiz_version_id INTEGER NOT NULL REFERENCES quiz_versions(id) ON DELETE CASCADE,
+        position INTEGER NOT NULL,
+        prompt TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('single', 'multi', 'written', 'short')),
+        marks REAL NOT NULL CHECK (marks > 0),
+        explanation TEXT,
+        topic TEXT,
+        model_answer TEXT,
+        mark_scheme_json TEXT,
+        answers_json TEXT,
+        image TEXT,
+        UNIQUE (quiz_version_id, position)
+      );
+      INSERT INTO questions_v7 (id, quiz_version_id, position, prompt, type, marks, explanation, topic, model_answer, mark_scheme_json)
+        SELECT id, quiz_version_id, position, prompt, type, marks, explanation, topic, model_answer, mark_scheme_json FROM questions;
+      DROP TABLE questions;
+      ALTER TABLE questions_v7 RENAME TO questions;
+
+      CREATE TABLE options_v7 (
+        id INTEGER PRIMARY KEY,
+        question_id INTEGER NOT NULL REFERENCES questions(id) ON DELETE CASCADE,
+        label TEXT NOT NULL CHECK (label <> '' AND label NOT GLOB '*[^A-Z]*'),
+        text TEXT NOT NULL,
+        is_correct INTEGER NOT NULL CHECK (is_correct IN (0, 1)),
+        marks REAL,
+        UNIQUE (question_id, label)
+      );
+      INSERT INTO options_v7 (id, question_id, label, text, is_correct)
+        SELECT id, question_id, label, text, is_correct FROM options;
+      DROP TABLE options;
+      ALTER TABLE options_v7 RENAME TO options;
+
+      CREATE TABLE quiz_assets (
+        id INTEGER PRIMARY KEY,
+        quiz_version_id INTEGER NOT NULL REFERENCES quiz_versions(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        data BLOB NOT NULL,
+        UNIQUE (quiz_version_id, path)
+      );
+    `)
+    // Dropping a table drops its triggers, so put back the ones sync relies on.
+    db.exec([clockTriggers('questions'), clockTriggers('options'), clockTriggers('quiz_assets')].join('\n'))
   }
 ]
 

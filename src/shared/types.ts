@@ -1,14 +1,37 @@
 // Types shared by the main process, the preload bridge and the renderer.
 // Nothing in here may import Node or Electron modules.
 
-export type QuestionType = 'single' | 'multi' | 'written'
+export type QuestionType = 'single' | 'multi' | 'written' | 'short'
 export type MarkingMode = 'strict' | 'partial'
 export type FeedbackMode = 'end' | 'each'
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type AttemptStatus = 'in_progress' | 'submitted' | 'abandoned'
-export type OptionLabel = 'A' | 'B' | 'C' | 'D' | 'E'
+/** A, B, … Z, then AA, AB, … like spreadsheet columns. There is no fixed number of options. */
+export type OptionLabel = string
 
-export const OPTION_LABELS: readonly OptionLabel[] = ['A', 'B', 'C', 'D', 'E']
+/** The label of the option at a 0-based index: 0 → A, 25 → Z, 26 → AA. */
+export function optionLabel(index: number): OptionLabel {
+  let n = Math.floor(index) + 1
+  let out = ''
+  while (n > 0) {
+    const r = (n - 1) % 26
+    out = String.fromCharCode(65 + r) + out
+    n = Math.floor((n - 1) / 26)
+  }
+  return out
+}
+
+/** The 0-based index of an option label (case-insensitive), or -1 if it is not a label. */
+export function labelIndex(label: string): number {
+  const s = label.trim().toUpperCase()
+  if (!/^[A-Z]+$/.test(s)) return -1
+  let n = 0
+  for (const ch of s) n = n * 26 + (ch.charCodeAt(0) - 64)
+  return n - 1
+}
+
+/** Sort comparator for option labels: A < B < … < Z < AA. */
+export const compareLabels = (a: string, b: string): number => labelIndex(a) - labelIndex(b)
 
 /** Six hues, ordered so neighbours stay distinct for colour-blind readers. */
 export const MODULE_COLOURS = ['cobalt', 'orange', 'teal', 'ochre', 'rose', 'violet'] as const
@@ -101,6 +124,7 @@ export interface QuizVersionInfo {
   singleCount: number
   multiCount: number
   writtenCount: number
+  shortCount: number
   topics: string[]
 }
 
@@ -147,6 +171,8 @@ export interface ParsedOption {
   label: OptionLabel
   text: string
   isCorrect: boolean
+  /** From the option_marks column: marks gained (or lost, if negative) for ticking this option. */
+  marks?: number | null
 }
 
 /** One creditworthy point in a written question's mark scheme. */
@@ -162,11 +188,21 @@ export interface ParsedQuestion {
   /** Written questions only. */
   modelAnswer?: string | null
   markScheme?: MarkPoint[]
+  /** Short-answer questions only: every accepted answer. */
+  answers?: string[]
+  /** An image shown above the question: a URL, or a path relative to the CSV. */
+  image?: string | null
   marks: number
   explanation: string | null
   topic: string | null
   options: ParsedOption[]
 }
+
+/**
+ * Images that came with a quiz (from a .zip, or from beside the CSV), by their path relative to
+ * the CSV, as data: URLs. Text refers to them by that path.
+ */
+export type QuizAssets = Record<string, string>
 
 export interface ImportPreview {
   ok: boolean
@@ -179,8 +215,11 @@ export interface ImportPreview {
   singleCount: number
   multiCount: number
   writtenCount: number
+  shortCount: number
   topics: string[]
   sample: ParsedQuestion[]
+  /** Images the sample questions refer to. */
+  assets: QuizAssets
   /** A quiz in the chosen module already has this exact content. */
   duplicateOf: { quizId: number; title: string; versionNo: number } | null
   /** Every quiz already in the module, so the title can be checked as it is edited. */
@@ -191,6 +230,8 @@ export interface ImportRequest {
   moduleId: number
   filename: string
   text: string
+  /** Images bundled with the CSV, by path relative to it. */
+  assets?: QuizAssets
   title: string
   mode: 'new' | 'version'
   targetQuizId: number | null
@@ -250,6 +291,7 @@ export interface SessionQuestion {
   id: number
   displayPosition: number
   prompt: string
+  image: string | null
   type: QuestionType
   marks: number
   topic: string | null
@@ -257,7 +299,7 @@ export interface SessionQuestion {
   selected: number[]
   flagged: boolean
   timeSpent: number
-  /** Written questions: the answer typed so far. */
+  /** Written and short-answer questions: the answer typed so far. */
   writtenAnswer: string
   /** Present once feedback has been revealed for this question. */
   feedback: QuestionFeedback | null
@@ -269,6 +311,10 @@ export interface QuestionFeedback {
   isCorrect: boolean
   explanation: string | null
   written?: WrittenReview
+  /** Short-answer questions: every accepted answer. */
+  acceptedAnswers?: string[]
+  /** Questions with per-option marks: what ticking each option is worth, by option id. */
+  optionMarks?: Record<number, number> | null
 }
 
 export interface WrittenReview {
@@ -293,6 +339,8 @@ export interface AttemptSession {
   currentPosition: number
   marksAvailable: number
   questions: SessionQuestion[]
+  /** Images the questions refer to by relative path. */
+  assets: QuizAssets
 }
 
 export interface AnswerRequest {
@@ -335,11 +383,13 @@ export interface ReviewQuestion {
   id: number
   displayPosition: number
   prompt: string
+  image: string | null
   type: QuestionType
   marks: number
   topic: string | null
   explanation: string | null
-  options: (SessionOption & { isCorrect: boolean })[]
+  /** `marks` is the option's per-option mark, when the question has them. */
+  options: (SessionOption & { isCorrect: boolean; marks: number | null })[]
   selected: number[]
   marksAwarded: number
   isCorrect: boolean
@@ -350,6 +400,8 @@ export interface ReviewQuestion {
   answerChanges: number
   writtenAnswer: string | null
   written: WrittenReview | null
+  /** Short-answer questions: every accepted answer. */
+  acceptedAnswers: string[] | null
   /** Active seconds on the question before the first option was chosen. */
   firstAnswerSeconds: number | null
 }
@@ -384,6 +436,8 @@ export interface AttemptResult {
   timing: AttemptTiming
   /** Written answers still waiting to be marked. */
   needsMarking: number
+  /** Images the questions refer to by relative path. */
+  assets: QuizAssets
 }
 
 // ---------------------------------------------------------------------------

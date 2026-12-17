@@ -3,7 +3,8 @@ import { nowIso } from '../db/connection'
 import { markQuestion, percentage, shuffle } from '../marking'
 import { blankMarking, markingTotal } from '../ai/mark'
 import {
-  OPTION_LABELS,
+  compareLabels,
+  optionLabel,
   type AnswerRequest,
   type AttemptListRow,
   type AttemptResult,
@@ -15,6 +16,7 @@ import {
   type ReviewQuestion,
   type AttemptTiming,
   type MarkPoint,
+  type QuizAssets,
   type WrittenMarking,
   type WrittenReview,
   type TopicTiming,
@@ -63,6 +65,8 @@ interface RawResponse {
   topic: string | null
   model_answer: string | null
   mark_scheme_json: string | null
+  answers_json: string | null
+  image: string | null
   written_answer: string | null
   marking_json: string | null
   marked_by: string | null
@@ -74,6 +78,7 @@ interface RawOption {
   label: string
   text: string
   is_correct: number
+  marks: number | null
 }
 
 /** Hard ceiling on a single active-time tick, so a stuck renderer cannot inflate time. */
@@ -186,7 +191,7 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
       )
       .run(req.quizId, versionId, isPractice ? 1 : 0, s.marking, s.feedback, JSON.stringify(s), nowIso(), marks, parentId)
     const attemptId = Number(info.lastInsertRowid)
-    const optStmt = db.prepare('SELECT id FROM options WHERE question_id = ? ORDER BY label')
+    const optStmt = db.prepare('SELECT id FROM options WHERE question_id = ? ORDER BY length(label), label')
     const insR = db.prepare(
       `INSERT INTO responses (attempt_id, question_id, display_position, option_order_json)
        VALUES (?, ?, ?, ?)`
@@ -204,7 +209,7 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
 function loadResponses(db: DB, attemptId: number): { responses: RawResponse[]; options: Map<number, RawOption[]> } {
   const responses = db
     .prepare(
-      `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json
+      `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json, q.answers_json, q.image
        FROM responses r JOIN questions q ON q.id = r.question_id
        WHERE r.attempt_id = ? ORDER BY r.display_position`
     )
@@ -228,7 +233,7 @@ function orderedOptions(r: RawResponse, options: Map<number, RawOption[]>): RawO
   const order = parseIds(r.option_order_json)
   const list = order.map((id) => byId.get(id)).filter((o): o is RawOption => !!o)
   // Guard against a malformed order: fall back to label order.
-  return list.length === 5 ? list : [...byId.values()].sort((a, b) => a.label.localeCompare(b.label))
+  return list.length === byId.size && list.length > 0 ? list : [...byId.values()].sort((a, b) => compareLabels(a.label, b.label))
 }
 
 function schemeOf(r: RawResponse): MarkPoint[] {
@@ -238,6 +243,25 @@ function schemeOf(r: RawResponse): MarkPoint[] {
   } catch {
     return []
   }
+}
+
+function answersOf(r: RawResponse): string[] {
+  try {
+    const v = JSON.parse(r.answers_json ?? '[]') as unknown
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+/** The images that came with a quiz version, as data: URLs by path. */
+export function versionAssets(db: DB, versionId: number): QuizAssets {
+  const rows = db.prepare('SELECT path, mime, data FROM quiz_assets WHERE quiz_version_id = ?').all(versionId) as {
+    path: string
+    mime: string
+    data: Buffer
+  }[]
+  return Object.fromEntries(rows.map((r) => [r.path, `data:${r.mime};base64,${Buffer.from(r.data).toString('base64')}`]))
 }
 
 function markingOf(r: RawResponse): WrittenMarking | null {
@@ -285,10 +309,11 @@ export function getSession(db: DB, id: number): AttemptSession {
       id: r.question_id,
       displayPosition: r.display_position,
       prompt: r.prompt,
+      image: r.image,
       type: r.type,
       marks: r.marks,
       topic: r.topic,
-      options: opts.map((o, i) => ({ id: o.id, label: OPTION_LABELS[i], text: o.text })),
+      options: opts.map((o, i) => ({ id: o.id, label: optionLabel(i), text: o.text })),
       selected: parseIds(r.selected_option_ids_json),
       flagged: r.flagged === 1,
       timeSpent: Math.round(r.time_spent_seconds),
@@ -310,14 +335,15 @@ export function getSession(db: DB, id: number): AttemptSession {
     durationSeconds: Math.round(a.duration_seconds),
     currentPosition: a.current_position,
     marksAvailable: a.marks_available,
-    questions
+    questions,
+    assets: versionAssets(db, a.quiz_version_id)
   }
 }
 
 function loadResponse(db: DB, attemptId: number, questionId: number): RawResponse {
   const r = db
     .prepare(
-      `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json
+      `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json, q.answers_json, q.image
        FROM responses r JOIN questions q ON q.id = r.question_id
        WHERE r.attempt_id = ? AND r.question_id = ?`
     )
@@ -466,7 +492,7 @@ export function unmarkedWritten(db: DB, attemptId: number): {
   return (
     db
       .prepare(
-        `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json
+        `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json, q.answers_json, q.image
          FROM responses r JOIN questions q ON q.id = r.question_id
          WHERE r.attempt_id = ? AND q.type = 'written' AND r.marking_json IS NULL
            AND TRIM(COALESCE(r.written_answer, '')) <> ''
@@ -593,11 +619,12 @@ export function getResult(db: DB, id: number): AttemptResult {
       id: r.question_id,
       displayPosition: r.display_position,
       prompt: r.prompt,
+      image: r.image,
       type: r.type,
       marks: r.marks,
       topic: r.topic,
       explanation: r.explanation,
-      options: opts.map((o, i) => ({ id: o.id, label: OPTION_LABELS[i], text: o.text, isCorrect: o.is_correct === 1 })),
+      options: opts.map((o, i) => ({ id: o.id, label: optionLabel(i), text: o.text, isCorrect: o.is_correct === 1, marks: o.marks })),
       selected,
       marksAwarded: r.marks_awarded ?? 0,
       isCorrect: r.is_correct === 1,
@@ -608,7 +635,8 @@ export function getResult(db: DB, id: number): AttemptResult {
       answerChanges: r.answer_changes,
       firstAnswerSeconds: r.first_answer_seconds === null ? null : Math.round(r.first_answer_seconds),
       writtenAnswer: r.type === 'written' ? (r.written_answer ?? '') : null,
-      written: r.type === 'written' ? writtenReview(r) : null
+      written: r.type === 'written' ? writtenReview(r) : null,
+      acceptedAnswers: r.type === 'short' ? answersOf(r) : null
     }
   })
 
@@ -657,7 +685,8 @@ export function getResult(db: DB, id: number): AttemptResult {
     questions,
     wrongCount: questions.filter((q) => !q.isCorrect).length,
     timing: timingFor(questions),
-    needsMarking: questions.filter((q) => q.written && !q.written.marking).length
+    needsMarking: questions.filter((q) => q.written && !q.written.marking).length,
+    assets: versionAssets(db, a.quiz_version_id)
   }
 }
 
