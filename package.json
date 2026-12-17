@@ -6,7 +6,7 @@
   "main": "./out/main/index.js",
   "author": "A1-X1",
   "license": "UNLICENSED",
-  "homepage": "https://github.com/A1-X1/tally-quizzer",
+  "homepage": "https://github.com/aditya-66s/tally-quizzer",
   "private": true,
   "type": "commonjs",
   "scripts": {
@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "better-sqlite3": "^13.0.3",
+    "electron-updater": "^6.8.11",
     "jszip": "^3.10.2",
     "mammoth": "^1.13.0",
     "unpdf": "^2.1.0",

@@ -554,6 +554,17 @@ export interface UpdateInfo {
   publishedAt: string | null
   pageUrl: string | null
   download: { name: string; url: string; bytes: number } | null
+  /** True when this computer can download and install the release from inside Tally. */
+  inApp: boolean
+}
+
+export interface UpdateProgress {
+  state: 'idle' | 'downloading' | 'ready' | 'error'
+  /** 0 to 100 while downloading. */
+  percent: number
+  version: string | null
+  /** Why the last attempt stopped, or a note such as "already the latest". */
+  error: string | null
 }
 
 export interface RestoreCheck {

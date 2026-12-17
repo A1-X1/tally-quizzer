@@ -48,6 +48,19 @@ const artifactPath = path.join(rel, artifact)
 if (!fs.existsSync(artifactPath)) fail(`missing release file ${artifact}`)
 ok(`release file ${artifact} (${(fs.statSync(artifactPath).size / 1e6).toFixed(1)} MB)`)
 
+// Windows and Linux update from inside the app: electron-updater reads latest*.yml from the
+// release and checks the download against the sha512 it lists.
+const updateFile = { linux: 'latest-linux.yml', win: 'latest.yml' }[os]
+if (updateFile) {
+  const p = path.join(rel, updateFile)
+  if (!fs.existsSync(p)) fail(`missing update description ${updateFile}`)
+  const yml = fs.readFileSync(p, 'utf8')
+  if (!yml.includes(`version: ${version}`) || !yml.includes(artifact) || !/sha512: \S+/.test(yml)) {
+    fail(`${updateFile} does not describe ${artifact} ${version} with a sha512`)
+  }
+  ok(`update description ${updateFile} lists ${artifact}`)
+}
+
 const platform = { linux: 'linux', win: 'win32', mac: 'darwin' }[os]
 let resources
 let mainBinary

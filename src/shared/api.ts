@@ -34,7 +34,8 @@ import type {
   SyncStatus,
   ThemePreference,
   TickRequest,
-  UpdateInfo
+  UpdateInfo,
+  UpdateProgress
 } from './types'
 
 /**
@@ -93,6 +94,9 @@ export interface IpcContract {
 
   'updates:check': [void, UpdateInfo]
   'updates:open': [{ url: string }, void]
+  'updates:download': [void, UpdateProgress]
+  'updates:progress': [void, UpdateProgress]
+  'updates:install': [void, void]
   'updates:getAutoCheck': [void, boolean]
   'updates:setAutoCheck': [{ enabled: boolean }, void]
   'ai:status': [void, AiStatus]
@@ -209,6 +213,9 @@ export const CHANNELS = [
   'history:export',
   'updates:check',
   'updates:open',
+  'updates:download',
+  'updates:progress',
+  'updates:install',
   'updates:getAutoCheck',
   'updates:setAutoCheck',
   'ai:status',
@@ -292,6 +299,10 @@ export interface TallyBridge {
 export const THEME_EVENT = 'tally:system-theme'
 export const SYNC_EVENT = 'tally:sync'
 
-export const RELEASES_URL = 'https://github.com/A1-X1/tally-quizzer/releases'
+/** The GitHub repository Tally checks for updates and links to. */
+export const REPO_OWNER = 'aditya-66s'
+export const REPO_NAME = 'tally-quizzer'
+export const REPO_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}`
+export const RELEASES_URL = `${REPO_URL}/releases`
 export const MAX_CSV_BYTES = 2 * 1024 * 1024
 export const MAX_QUESTIONS = 500

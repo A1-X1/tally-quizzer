@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { APPLICATION_ID, MIGRATIONS, SCHEMA_VERSION } from '../../src/main/db/schema'
 import { readVersions } from '../../src/main/db/connection'
 import { createDataFolder, listBackups, openDataFolder, DATA_FOLDER_NAME } from '../../src/main/storage'
-import { compareVersions, pickAsset } from '../../src/main/updates'
+import { compareVersions, inAppChannelFile, isAllowedUpdaterRequest, pickAsset, RELEASE_API } from '../../src/main/updates'
 import * as attempts from '../../src/main/services/attempts'
 import { dashboard } from '../../src/main/services/analytics'
 import { quizDetail } from '../../src/main/services/quizzes'
@@ -82,13 +82,40 @@ describe('update check helpers', () => {
   it('picks the right file for each computer', () => {
     const assets = ['Tally-Setup-1.1.0.exe', 'Tally-1.1.0-arm64.dmg', 'Tally-1.1.0-x64.dmg', 'Tally-1.1.0-x86_64.AppImage'].map((name) => ({
       name,
-      browser_download_url: `https://github.com/A1-X1/tally-quizzer/releases/download/v1.1.0/${name}`,
+      browser_download_url: `https://github.com/aditya-66s/tally-quizzer/releases/download/v1.1.0/${name}`,
       size: 1
     }))
     expect(pickAsset(assets, 'win32', 'x64')?.name).toBe('Tally-Setup-1.1.0.exe')
     expect(pickAsset(assets, 'darwin', 'arm64')?.name).toBe('Tally-1.1.0-arm64.dmg')
     expect(pickAsset(assets, 'darwin', 'x64')?.name).toBe('Tally-1.1.0-x64.dmg')
     expect(pickAsset(assets, 'linux', 'x64')?.name).toBe('Tally-1.1.0-x86_64.AppImage')
+  })
+
+  it('checks this fork for releases, not the original project', () => {
+    expect(RELEASE_API).toBe('https://api.github.com/repos/aditya-66s/tally-quizzer/releases/latest')
+    expect(RELEASE_API).not.toMatch(/A1-X1/)
+  })
+
+  it('updates in the app on Windows and from an AppImage, never on macOS or unpackaged', () => {
+    expect(inAppChannelFile('win32', {}, true)).toBe('latest.yml')
+    expect(inAppChannelFile('linux', { APPIMAGE: '/home/me/Tally.AppImage' }, true)).toBe('latest-linux.yml')
+    expect(inAppChannelFile('linux', {}, true)).toBeNull()
+    expect(inAppChannelFile('darwin', {}, true)).toBeNull()
+    expect(inAppChannelFile('win32', {}, false)).toBeNull()
+  })
+
+  it('lets the in-app updater reach only this project\'s releases, and only during an update', () => {
+    const feed = 'https://github.com/aditya-66s/tally-quizzer/releases.atom'
+    const file = 'https://github.com/aditya-66s/tally-quizzer/releases/download/v1.6.0/latest.yml'
+    const cdn = 'https://release-assets.githubusercontent.com/github-production-release-asset/1/abc?sp=r'
+    for (const url of [feed, file, cdn]) {
+      expect(isAllowedUpdaterRequest(url, true)).toBe(true)
+      expect(isAllowedUpdaterRequest(url, false)).toBe(false)
+    }
+    expect(isAllowedUpdaterRequest('https://github.com/A1-X1/tally-quizzer/releases.atom', true)).toBe(false)
+    expect(isAllowedUpdaterRequest('https://github.com/aditya-66s/other/releases.atom', true)).toBe(false)
+    expect(isAllowedUpdaterRequest('http://github.com/aditya-66s/tally-quizzer/releases.atom', true)).toBe(false)
+    expect(isAllowedUpdaterRequest('https://example.com/latest.yml', true)).toBe(false)
   })
 })
 

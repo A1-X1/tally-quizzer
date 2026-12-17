@@ -78,4 +78,10 @@ linux:
   syncDesktopName: true
   artifactName: Tally-${version}-x86_64.${ext}
 
-publish: null
+# Where installed copies look for updates. Releases are uploaded by CI (--publish never here),
+# which attaches latest.yml and latest-linux.yml so Windows and the AppImage update in-app.
+publish:
+  provider: github
+  owner: aditya-66s
+  repo: tally-quizzer
+  releaseType: release

@@ -423,6 +423,41 @@ test.describe('packaged app', () => {
     await close(r)
   })
 
+  test('updates: the in-app updater is idle, refuses where it cannot run, and its session reaches nothing unasked', async () => {
+    const env = newEnv()
+    const r = await launch(env)
+    type Bridge = { tally: { invoke(c: string): Promise<unknown> } }
+    expect(await r.page.evaluate(() => (window as unknown as Bridge).tally.invoke('updates:progress'))).toEqual({
+      state: 'idle',
+      percent: 0,
+      version: null,
+      error: null
+    })
+    // Not started from an AppImage, so Linux has nothing to replace in place (macOS never can).
+    if (process.platform !== 'win32') {
+      const err = await r.page.evaluate(() =>
+        (window as unknown as Bridge).tally.invoke('updates:download').then(
+          () => 'started',
+          (e: Error) => e.message
+        )
+      )
+      expect(err).toMatch(/cannot update itself on this computer/)
+    }
+    // electron-updater's own session is blocked outside an update, even for this project's releases.
+    const feed = 'https://github.com/aditya-66s/tally-quizzer/releases.atom'
+    const outcome = await r.app.evaluate(async ({ session }, url) => {
+      try {
+        await session.fromPartition('electron-updater', { cache: false }).fetch(url)
+        return 'reached'
+      } catch (e) {
+        return String(e)
+      }
+    }, feed)
+    expect(outcome).toMatch(/ERR_BLOCKED_BY_CLIENT/)
+    expect(await blockedRequests(r.app)).toEqual([feed])
+    await close(r)
+  })
+
   test('opening data from an older version backs it up first, then upgrades it', async () => {
     const env = newEnv()
     const dir = dataDirOf(env)

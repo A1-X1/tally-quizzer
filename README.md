@@ -1,6 +1,6 @@
 # Tally
 
-**[Download the latest release →](https://github.com/A1-X1/tally-quizzer/releases/latest)**
+**[Download the latest release →](https://github.com/aditya-66s/tally-quizzer/releases/latest)**
 
 | Your computer | Download this file |
 |---|---|
@@ -230,10 +230,13 @@ Whichever way, you can change any mark afterwards and the score updates.
 
 ## Updating
 
-Tally never updates itself in the background, and it makes no network requests on its own, except to show a quiz image that is a web address.
+Tally never updates itself without asking, and it makes no network requests on its own, except to show a quiz image that is a web address.
 
-- **Settings → About → Check for updates** asks GitHub for the latest release, only when you click it. If there is a newer version, Tally shows what changed and offers the right download for your computer. You can also turn on **Check for updates when Tally starts** (off by default).
-- To update, install the new version over the old one: run the new installer on Windows, drag the new Tally into Applications on a Mac and choose **Replace**, or replace the AppImage on Linux.
+- **Settings → About → Check for updates** asks GitHub for the latest release of [aditya-66s/tally-quizzer](https://github.com/aditya-66s/tally-quizzer/releases), only when you click it. If there is a newer version, Tally shows what changed. You can also turn on **Check for updates when Tally starts** (off by default).
+- **Windows, and Linux AppImage:** click **Update now**. Tally downloads the update, checks its SHA-512 against the release's `latest.yml`, and shows **Restart and update** when it is ready. Tally then closes, installs the new version in place and opens again; no installer to run. If you close Tally instead, it installs on the way out.
+- **macOS:** Apple only lets an app replace itself when it is signed with a paid Developer ID certificate, and Tally's Mac builds are ad-hoc signed. Tally offers the right `.dmg`; drag the new Tally into Applications and choose **Replace**.
+- **Coming from an older copy:** builds released before this change check the original project (`A1-X1/tally-quizzer`), not this one. Install one release from this repository by hand; from then on it checks here and updates itself.
+- While an update downloads, the updater may reach only this repository's release files on github.com (and GitHub's download servers it redirects to). At any other time those requests are blocked like every other.
 - Your data folder is never touched by installing. The first time a new version opens your data, Tally runs a **pre-upgrade check**: it saves a verified copy of `userdata.sqlite` to `backups/` (named `…-pre-upgrade.sqlite`), then updates the database for the new version if needed. If that update fails, Tally puts the copy back and leaves your data exactly as it was.
 - A database written by a newer version of Tally is never opened by an older one; Tally asks you to update instead.
 
@@ -272,7 +275,7 @@ You can still move to a new computer by hand: copy the `Tally Data` folder acros
 You need Node.js 22 or later and Git. Building the installers for an operating system must be done on that operating system.
 
 ```bash
-git clone https://github.com/A1-X1/tally-quizzer.git
+git clone https://github.com/aditya-66s/tally-quizzer.git
 ```
 
 ```bash

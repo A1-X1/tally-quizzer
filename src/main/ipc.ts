@@ -50,7 +50,7 @@ import { toCsv } from './csv/parse'
 import templateCsv from '../../samples/template.csv?raw'
 import exampleCsv from '../../samples/example_quiz.csv?raw'
 import { applyTitleBarTheme, isTrustedUrl } from './window'
-import { checkForUpdates, isOfferedDownload } from './updates'
+import { checkForUpdates, installUpdate, isOfferedDownload, startInAppUpdate, updateProgress } from './updates'
 import * as ai from './ai/service'
 import { aiSettings, forgetKey, loadKey, saveKey, setAiMarking, setModel } from './ai/keystore'
 import { verifyKey } from './ai/openrouter'
@@ -794,6 +794,9 @@ export function registerIpc(): void {
     if (!isOfferedDownload(req.url)) throw new UserError('That link was not offered by the update check.')
     await shell.openExternal(req.url)
   })
+  handle('updates:download', null, () => startInAppUpdate())
+  handle('updates:progress', null, () => updateProgress())
+  handle('updates:install', null, () => installUpdate())
   handle('updates:getAutoCheck', null, () => {
     if (!ctx.db) return false
     return ctx.db.prepare(`SELECT value FROM settings WHERE key = 'update_check_on_start'`).pluck().get() === '1'

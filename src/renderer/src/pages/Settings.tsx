@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { RestoreCheck, UpdateInfo } from '../../../shared/types'
+import type { RestoreCheck, UpdateInfo, UpdateProgress } from '../../../shared/types'
 import { Toggle } from '../components/ui'
 import { AiConnection } from '../components/AiSetup'
 import { ClaudeSettings } from '../components/Claude'
@@ -332,12 +332,86 @@ export function SettingsPage({ onDataChanged, section = null }: { onDataChanged:
   )
 }
 
+function InAppUpdate({
+  progress,
+  onStart,
+  onInstall
+}: {
+  progress: UpdateProgress | null
+  onStart: () => void
+  onInstall: () => void
+}) {
+  const state = progress?.state ?? 'idle'
+  if (state === 'ready') {
+    return (
+      <div className="update-inapp" role="status">
+        <p>
+          Tally <span className="num">{progress?.version}</span> is downloaded and checked. Restart to finish: Tally closes, installs it
+          and opens again. Your data is backed up first. If you just close Tally, it installs then instead.
+        </p>
+        <button type="button" className="btn btn-primary" onClick={onInstall} data-testid="install-update">
+          <Icon name="retry" size={16} /> Restart and update
+        </button>
+      </div>
+    )
+  }
+  if (state === 'downloading') {
+    const pct = Math.round(progress?.percent ?? 0)
+    return (
+      <div className="update-inapp" role="status" aria-live="polite">
+        <p>Downloading the update{progress?.version ? <> (<span className="num">{progress.version}</span>)</> : null}…</p>
+        <div className="update-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+          <span style={{ width: `${pct}%` }} />
+        </div>
+        <p className="faint small num">{pct}%</p>
+      </div>
+    )
+  }
+  return (
+    <div className="update-inapp">
+      {state === 'error' && progress?.error ? <ErrorNote>{progress.error}</ErrorNote> : null}
+      {state === 'idle' && progress?.error ? <p className="muted small">{progress.error}</p> : null}
+      <p className="muted small">Tally downloads the update, checks it, and installs it when you restart. No installer to run.</p>
+      <button type="button" className="btn btn-primary" onClick={onStart} data-testid="update-now">
+        <Icon name="download" size={16} /> {state === 'error' ? 'Try again' : 'Update now'}
+      </button>
+    </div>
+  )
+}
+
 export function UpdatePanel({ version }: { version: string }) {
   const [info, setInfo] = useState<UpdateInfo | null>(null)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { data: auto, reload } = useLoad(() => api('updates:getAutoCheck'), [])
+  const [progress, setProgress] = useState<UpdateProgress | null>(null)
   const toast = useToast()
+
+  // While an update downloads, ask the main process how far it has got.
+  useEffect(() => {
+    if (progress?.state !== 'downloading') return
+    const t = window.setInterval(() => {
+      api('updates:progress')
+        .then(setProgress)
+        .catch(() => undefined)
+    }, 400)
+    return () => window.clearInterval(t)
+  }, [progress?.state])
+
+  // Coming back to Settings mid-download picks up where it was.
+  useEffect(() => {
+    api('updates:progress')
+      .then((p) => (p.state === 'idle' ? null : setProgress(p)))
+      .catch(() => undefined)
+  }, [])
+
+  const updateNow = async (): Promise<void> => {
+    try {
+      setProgress(await api('updates:download'))
+    } catch (e) {
+      toast(errorMessage(e), 'bad')
+    }
+  }
 
   const check = async (): Promise<void> => {
     setChecking(true)
@@ -373,16 +447,21 @@ export function UpdatePanel({ version }: { version: string }) {
               {info.publishedAt ? <span className="faint small"> · released {fmtDate(info.publishedAt)}</span> : null}
             </p>
             {info.notes ? <pre className="update-notes">{info.notes}</pre> : null}
+            {info.inApp ? (
+              <InAppUpdate progress={progress} onStart={updateNow} onInstall={() => void api('updates:install').catch((e: unknown) => toast(errorMessage(e), 'bad'))} />
+            ) : null}
+            {info.inApp && progress?.state !== 'error' ? null : (
             <ol className="update-steps">
               <li>Download the new version and close Tally.</li>
               <li>Install it over this one: run the installer on Windows, replace the app in Applications on a Mac, or swap the AppImage on Linux.</li>
               <li>Open Tally. It backs up your data, updates it for the new version if needed, and carries on where you left off.</li>
             </ol>
+            )}
             <div className="row-actions">
               {info.download ? (
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className={info.inApp ? 'btn btn-ghost' : 'btn btn-primary'}
                   onClick={() => void api('updates:open', { url: info.download!.url }).catch((e: unknown) => toast(errorMessage(e), 'bad'))}
                 >
                   <Icon name="download" size={16} /> Download {info.download.name}{' '}

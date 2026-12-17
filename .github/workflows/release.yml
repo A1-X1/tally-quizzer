@@ -100,6 +100,9 @@ jobs:
             release/Tally-Setup-*.exe
             release/Tally-*.dmg
             release/Tally-*.AppImage
+            release/Tally-Setup-*.exe.blockmap
+            release/latest.yml
+            release/latest-linux.yml
           if-no-files-found: error
           retention-days: 7
 
@@ -127,10 +130,10 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match package.json version $v"; exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-      - name: Check all four release files are present
+      - name: Check all release files are present
         run: |
           v="${{ steps.v.outputs.version }}"
-          for f in "Tally-Setup-$v.exe" "Tally-$v-arm64.dmg" "Tally-$v-x64.dmg" "Tally-$v-x86_64.AppImage"; do
+          for f in "Tally-Setup-$v.exe" "Tally-Setup-$v.exe.blockmap" "Tally-$v-arm64.dmg" "Tally-$v-x64.dmg" "Tally-$v-x86_64.AppImage" latest.yml latest-linux.yml; do
             test -s "dist/$f" || { echo "Missing $f"; exit 1; }
           done
       - uses: softprops/action-gh-release@v2
@@ -152,8 +155,13 @@ jobs:
             | Linux (64-bit) | `Tally-${{ steps.v.outputs.version }}-x86_64.AppImage` |
 
             The installers are not signed with a paid certificate. See the README for the one-time steps to open Tally on Windows and macOS.
+
+            Already installed Tally from this repository on Windows or as an AppImage on Linux? Open Settings, choose Check for updates, then Update now: no installer to download. On a Mac, download the new .dmg.
           files: |
             dist/Tally-Setup-*.exe
+            dist/Tally-Setup-*.exe.blockmap
             dist/Tally-*.dmg
             dist/Tally-*.AppImage
+            dist/latest.yml
+            dist/latest-linux.yml
           fail_on_unmatched_files: true

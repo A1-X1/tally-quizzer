@@ -1,4 +1,5 @@
 import { net } from 'electron'
+import { REPO_URL } from '../../shared/api'
 
 export const OPENROUTER_API = 'https://openrouter.ai/api/v1/'
 
@@ -43,7 +44,7 @@ async function call(path: string, init: { method?: string; key?: string | null; 
         signal: ctrl.signal,
         headers: {
           'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://github.com/A1-X1/tally-quizzer',
+          'HTTP-Referer': REPO_URL,
           'X-Title': 'Tally',
           ...(init.key ? { Authorization: `Bearer ${init.key}` } : {})
         },
