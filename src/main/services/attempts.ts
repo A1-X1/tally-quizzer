@@ -1,6 +1,6 @@
 import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
-import { markQuestion, percentage, shuffle } from '../marking'
+import { markOptionMarks, markQuestion, markShortAnswer, percentage, shuffle, type MarkOutcome } from '../marking'
 import { blankMarking, markingTotal } from '../ai/mark'
 import {
   compareLabels,
@@ -277,19 +277,33 @@ function writtenReview(r: RawResponse): WrittenReview {
   return { modelAnswer: r.model_answer ?? '', markScheme: schemeOf(r), marking: markingOf(r) }
 }
 
+/** Mark an automatically marked (choice or short-answer) response. */
+function markAuto(r: RawResponse, opts: RawOption[], mode: 'strict' | 'partial'): MarkOutcome {
+  if (r.type === 'short') return markShortAnswer(r.written_answer ?? '', answersOf(r), r.marks)
+  const selected = parseIds(r.selected_option_ids_json)
+  if (opts.length > 0 && opts.every((o) => o.marks !== null)) {
+    return markOptionMarks(new Map(opts.map((o) => [o.id, o.marks ?? 0])), selected, r.marks)
+  }
+  return markQuestion(opts.filter((o) => o.is_correct === 1).map((o) => o.id), selected, r.marks, mode)
+}
+
+function optionMarksOf(opts: RawOption[]): Record<number, number> | null {
+  return opts.length > 0 && opts.every((o) => o.marks !== null) ? Object.fromEntries(opts.map((o) => [o.id, o.marks ?? 0])) : null
+}
+
 function feedbackFor(r: RawResponse, opts: RawOption[], mode: 'strict' | 'partial'): QuestionFeedback {
   if (r.type === 'written') {
     const m = markingOf(r)
     const total = m ? markingTotal(m) : 0
     return { correctOptionIds: [], marksAwarded: total, isCorrect: total >= r.marks, explanation: r.explanation, written: writtenReview(r) }
   }
-  const correct = opts.filter((o) => o.is_correct === 1).map((o) => o.id)
-  const outcome = markQuestion(correct, parseIds(r.selected_option_ids_json), r.marks, mode)
+  const outcome = markAuto(r, opts, mode)
   return {
-    correctOptionIds: correct,
+    correctOptionIds: opts.filter((o) => o.is_correct === 1).map((o) => o.id),
     marksAwarded: outcome.marksAwarded,
     isCorrect: outcome.isCorrect,
-    explanation: r.explanation
+    explanation: r.explanation,
+    ...(r.type === 'short' ? { acceptedAnswers: answersOf(r) } : { optionMarks: optionMarksOf(opts) })
   }
 }
 
@@ -443,9 +457,7 @@ export function submitAttempt(db: DB, id: number, now: string = nowIso()): void 
         upd.run(m && got >= r.marks ? 1 : 0, got, r.id)
         continue
       }
-      const opts = options.get(r.question_id) ?? []
-      const correct = opts.filter((o) => o.is_correct === 1).map((o) => o.id)
-      const out = markQuestion(correct, parseIds(r.selected_option_ids_json), r.marks, a.marking_mode)
+      const out = markAuto(r, options.get(r.question_id) ?? [], a.marking_mode)
       awarded += out.marksAwarded
       upd.run(out.isCorrect ? 1 : 0, out.marksAwarded, r.id)
     }
@@ -467,10 +479,10 @@ export function saveWritten(db: DB, attemptId: number, questionId: number, text:
   const a = loadAttempt(db, attemptId)
   requireInProgress(a)
   const r = loadResponse(db, attemptId, questionId)
-  if (r.type !== 'written') throw new UserError('That question is not a written question.')
+  if (r.type !== 'written' && r.type !== 'short') throw new UserError('That question does not take a typed answer.')
   if (r.revealed_at) throw new UserError('You have already checked this answer.', 'LOCKED')
   const previous = (r.written_answer ?? '').trim()
-  const next = text.slice(0, 8000)
+  const next = text.slice(0, r.type === 'short' ? 500 : 8000)
   const changed = previous !== '' && previous !== next.trim()
   db.prepare(
     `UPDATE responses SET written_answer = ?, answered_at = ?, answer_changes = answer_changes + ?,
@@ -628,13 +640,13 @@ export function getResult(db: DB, id: number): AttemptResult {
       selected,
       marksAwarded: r.marks_awarded ?? 0,
       isCorrect: r.is_correct === 1,
-      answered: r.type === 'written' ? !!(r.written_answer ?? '').trim() : selected.length > 0,
+      answered: r.type === 'written' || r.type === 'short' ? !!(r.written_answer ?? '').trim() : selected.length > 0,
       timeSpent: Math.round(r.time_spent_seconds),
       flagged: r.flagged === 1,
       visits: r.visit_count,
       answerChanges: r.answer_changes,
       firstAnswerSeconds: r.first_answer_seconds === null ? null : Math.round(r.first_answer_seconds),
-      writtenAnswer: r.type === 'written' ? (r.written_answer ?? '') : null,
+      writtenAnswer: r.type === 'written' || r.type === 'short' ? (r.written_answer ?? '') : null,
       written: r.type === 'written' ? writtenReview(r) : null,
       acceptedAnswers: r.type === 'short' ? answersOf(r) : null
     }
