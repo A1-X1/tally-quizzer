@@ -28,6 +28,11 @@ function answerAllCorrectly(db: Database.Database, attemptId: number, except: nu
       attempts.saveWritten(db, attemptId, q.id, answers[0])
       continue
     }
+    if (q.type === 'match') {
+      const letters = JSON.parse(db.prepare('SELECT match_json FROM questions WHERE id = ?').pluck().get(q.id) as string) as string[]
+      attempts.saveMatch(db, { attemptId, questionId: q.id, answer: letters.map((l) => q.options.find((o) => o.label === l)!.id) })
+      continue
+    }
     const correct = db
       .prepare('SELECT id FROM options WHERE question_id = ? AND is_correct = 1')
       .pluck()

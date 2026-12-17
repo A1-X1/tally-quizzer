@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { matchesAny } from '../../src/shared/answers'
 import { parseCsv, toCsv } from '../../src/main/csv/parse'
 import { normaliseForHash, suggestTitle, validateQuizCsv } from '../../src/main/csv/validate'
 import { csv, readSample } from './helpers'
@@ -75,7 +76,7 @@ describe('validateQuizCsv', () => {
   it('accepts the shipped template and example quiz', () => {
     const t = validateQuizCsv(readSample('template.csv'))
     expect(t.errors).toEqual([])
-    expect(t.questions.map((q) => q.type)).toEqual(['single', 'multi', 'multi', 'short'])
+    expect(t.questions.map((q) => q.type)).toEqual(['single', 'multi', 'multi', 'short', 'short', 'match'])
     expect(t.questions[2].options.map((o) => o.marks)).toEqual([5, -5, 5, -5])
     expect(t.questions[3].answers).toEqual(['16'])
     expect(t.questions[1]).toMatchObject({ type: 'multi', marks: 2, topic: 'Propositional logic' })
@@ -470,6 +471,46 @@ describe('shipped examples of the newer formats', () => {
     const b = validateQuizCsv(fs.readFileSync(path.join(dir, 'graphs.csv'), 'utf8'), { images })
     expect(b.errors).toEqual([])
     expect(b.imagePaths.sort()).toEqual([...images].sort())
+  })
+})
+
+describe('shipped example of the exam features', () => {
+  const v = validateQuizCsv(readSample('example_exam_features.csv'))
+  const byStart = (text: string) => v.questions.find((q) => q.prompt.startsWith(text))!
+
+  it('validates, with one worked example of each feature', () => {
+    expect(v.errors).toEqual([])
+    expect(v.questions.map((q) => q.type)).toEqual([
+      'short', 'short', 'single', 'single', 'match', 'short', 'short', 'short', 'short', 'short', 'multi', 'multi', 'multi', 'single'
+    ])
+    // A group of three sharing a trace table.
+    const trace = v.questions.filter((q) => q.group === 'trace')
+    expect(trace).toHaveLength(3)
+    expect(trace.every((q) => q.groupStem?.includes('| step | i | x after the step |'))).toBe(true)
+    // A proof block, and a match question.
+    expect(byStart("Which rule and lines").prompt).toContain('```proof')
+    expect(byStart('Match each symbol').items).toHaveLength(4)
+    // Each scoring mode.
+    expect(['All or nothing', 'Partial credit', 'Marks per option'].map((p) => byStart(p).scoring)).toEqual(['strict', 'moodle', 'custom'])
+    // Pins: E on the proof question, D and E on the quantifier one.
+    expect(byStart('Which is equivalent').options.map((o) => o.pinned)).toEqual([false, false, false, true, true])
+  })
+
+  it('its short answers accept what the explanations promise', () => {
+    const accepts = (start: string, input: string) => {
+      const q = byStart(start)
+      return matchesAny(input, q.answers ?? [], q.answerRules ?? null)
+    }
+    for (const x of ['B2', 'b2', '0xB2', 'B2h', 'B2₁₆', 'b2_16']) expect(accepts('Convert', x)).toBe(true)
+    expect(accepts('Convert', '178')).toBe(false)
+    expect(accepts('Write 44', '0010 1100')).toBe(true)
+    expect(accepts('Write 44', '101100')).toBe(false)
+    for (const x of ['73.5', '73.5 ns', '73.5ns', '73.54']) expect(accepts('A read takes', x)).toBe(true)
+    expect(accepts('A read takes', '73.5 ms')).toBe(false)
+    expect(accepts('Give $e^3$', '20.2')).toBe(true)
+    expect(accepts('Give $e^3$', '20.4')).toBe(false)
+    for (const x of ['~q -> ~p', '!q→!p', '¬q→¬p']) expect(accepts('Write the contrapositive', x)).toBe(true)
+    expect(accepts('Write the contrapositive', 'q -> p')).toBe(false)
   })
 })
 
