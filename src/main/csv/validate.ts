@@ -1,5 +1,7 @@
 import { MAX_QUESTIONS } from '../../shared/api'
+import { classifyImage, markdownImageSources } from '../../shared/assets'
 import {
+  labelIndex,
   optionLabel,
   type CsvIssue,
   type MarkPoint,
@@ -9,27 +11,41 @@ import {
 } from '../../shared/types'
 import { parseCsv } from './parse'
 
-export const REQUIRED_COLUMNS = [
-  'question',
-  'option_a',
-  'option_b',
-  'option_c',
-  'option_d',
-  'option_e',
-  'type',
-  'correct'
+export const REQUIRED_COLUMNS = ['question', 'type', 'correct'] as const
+export const OPTIONAL_COLUMNS = [
+  'marks',
+  'explanation',
+  'topic',
+  'image',
+  'option_marks',
+  'model_answer',
+  'mark_scheme'
 ] as const
-export const OPTIONAL_COLUMNS = ['marks', 'explanation', 'topic', 'model_answer', 'mark_scheme'] as const
-const KNOWN = new Set<string>([...REQUIRED_COLUMNS, ...OPTIONAL_COLUMNS])
-const OPTION_COLUMNS = ['option_a', 'option_b', 'option_c', 'option_d', 'option_e'] as const
+/** Option columns: option_a, option_b, … option_z, option_aa, … */
+const OPTION_COLUMN = /^option_([a-z]{1,2})$/
+const NAMED = new Set<string>([...REQUIRED_COLUMNS, ...OPTIONAL_COLUMNS])
+const KNOWN_FOR_SUGGESTIONS = [...REQUIRED_COLUMNS, 'option_a', 'option_b', 'option_c', 'option_d', 'option_e', ...OPTIONAL_COLUMNS]
 
 export const MAX_FIELD_LENGTH = 4000
 export const MAX_ERRORS = 200
+
+const TYPES_FIX = 'Write "single" (one answer), "multi" (several answers), "short" (a short typed answer, marked automatically) or "written" (a longer typed answer with a mark scheme).'
+
+export interface ValidateOptions {
+  /**
+   * Relative image paths that are available (from a .zip, or next to the CSV). A relative
+   * image is an error unless it is listed. 'any' accepts every relative path, for re-reading
+   * a quiz that has already been imported with its images.
+   */
+  images?: ReadonlySet<string> | 'any'
+}
 
 export interface QuizValidation {
   ok: boolean
   errors: CsvIssue[]
   questions: ParsedQuestion[]
+  /** Every relative image path the questions refer to. */
+  imagePaths: string[]
 }
 
 function levenshtein(a: string, b: string): number {
@@ -50,7 +66,7 @@ function levenshtein(a: string, b: string): number {
 function closestColumn(name: string): string | null {
   let best: string | null = null
   let bestScore = Infinity
-  for (const k of KNOWN) {
+  for (const k of KNOWN_FOR_SUGGESTIONS) {
     const d = levenshtein(name, k)
     if (d < bestScore) {
       bestScore = d
@@ -64,15 +80,24 @@ function normaliseHeader(h: string): string {
   return h.trim().toLowerCase().replace(/\s+/g, '_')
 }
 
+const optionColumn = (i: number): string => `option_${optionLabel(i).toLowerCase()}`
+
+/** A signed decimal number such as 5, -5, 2.5 or -0.5. */
+const SIGNED_NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)$/
+
+const fmt = (n: number): string => String(Math.round(n * 10000) / 10000)
+
 /**
  * Validate a whole quiz CSV without saving anything.
  * Collects every error it can find rather than stopping at the first.
  */
-export function validateQuizCsv(text: string): QuizValidation {
+export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizValidation {
   const errors: CsvIssue[] = []
+  const imagePaths = new Set<string>()
   const add = (issue: CsvIssue): void => {
     if (errors.length < MAX_ERRORS) errors.push(issue)
   }
+  const fail = (): QuizValidation => ({ ok: false, errors, questions: [], imagePaths: [] })
 
   if (text.includes('\u0000')) {
     add({
@@ -81,7 +106,7 @@ export function validateQuizCsv(text: string): QuizValidation {
       message: 'This file contains binary data, not text.',
       fix: 'Save the quiz from your spreadsheet as "CSV UTF-8 (comma delimited)" and import that file.'
     })
-    return { ok: false, errors, questions: [] }
+    return fail()
   }
 
   const parsed = parseCsv(text)
@@ -94,7 +119,7 @@ export function validateQuizCsv(text: string): QuizValidation {
       message: `${parsed.error.message} (starts on line ${parsed.error.line} of the file)`,
       fix: 'Make sure every field that starts with a double quote also ends with one, and write a literal quote inside a quoted field as two quotes ("").'
     })
-    return { ok: false, errors, questions: [] }
+    return fail()
   }
 
   const records = parsed.records
@@ -105,12 +130,14 @@ export function validateQuizCsv(text: string): QuizValidation {
       message: 'The file is empty.',
       fix: 'Start from the template in Help and add at least one question below the header row.'
     })
-    return { ok: false, errors, questions: [] }
+    return fail()
   }
 
   // ----- Header -----
   const header = records[0].fields.map(normaliseHeader)
   const index = new Map<string, number>()
+  /** Option column indexes (0 = option_a) present in the header. */
+  const optionIdx: number[] = []
   header.forEach((h, i) => {
     if (h === '') {
       add({
@@ -130,7 +157,9 @@ export function validateQuizCsv(text: string): QuizValidation {
       })
       return
     }
-    if (!KNOWN.has(h)) {
+    const opt = NAMED.has(h) ? null : OPTION_COLUMN.exec(h)
+    if (opt) optionIdx.push(labelIndex(opt[1]))
+    else if (!NAMED.has(h)) {
       const near = closestColumn(h)
       add({
         row: 1,
@@ -138,7 +167,7 @@ export function validateQuizCsv(text: string): QuizValidation {
         message: `"${h}" is not a column Tally understands.`,
         fix: near
           ? `Did you mean "${near}"? Rename the header, or delete the column.`
-          : `Delete this column. Allowed columns are: ${[...REQUIRED_COLUMNS, ...OPTIONAL_COLUMNS].join(', ')}.`
+          : `Delete this column. Allowed columns are: ${REQUIRED_COLUMNS.join(', ')}, option_a, option_b, … (as many options as you need), ${OPTIONAL_COLUMNS.join(', ')}.`
       })
     }
     index.set(h, i)
@@ -149,12 +178,25 @@ export function validateQuizCsv(text: string): QuizValidation {
       row: 1,
       column: m,
       message: `The required column "${m}" is missing.`,
-      fix: `Add a "${m}" column. The header row must contain: ${REQUIRED_COLUMNS.join(',')}.`
+      fix: `Add a "${m}" column. The header row must contain question, type and correct, plus option_a, option_b, … for multiple-choice questions.`
     })
   }
-  if (missing.length > 0 || errors.length > 0) {
-    return { ok: false, errors, questions: [] }
+  // Option columns must run option_a, option_b, … with no letter skipped.
+  const optionCount = optionIdx.length
+  const present = new Set(optionIdx)
+  for (const i of [...optionIdx].sort((a, b) => a - b)) {
+    if (i < optionCount) continue
+    let gap = 0
+    while (present.has(gap)) gap++
+    add({
+      row: 1,
+      column: optionColumn(i),
+      message: `The column "${optionColumn(i)}" skips a letter: there is no "${optionColumn(gap)}" column.`,
+      fix: `Option columns must run option_a, option_b, option_c, … without a gap. Add an "${optionColumn(gap)}" column (it can be empty), or rename this one.`
+    })
   }
+  if (missing.length > 0 || errors.length > 0) return fail()
+  const optionColumns = Array.from({ length: optionCount }, (_, i) => optionColumn(i))
 
   const get = (fields: string[], col: string): string => {
     const i = index.get(col)
@@ -179,7 +221,7 @@ export function validateQuizCsv(text: string): QuizValidation {
       message: `The file has ${dataRecords.length} questions; the limit is ${MAX_QUESTIONS}.`,
       fix: 'Split the questions into several smaller quizzes.'
     })
-    return { ok: false, errors, questions: [] }
+    return fail()
   }
 
   dataRecords.forEach((rec, idx) => {
@@ -222,11 +264,11 @@ export function validateQuizCsv(text: string): QuizValidation {
 
     const typeRaw = get(f, 'type').toLowerCase()
     let type: QuestionType | null = null
-    if (typeRaw === 'single' || typeRaw === 'multi' || typeRaw === 'written') type = typeRaw
-    else if (typeRaw === '') err('type', 'The type is empty.', 'Write "single" (one answer), "multi" (several answers) or "written" (a typed answer).')
-    else err('type', `"${get(f, 'type')}" is not a valid type.`, 'Use "single", "multi" or "written".')
+    if (typeRaw === 'single' || typeRaw === 'multi' || typeRaw === 'written' || typeRaw === 'short') type = typeRaw
+    else if (typeRaw === '') err('type', 'The type is empty.', TYPES_FIX)
+    else err('type', `"${get(f, 'type')}" is not a valid type.`, 'Use "single", "multi", "short" or "written".')
 
-    const optionTexts = OPTION_COLUMNS.map((c) => get(f, c))
+    const optionTexts = optionColumns.map((c) => get(f, c))
     const marksRaw = index.has('marks') ? get(f, 'marks') : ''
     let marks: number | null = null
     if (marksRaw !== '') {
@@ -241,15 +283,69 @@ export function validateQuizCsv(text: string): QuizValidation {
     }
     const explanation = index.has('explanation') ? get(f, 'explanation') || null : null
     const topic = index.has('topic') ? get(f, 'topic') || null : null
+    const optionMarksRaw = index.has('option_marks') ? get(f, 'option_marks') : ''
+
+    // ----- Images: the image column, and Markdown images in any text -----
+    const checkImage = (column: string, src: string, inText: boolean): void => {
+      const c = classifyImage(src)
+      const what = inText ? `The image "${src}" in ${column}` : `The image "${src}"`
+      if (c.kind === 'invalid') {
+        err(column, `${what} ${c.reason}.`, 'Use a web address starting with https://, or a path relative to the CSV such as images/figure1.png.')
+        return
+      }
+      if (c.kind !== 'path') return
+      imagePaths.add(c.path)
+      const available = opts.images
+      if (available === 'any' || available?.has(c.path)) return
+      if (!available) {
+        err(
+          column,
+          `${what} is a file next to the CSV, but this import has no images with it.`,
+          'Import a .zip that holds the CSV and its images folder, or use Choose file so Tally can read the images from beside the CSV. A web address (https://…) also works.'
+        )
+        return
+      }
+      const near = [...available].find((p) => p.toLowerCase() === c.path.toLowerCase())
+      err(
+        column,
+        `${what} was not found${available.size ? ' among the images that came with the CSV' : ': no images came with the CSV'}.`,
+        near
+          ? `Did you mean "${near}"? Paths are case-sensitive.`
+          : 'Check the path is relative to the CSV (for example images/figure1.png) and that the file is in the .zip or the folder.'
+      )
+    }
+    const image = index.has('image') ? get(f, 'image') || null : null
+    if (image) {
+      if (/^!\[/.test(image)) {
+        const srcs = markdownImageSources(image)
+        if (srcs.length === 1) checkImage('image', srcs[0], false)
+        else err('image', 'The image column holds Markdown rather than a single address.', 'Put just the address or path in "image", such as images/figure1.png.')
+      } else checkImage('image', image, false)
+    }
+    const textColumns: [string, string][] = [['question', prompt], ...optionColumns.map((c, i): [string, string] => [c, optionTexts[i]])]
+    if (explanation) textColumns.push(['explanation', explanation])
+    for (const [col, t] of textColumns) for (const src of markdownImageSources(t)) checkImage(col, src, true)
+    const imageOut = (): string | null => {
+      if (!image) return null
+      const srcs = /^!\[/.test(image) ? markdownImageSources(image) : [image]
+      return srcs[0] ?? null
+    }
+
+    const noOptions = (kind: string, fixType: string): void => {
+      const filled = optionColumns.filter((_, i) => optionTexts[i] !== '')
+      if (filled.length > 0) {
+        err(filled[0], `${kind} questions do not have options.`, `Leave the option columns empty for a ${fixType} question, or change its type to "single" or "multi".`)
+      }
+      if (optionMarksRaw !== '') {
+        err('option_marks', `${kind} questions do not use option_marks.`, 'Leave "option_marks" empty for this question; give its marks in "marks".')
+      }
+    }
 
     // ----- Written questions -----
     if (type === 'written') {
-      const filled = OPTION_COLUMNS.filter((_, i) => optionTexts[i] !== '')
-      if (filled.length > 0) {
-        err(filled[0], 'Written questions do not have options.', 'Leave option_a to option_e empty for a written question, or change its type to "single" or "multi".')
-      }
+      noOptions('Written', 'written')
       if (get(f, 'correct') !== '') {
-        err('correct', 'Written questions do not use the "correct" column.', 'Leave "correct" empty and put the expected answer in "model_answer" and the marking points in "mark_scheme".')
+        err('correct', 'Written questions do not use the "correct" column.', 'Leave "correct" empty and put the expected answer in "model_answer" and the marking points in "mark_scheme". For an answer that is marked right or wrong automatically, use type "short".')
       }
       const modelAnswer = index.has('model_answer') ? get(f, 'model_answer') : ''
       if (!index.has('model_answer') || modelAnswer === '') {
@@ -277,23 +373,63 @@ export function validateQuizCsv(text: string): QuizValidation {
           topic,
           modelAnswer,
           markScheme: scheme.points,
-          image: null,
+          image: imageOut(),
           options: []
         })
       }
       return
     }
 
-    // ----- Choice questions -----
-    OPTION_COLUMNS.forEach((c, i) => {
-      if (optionTexts[i] === '') {
-        err(
-          c,
-          `Option ${optionLabel(i)} is empty.`,
-          'Every multiple-choice question needs exactly five non-empty options. Add a plausible distractor.'
-        )
+    // ----- Short-answer questions -----
+    if (type === 'short') {
+      noOptions('Short-answer', 'short-answer')
+      for (const col of ['model_answer', 'mark_scheme'] as const) {
+        if (index.has(col) && get(f, col) !== '') {
+          err(col, `Short-answer questions do not use "${col}".`, 'Put every accepted answer in "correct", separated by semicolons. For a longer answer marked against a mark scheme, use type "written".')
+        }
       }
+      const correctRaw = get(f, 'correct')
+      const answers: string[] = []
+      if (correctRaw === '') {
+        err('correct', 'No accepted answer is given.', 'Write the answer in "correct", for example 145152. Separate several accepted answers with semicolons: 0.5;1/2.')
+      } else {
+        const parts = correctRaw.split(';').map((p) => p.trim())
+        if (parts.some((p) => p === '')) {
+          err('correct', `"${correctRaw}" has an empty answer.`, 'Remove the extra semicolon, for example 0.5;1/2 rather than 0.5;;1/2.')
+        }
+        for (const p of parts) if (p !== '' && !answers.some((a) => a.toLowerCase() === p.toLowerCase())) answers.push(p)
+      }
+      if (rowOk) {
+        questions.push({ row, prompt, type, marks: marks ?? 1, explanation, topic, answers, image: imageOut(), options: [] })
+      }
+      return
+    }
+
+    // ----- Choice questions -----
+    // Options run from option_a to the last filled one; trailing empty columns are fine.
+    let count = 0
+    optionTexts.forEach((t, i) => {
+      if (t !== '') count = i + 1
     })
+    for (let i = 0; i < count; i++) {
+      if (optionTexts[i] !== '') continue
+      const next = optionTexts.findIndex((t, j) => j > i && t !== '')
+      err(
+        optionColumns[i],
+        `Option ${optionLabel(i)} is empty, but option ${optionLabel(next)} after it is filled in.`,
+        `Fill in option ${optionLabel(i)}, or move the later options up so the options have no gaps.`
+      )
+    }
+    if (count < 2) {
+      const col = optionCount === 0 ? 'option_a' : optionColumns[Math.min(count, optionCount - 1)]
+      err(
+        optionCount < 2 ? null : col,
+        count === 0 ? 'This multiple-choice question has no options.' : 'This multiple-choice question has only one option.',
+        optionCount < 2
+          ? 'Add option_a and option_b columns (and more if you need them) and fill in at least two options, or change the type to "short".'
+          : 'Fill in at least two options, starting with option_a, or change the type to "short".'
+      )
+    }
     const seen = new Map<string, number>()
     optionTexts.forEach((t, i) => {
       if (t === '') return
@@ -301,7 +437,7 @@ export function validateQuizCsv(text: string): QuizValidation {
       const prev = seen.get(key)
       if (prev !== undefined) {
         err(
-          OPTION_COLUMNS[i],
+          optionColumns[i],
           `Option ${optionLabel(i)} is the same as option ${optionLabel(prev)} ("${t}").`,
           'Options within a question must be distinct. Replace one of them.'
         )
@@ -312,12 +448,14 @@ export function validateQuizCsv(text: string): QuizValidation {
 
     const correctRaw = get(f, 'correct')
     const letters: OptionLabel[] = []
+    const lastLetter = optionLabel(Math.max(count, 1) - 1)
+    const lettersHint = count >= 2 ? `the letters A to ${lastLetter}, one for each filled-in option` : 'the letters of the filled-in options'
     let correctOk = true
     if (correctRaw === '') {
       correctOk = false
       err('correct', 'No correct answer is given.', 'Write the letter of the correct option, for example C, or A;C;E for several.')
     } else {
-      if (/[,|/]/.test(correctRaw) || /[a-e]\s+[a-e]/i.test(correctRaw)) {
+      if (/[,|/]/.test(correctRaw) || /[a-z]\s+[a-z]/i.test(correctRaw)) {
         correctOk = false
         err('correct', `"${correctRaw}" uses the wrong separator.`, 'Separate several letters with semicolons, for example A;C;E.')
       } else {
@@ -328,17 +466,23 @@ export function validateQuizCsv(text: string): QuizValidation {
             err('correct', `"${correctRaw}" has an empty entry.`, 'Remove the extra semicolon, for example A;C rather than A;;C.')
             break
           }
-          if (!['A', 'B', 'C', 'D', 'E'].includes(p)) {
+          const li = labelIndex(p)
+          if (li < 0 || li >= optionCount) {
             correctOk = false
-            err('correct', `"${p}" is not an option letter.`, 'Use only the letters A, B, C, D and E.')
+            err('correct', `"${p}" is not an option letter.`, `Use only ${lettersHint}.`)
             continue
           }
-          if (letters.includes(p as OptionLabel)) {
+          if (li >= count || optionTexts[li] === '') {
+            correctOk = false
+            err('correct', `"${p}" points to option ${p}, which is empty.`, `Fill in option ${p}, or use only ${lettersHint}.`)
+            continue
+          }
+          if (letters.includes(p)) {
             correctOk = false
             err('correct', `The letter ${p} is listed twice.`, 'List each correct letter once.')
             continue
           }
-          letters.push(p as OptionLabel)
+          letters.push(p)
         }
       }
       if (correctOk && type === 'single' && letters.length !== 1) {
@@ -350,6 +494,43 @@ export function validateQuizCsv(text: string): QuizValidation {
       }
     }
 
+    // ----- Per-option marks -----
+    let optionMarks: number[] | null = null
+    if (optionMarksRaw !== '' && count >= 2) {
+      const parts = optionMarksRaw.split(';').map((p) => p.trim())
+      const bad = parts.filter((p) => !SIGNED_NUMBER.test(p))
+      if (bad.length > 0) {
+        err(
+          'option_marks',
+          bad[0] === '' ? `"${optionMarksRaw}" has an empty entry.` : `"${bad[0]}" is not a number.`,
+          'Give one number per option, separated by semicolons, in option order. Use a minus sign for marks lost, for example 5;5;-5;-5.'
+        )
+      } else if (parts.length !== count) {
+        err(
+          'option_marks',
+          `"${optionMarksRaw}" gives ${parts.length} ${parts.length === 1 ? 'mark' : 'marks'}, but the question has ${count} options (A to ${lastLetter}).`,
+          `Give exactly one mark per option, in order A to ${lastLetter}, separated by semicolons.`
+        )
+      } else if (parts.map(Number).some((n) => Math.abs(n) > 1000)) {
+        err('option_marks', 'A per-option mark is beyond the limit of 1000.', 'Use smaller numbers.')
+      } else {
+        optionMarks = parts.map(Number)
+        // The most a student can score: every positive option for multi, the best one for single.
+        const best = type === 'single' ? Math.max(0, ...optionMarks) : optionMarks.filter((n) => n > 0).reduce((a, b) => a + b, 0)
+        if (best <= 0) {
+          err('option_marks', 'None of the per-option marks is positive, so this question can never score.', 'Give the correct options a positive mark, for example 5;5;-5;-5.')
+        } else if (marks !== null && marks > best + 1e-9) {
+          err(
+            'marks',
+            `The marks (${fmt(marks)}) are more than this question can score from option_marks (${fmt(best)}).`,
+            `Lower "marks" to ${fmt(best)} or less, raise the per-option marks, or leave "marks" empty to use ${fmt(best)}.`
+          )
+        } else if (marks === null) {
+          marks = best
+        }
+      }
+    }
+
     if (rowOk && type) {
       questions.push({
         row,
@@ -358,12 +539,12 @@ export function validateQuizCsv(text: string): QuizValidation {
         marks: marks ?? 1,
         explanation,
         topic,
-        image: null,
-        options: optionTexts.map((text, i) => ({
+        image: imageOut(),
+        options: optionTexts.slice(0, count).map((t, i) => ({
           label: optionLabel(i),
-          text,
+          text: t,
           isCorrect: letters.includes(optionLabel(i)),
-          marks: null
+          marks: optionMarks ? optionMarks[i] : null
         }))
       })
     }
@@ -378,8 +559,10 @@ export function validateQuizCsv(text: string): QuizValidation {
     }
   }
 
-  return { ok: errors.length === 0, errors, questions: errors.length === 0 ? questions : [] }
+  const ok = errors.length === 0
+  return { ok, errors, questions: ok ? questions : [], imagePaths: ok ? [...imagePaths] : [] }
 }
+
 
 /**
  * Parse a mark scheme written as "[2] First point; [1] Second point".
