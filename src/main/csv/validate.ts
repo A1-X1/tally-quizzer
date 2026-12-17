@@ -1,8 +1,12 @@
 import { MAX_QUESTIONS } from '../../shared/api'
+import { parseAnswerSpec, parseRules } from '../../shared/answers'
 import { classifyImage, markdownImageSources } from '../../shared/assets'
+import { splitList } from '../../shared/lists'
 import {
   labelIndex,
   optionLabel,
+  parseScoringWord,
+  type MarkingMode,
   type CsvIssue,
   type MarkPoint,
   type OptionLabel,
@@ -18,6 +22,13 @@ export const OPTIONAL_COLUMNS = [
   'topic',
   'image',
   'option_marks',
+  'scoring',
+  'group',
+  'group_stem',
+  'option_feedback',
+  'pin',
+  'items',
+  'answer_rules',
   'model_answer',
   'mark_scheme'
 ] as const
@@ -29,7 +40,34 @@ const KNOWN_FOR_SUGGESTIONS = [...REQUIRED_COLUMNS, 'option_a', 'option_b', 'opt
 export const MAX_FIELD_LENGTH = 4000
 export const MAX_ERRORS = 200
 
-const TYPES_FIX = 'Write "single" (one answer), "multi" (several answers), "short" (a short typed answer, marked automatically) or "written" (a longer typed answer with a mark scheme).'
+const TYPES_FIX = 'Write "single" (one answer), "multi" (several answers), "match" (match each item to an option), "short" (a short typed answer, marked automatically) or "written" (a longer typed answer with a mark scheme).'
+
+const RULES_FIX =
+  'Rules go after the answer or in "answer_rules": tol=0.05 or tol=1% (tolerance), unit=ns, base=16, zeros=keep, logic. For example: 73.5 tol=0.05;  B2 base=16;  p ∨ q logic.'
+
+const SCORING_FIX = 'Write all_or_nothing, partial (Moodle-style: a share for each right tick, minus a share for each wrong one) or custom (the marks in option_marks), or leave it empty to use the quiz\'s scoring.'
+
+/**
+ * Which other options an option's text refers to by letter ("Both A and C", "Options A, B or
+ * D"), and whether it refers to the others by position ("None of the above", "None of the
+ * other answers"). Such options, and the options they name, keep their place when shuffled.
+ */
+export function letterReferences(text: string, count: number): { refs: number[]; positional: boolean } {
+  const positional =
+    /\b(?:all|none|both|neither|either|any|each)\s+of\s+(?:the\s+)?(?:above|below|preceding|previous|others?|other\s+(?:answers|options|choices|statements))\b/i.test(text) ||
+    /\bnone\s+of\s+these\b/i.test(text) ||
+    /\b(?:all|none)\s+(?:the\s+)?above\b/i.test(text)
+  const refs = new Set<number>()
+  const take = (list: string): void => {
+    for (const l of list.match(/\b[A-Z]{1,2}\b/g) ?? []) {
+      const i = labelIndex(l)
+      if (i >= 0 && i < count) refs.add(i)
+    }
+  }
+  for (const m of text.matchAll(/\b(?:options?|answers?|choices?|statements?)\s+((?:[A-Z]{1,2})(?:\s*(?:,|and|or|&|\/)\s*[A-Z]{1,2})*)\b/g)) take(m[1])
+  for (const m of text.matchAll(/\b([A-Z]{1,2}(?:\s*,\s*[A-Z]{1,2})*\s*(?:,\s*)?(?:and|or|&)\s*[A-Z]{1,2})\b/g)) take(m[1])
+  return { refs: [...refs].sort((a, b) => a - b), positional }
+}
 
 export interface ValidateOptions {
   /**
@@ -205,6 +243,8 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
 
   // ----- Rows -----
   const questions: ParsedQuestion[] = []
+  /** Every row's group and stem, valid or not, to check groups are contiguous and agree. */
+  const groupRows: { row: number; key: string | null; stem: string | null }[] = []
   const dataRecords = records.slice(1)
   if (dataRecords.length === 0) {
     add({
@@ -264,9 +304,9 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
 
     const typeRaw = get(f, 'type').toLowerCase()
     let type: QuestionType | null = null
-    if (typeRaw === 'single' || typeRaw === 'multi' || typeRaw === 'written' || typeRaw === 'short') type = typeRaw
+    if (typeRaw === 'single' || typeRaw === 'multi' || typeRaw === 'written' || typeRaw === 'short' || typeRaw === 'match') type = typeRaw
     else if (typeRaw === '') err('type', 'The type is empty.', TYPES_FIX)
-    else err('type', `"${get(f, 'type')}" is not a valid type.`, 'Use "single", "multi", "short" or "written".')
+    else err('type', `"${get(f, 'type')}" is not a valid type.`, 'Use "single", "multi", "match", "short" or "written".')
 
     const optionTexts = optionColumns.map((c) => get(f, c))
     const marksRaw = index.has('marks') ? get(f, 'marks') : ''
@@ -284,6 +324,26 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
     const explanation = index.has('explanation') ? get(f, 'explanation') || null : null
     const topic = index.has('topic') ? get(f, 'topic') || null : null
     const optionMarksRaw = index.has('option_marks') ? get(f, 'option_marks') : ''
+    const feedbackRaw = index.has('option_feedback') ? get(f, 'option_feedback') : ''
+    const pinRaw = index.has('pin') ? get(f, 'pin') : ''
+    const itemsRaw = index.has('items') ? get(f, 'items') : ''
+    const rulesRaw = index.has('answer_rules') ? get(f, 'answer_rules') : ''
+
+    // ----- Scoring mode for this question -----
+    const scoringRaw = index.has('scoring') ? get(f, 'scoring') : ''
+    let scoring: MarkingMode | null = null
+    if (scoringRaw !== '') {
+      scoring = parseScoringWord(scoringRaw)
+      if (!scoring) err('scoring', `"${scoringRaw}" is not a scoring mode.`, SCORING_FIX)
+    }
+
+    // ----- Groups that share a stem -----
+    const group = index.has('group') ? get(f, 'group') || null : null
+    const groupStem = index.has('group_stem') ? get(f, 'group_stem') || null : null
+    groupRows.push({ row, key: group, stem: groupStem })
+    if (groupStem && !group) {
+      err('group_stem', 'This row has a group stem but no group.', 'Put a name in "group" (for example trace1) on every row that shares this stem, or move the stem into the question.')
+    }
 
     // ----- Images: the image column, and Markdown images in any text -----
     const checkImage = (column: string, src: string, inText: boolean): void => {
@@ -324,6 +384,9 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
     }
     const textColumns: [string, string][] = [['question', prompt], ...optionColumns.map((c, i): [string, string] => [c, optionTexts[i]])]
     if (explanation) textColumns.push(['explanation', explanation])
+    if (groupStem) textColumns.push(['group_stem', groupStem])
+    if (feedbackRaw) textColumns.push(['option_feedback', feedbackRaw])
+    if (itemsRaw) textColumns.push(['items', itemsRaw])
     for (const [col, t] of textColumns) for (const src of markdownImageSources(t)) checkImage(col, src, true)
     const imageOut = (): string | null => {
       if (!image) return null
@@ -339,6 +402,17 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
       if (optionMarksRaw !== '') {
         err('option_marks', `${kind} questions do not use option_marks.`, 'Leave "option_marks" empty for this question; give its marks in "marks".')
       }
+      if (feedbackRaw !== '') {
+        err('option_feedback', `${kind} questions have no options to give feedback on.`, 'Leave "option_feedback" empty, and put any feedback in "explanation".')
+      }
+      if (pinRaw !== '') err('pin', `${kind} questions have no options to pin.`, 'Leave "pin" empty for this question.')
+      if (itemsRaw !== '') err('items', `Only matching questions use "items".`, 'Leave "items" empty, or change the type to "match".')
+      if (scoring) {
+        err('scoring', `${kind} questions are not scored by a scoring mode.`, kind === 'Written' ? 'Leave "scoring" empty; written answers are marked against the mark scheme.' : 'Leave "scoring" empty; a short answer is either right (full marks) or wrong (0).')
+      }
+    }
+    if (type !== 'short' && rulesRaw !== '') {
+      err('answer_rules', 'Only short-answer questions use "answer_rules".', 'Leave "answer_rules" empty, or change the type to "short".')
     }
 
     // ----- Written questions -----
@@ -373,6 +447,8 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
           topic,
           modelAnswer,
           markScheme: scheme.points,
+          group,
+          groupStem,
           image: imageOut(),
           options: []
         })
@@ -393,14 +469,26 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
       if (correctRaw === '') {
         err('correct', 'No accepted answer is given.', 'Write the answer in "correct", for example 145152. Separate several accepted answers with semicolons: 0.5;1/2.')
       } else {
-        const parts = correctRaw.split(';').map((p) => p.trim())
+        const parts = splitList(correctRaw)
         if (parts.some((p) => p === '')) {
           err('correct', `"${correctRaw}" has an empty answer.`, 'Remove the extra semicolon, for example 0.5;1/2 rather than 0.5;;1/2.')
         }
         for (const p of parts) if (p !== '' && !answers.some((a) => a.toLowerCase() === p.toLowerCase())) answers.push(p)
       }
+      const rules = parseRules(rulesRaw)
+      if (rules.error) {
+        err('answer_rules', `In "${rulesRaw}", ${rules.error}.`, RULES_FIX)
+      } else {
+        for (const a of answers) {
+          const { error } = parseAnswerSpec(a, rules.rules)
+          if (error) {
+            err('correct', `In the accepted answer "${a}", ${error}.`, RULES_FIX)
+            break
+          }
+        }
+      }
       if (rowOk) {
-        questions.push({ row, prompt, type, marks: marks ?? 1, explanation, topic, answers, image: imageOut(), options: [] })
+        questions.push({ row, prompt, type, marks: marks ?? 1, explanation, topic, answers, answerRules: rulesRaw || null, group, groupStem, image: imageOut(), options: [] })
       }
       return
     }
@@ -446,9 +534,86 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
       }
     })
 
+    const lastLetter = optionLabel(Math.max(count, 1) - 1)
+
+    // ----- Option feedback (choice and matching questions) -----
+    let feedback: string[] | null = null
+    if (feedbackRaw !== '' && count >= 2) {
+      const parts = splitList(feedbackRaw)
+      if (parts.length !== count) {
+        err(
+          'option_feedback',
+          `"${feedbackRaw}" gives ${parts.length} ${parts.length === 1 ? 'entry' : 'entries'}, but the question has ${count} options (A to ${lastLetter}).`,
+          `Give one entry per option, in order A to ${lastLetter}, separated by semicolons. Leave an entry empty for no feedback (A;;C), and write \\; for a semicolon inside an entry.`
+        )
+      } else feedback = parts
+    }
+
+    // ----- Matching questions -----
+    if (type === 'match') {
+      if (optionMarksRaw !== '') err('option_marks', 'Matching questions do not use option_marks.', 'Leave "option_marks" empty; each item is an equal share of the marks.')
+      if (pinRaw !== '') err('pin', 'Matching questions do not pin options.', 'Leave "pin" empty; the choices are listed in CSV order.')
+      if (scoring === 'custom') err('scoring', 'Matching questions cannot use custom scoring.', 'Use all_or_nothing or partial (a share for each item matched right), or leave "scoring" empty.')
+      const items = itemsRaw === '' ? [] : splitList(itemsRaw)
+      if (!index.has('items') || itemsRaw === '') {
+        err('items', 'A matching question needs items to match.', 'List the items in "items", separated by semicolons, for example: Mitochondrion;Ribosome;Nucleus. The options are the choices each item is matched to.')
+      } else if (items.some((t) => t === '')) {
+        err('items', `"${itemsRaw}" has an empty item.`, 'Remove the extra semicolon. Write \\; for a semicolon inside an item.')
+      }
+      const correctRaw = get(f, 'correct')
+      const matches: OptionLabel[] = new Array<OptionLabel>(items.length).fill('')
+      const MATCH_FIX = `Write item:letter pairs separated by semicolons, one for every item, such as 1:B;2:A;3:${lastLetter}.`
+      if (correctRaw === '') {
+        err('correct', 'No matches are given.', MATCH_FIX)
+      } else if (items.length > 0) {
+        for (const part of correctRaw.split(';').map((p) => p.trim())) {
+          const m = /^(\d+)\s*[:=]\s*([A-Za-z]{1,2})$/.exec(part)
+          if (!m) {
+            err('correct', `"${part}" is not an item:letter pair.`, MATCH_FIX)
+            continue
+          }
+          const item = Number(m[1])
+          const letter = m[2].toUpperCase()
+          const li = labelIndex(letter)
+          if (item < 1 || item > items.length) err('correct', `Item ${item} does not exist; there ${items.length === 1 ? 'is 1 item' : `are ${items.length} items`}.`, MATCH_FIX)
+          else if (matches[item - 1]) err('correct', `Item ${item} is matched twice.`, 'Give each item one letter.')
+          else if (li < 0 || li >= count) err('correct', `"${letter}" is not one of the options (A to ${lastLetter}).`, MATCH_FIX)
+          else matches[item - 1] = letter
+        }
+        const missingItems = matches.map((l, i) => (l ? 0 : i + 1)).filter(Boolean)
+        if (missingItems.length > 0 && rowOk) {
+          err('correct', `No match is given for item${missingItems.length === 1 ? '' : 's'} ${missingItems.join(', ')}.`, MATCH_FIX)
+        }
+      }
+      if (rowOk) {
+        questions.push({
+          row,
+          prompt,
+          type,
+          marks: marks ?? items.length,
+          explanation,
+          topic,
+          scoring,
+          group,
+          groupStem,
+          items,
+          matches,
+          image: imageOut(),
+          options: optionTexts.slice(0, count).map((t, i) => ({
+            label: optionLabel(i),
+            text: t,
+            isCorrect: matches.includes(optionLabel(i)),
+            marks: null,
+            feedback: feedback?.[i] || null,
+            pinned: false
+          }))
+        })
+      }
+      return
+    }
+
     const correctRaw = get(f, 'correct')
     const letters: OptionLabel[] = []
-    const lastLetter = optionLabel(Math.max(count, 1) - 1)
     const lettersHint = count >= 2 ? `the letters A to ${lastLetter}, one for each filled-in option` : 'the letters of the filled-in options'
     let correctOk = true
     if (correctRaw === '') {
@@ -531,6 +696,32 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
       }
     }
 
+    if (scoring === 'custom' && optionMarksRaw === '') {
+      err('scoring', 'Custom scoring needs per-option marks.', 'Fill in "option_marks" with one mark per option (for example 5;5;-5;-5), or choose all_or_nothing or partial.')
+    } else if (scoring && scoring !== 'custom' && optionMarksRaw !== '') {
+      err('option_marks', `option_marks are only used with custom scoring, but this question's scoring is ${scoringRaw}.`, 'Clear "option_marks", or set "scoring" to custom (or leave it empty).')
+    }
+
+    // ----- Pinned options -----
+    const pinned = new Set<number>()
+    if (pinRaw !== '' && count >= 2) {
+      for (const part of splitList(pinRaw)) {
+        const p = part.toUpperCase()
+        const li = labelIndex(p)
+        if (p === '' || li < 0) err('pin', `"${part || pinRaw}" is not an option letter.`, `List the letters of options that must stay in place, separated by semicolons, such as E or D;E (A to ${lastLetter}).`)
+        else if (li >= count) err('pin', `"${p}" points to option ${p}, which is empty.`, `Use only the letters A to ${lastLetter}.`)
+        else pinned.add(li)
+      }
+    }
+    // Options that name other options by letter, or by position, keep their meaning only in place.
+    optionTexts.slice(0, count).forEach((t, i) => {
+      const r = letterReferences(t, count)
+      if (r.positional || r.refs.length > 0) {
+        pinned.add(i)
+        for (const j of r.refs) pinned.add(j)
+      }
+    })
+
     if (rowOk && type) {
       questions.push({
         row,
@@ -539,16 +730,58 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
         marks: marks ?? 1,
         explanation,
         topic,
+        scoring,
+        group,
+        groupStem,
         image: imageOut(),
         options: optionTexts.slice(0, count).map((t, i) => ({
           label: optionLabel(i),
           text: t,
           isCorrect: letters.includes(optionLabel(i)),
-          marks: optionMarks ? optionMarks[i] : null
+          marks: optionMarks ? optionMarks[i] : null,
+          feedback: feedback?.[i] || null,
+          pinned: pinned.has(i)
         }))
       })
     }
   })
+
+  // ----- Groups: their rows sit together, and agree on one stem -----
+  const groupStart = new Map<string, { first: number; last: number; stem: string | null; stemRow: number | null }>()
+  groupRows.forEach((g, i) => {
+    if (!g.key) return
+    const seen = groupStart.get(g.key)
+    if (!seen) {
+      groupStart.set(g.key, { first: i, last: i, stem: g.stem, stemRow: g.stem ? g.row : null })
+      return
+    }
+    if (seen.last !== i - 1) {
+      add({
+        row: g.row,
+        column: 'group',
+        message: `Group "${g.key}" continues here, but its earlier rows end at row ${groupRows[seen.last].row}.`,
+        fix: `Move the rows of group "${g.key}" next to each other, so a group's questions come one after another.`
+      })
+    }
+    seen.last = i
+    if (g.stem) {
+      if (seen.stem === null) {
+        seen.stem = g.stem
+        seen.stemRow = g.row
+      } else if (seen.stem !== g.stem) {
+        add({
+          row: g.row,
+          column: 'group_stem',
+          message: `This row's stem for group "${g.key}" differs from the one on row ${seen.stemRow}.`,
+          fix: 'Give the stem once, on the group\'s first row (other rows can leave it empty), or make the stems identical.'
+        })
+      }
+    }
+  })
+  // Every question in a group shows the group's stem, wherever in the group it was written.
+  for (const q of questions) {
+    if (q.group) q.groupStem = groupStart.get(q.group)?.stem ?? null
+  }
 
   if (errors.length >= MAX_ERRORS) {
     errors[MAX_ERRORS - 1] = {
