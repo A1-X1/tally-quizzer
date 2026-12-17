@@ -146,8 +146,8 @@ export function QuizSetup({ id }: { id: number }) {
               <dd className="num">{v.singleCount}</dd>
             </div>
             <div>
-              <dt>{['Select all', v.shortCount ? 'Short' : '', v.writtenCount ? 'Written' : ''].filter(Boolean).join(' · ')}</dt>
-              <dd className="num">{[v.multiCount, v.shortCount || null, v.writtenCount || null].filter((x) => x !== null).join(' · ')}</dd>
+              <dt>{['Select all', v.shortCount ? 'Short' : '', v.matchCount ? 'Match' : '', v.writtenCount ? 'Written' : ''].filter(Boolean).join(' · ')}</dt>
+              <dd className="num">{[v.multiCount, v.shortCount || null, v.matchCount || null, v.writtenCount || null].filter((x) => x !== null).join(' · ')}</dd>
             </div>
           </dl>
           <div className="best">

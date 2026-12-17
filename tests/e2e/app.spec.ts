@@ -486,6 +486,107 @@ test.describe('packaged app', () => {
     await close(r)
   })
 
+  test('exam features: groups, proofs, matching, answer rules, scoring modes and quiz settings', async () => {
+    // Set TALLY_SHOTS to a folder to keep screenshots of each screen for a visual check.
+    const shots = process.env.TALLY_SHOTS
+    const shot = async (name: string): Promise<void> => {
+      if (shots) await r.page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: true })
+    }
+    const env = newEnv()
+    const r = await launch(env)
+    await r.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280, 900))
+    await setupDefault(r.page)
+    await createModule(r.page, 'Logic')
+    await importCsv(r, path.resolve(__dirname, '../../samples/example_exam_features.csv'))
+    await expect(r.page.locator('.import-ok')).toContainText('Matching')
+    // Choose quiz settings at import: partial credit and a two-hour limit.
+    await r.page.getByTestId('import-settings').locator('summary').click()
+    await r.page.locator('#imp-scoring').selectOption('moodle')
+    await r.page.locator('#imp-limit').fill('120')
+    await shot('01-import')
+    await r.page.getByTestId('save-import').click()
+    await expect(r.page.getByTestId('start-quiz')).toBeVisible()
+    await expect(r.page.getByTestId('scoring-explain')).toContainText('as in Moodle')
+    await expect(r.page.getByLabel('Time limit in minutes')).toHaveValue('120')
+    // Back to all or nothing for this attempt, as the quiz default.
+    await r.page.getByTestId('quiz-settings').click()
+    await r.page.locator('#qs-scoring').selectOption('strict')
+    await r.page.getByTestId('save-quiz-settings').click()
+    await expect(r.page.getByTestId('scoring-explain')).toContainText('Full marks only for exactly the right answer')
+    await shot('02-setup')
+    await r.page.getByTestId('start-quiz').click()
+    await expect(r.page.getByTestId('timer')).toBeVisible()
+
+    const next = () => r.page.getByTestId('next').click()
+    const short = async (text: string) => {
+      await r.page.getByTestId('short-input').fill(text)
+      await expect(r.page.locator('.take-save')).toHaveText('Saved')
+    }
+    // 1-3: a group sharing a trace table and code with line numbers.
+    await expect(r.page.locator('.group-stem')).toBeVisible()
+    await expect(r.page.locator('.group-stem pre.rich-code.is-numbered .code-line')).toHaveCount(3)
+    await expect(r.page.locator('.group-stem table')).toBeVisible()
+    await short('1')
+    await shot('03-group')
+    await next()
+    await short('5')
+    await next()
+    await r.page.keyboard.press('b')
+    await next()
+    // 4: a proof block, boxed and numbered.
+    await expect(r.page.locator('.proof .proof-row')).toHaveCount(6)
+    await expect(r.page.locator('.proof .proof-box').first()).toBeVisible()
+    await r.page.keyboard.press('a')
+    await shot('04-proof')
+    await next()
+    // 5: matching, one dropdown per item.
+    for (let i = 1; i <= 4; i++) await r.page.getByTestId(`match-${i}`).selectOption({ index: i })
+    await expect(r.page.locator('.take-save')).toHaveText('Saved')
+    await shot('05-match')
+    await next()
+    // 6-10: short answers under their rules.
+    await short('0xb2')
+    await next()
+    await short('0010 1100')
+    await next()
+    await short('73.5ns')
+    await next()
+    await short('20.1')
+    await next()
+    await r.page.getByTestId('short-input').fill('')
+    await r.page.getByRole('button', { name: 'Insert ¬' }).click()
+    await expect(r.page.getByTestId('short-input')).toHaveValue('¬')
+    await expect(r.page.getByTestId('short-input')).toBeFocused()
+    await r.page.getByTestId('short-input').press('End')
+    await r.page.getByTestId('short-input').pressSequentially('q -> ~p')
+    await expect(r.page.getByTestId('short-input')).toHaveValue('¬q -> ~p')
+    await expect(r.page.locator('.take-save')).toHaveText('Saved')
+    await shot('06-logic')
+    await next()
+    // 11-13: the same kind of question under each scoring mode, answered with one wrong tick.
+    for (const letters of ['ACD', 'ACD', 'ACB']) {
+      for (const l of letters.toLowerCase()) await r.page.keyboard.press(l)
+      await next()
+    }
+    // 14: pinned options D and E stay last.
+    await expect(r.page.getByTestId('option-E')).toContainText('None of the other answers')
+    await r.page.keyboard.press('a')
+    await r.page.keyboard.press('Enter')
+    await expect(r.page.getByRole('heading', { name: 'Ready to submit?' })).toBeVisible()
+    await r.page.getByTestId('submit').click()
+    await expect(r.page.getByTestId('result-pct')).toBeVisible()
+    // Right: 1-10 and 14 (15 marks). 11 all or nothing: 0. 12 partial: 2 right of 3 (2) minus 1 wrong of 2 (1.5) = 0.5.
+    // 13 custom: 5 + 5 - 5 = 5. Total 20.5 of 30.
+    await expect(r.page.locator('.review-score')).toHaveText(['1/1', '1/1', '1/1', '2/2', '4/4', '1/1', '1/1', '1/1', '1/1', '1/1', '0/2', '0.5/3', '5/10', '1/1'])
+    await expect(r.page.getByTestId('result-mark')).toHaveText(/^20\.5\s*\/\s*30$/)
+    await expect(r.page.locator('.review .match-item.match-right')).toHaveCount(4)
+    await expect(r.page.locator('.review .opt-feedback').first()).toBeVisible()
+    await shot('07-results')
+    expect(r.consoleErrors).toEqual([])
+    expect(await blockedRequests(r.app)).toEqual([])
+    await close(r)
+  })
+
   test('written questions: typed answers are saved, then marked against the scheme by hand', async () => {
     const env = newEnv()
     const r = await launch(env)
