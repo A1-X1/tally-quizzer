@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MAX_CSV_BYTES } from '../../../shared/api'
-import type { GenerateResult, ImportPreview, ModuleRow, QuizAssets } from '../../../shared/types'
+import type { GenerateResult, ImportPreview, MarkingMode, ModuleRow, QuizAssets, QuizSettings } from '../../../shared/types'
 import { GenerateForm, type GenerateBase } from '../components/GenerateForm'
 import { ClaudeLogo } from '../components/Brand'
 import { MakeWithClaude } from '../components/Claude'
 import { api, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
 import { ModuleDialog, nextColour } from '../components/ModuleForm'
-import { QuestionPreview } from '../components/QuestionView'
+import { QuestionPreview, SCORING_HINT, SCORING_LABEL } from '../components/QuestionView'
 import { QuizAssetsProvider } from '../components/RichText'
-import { Empty, ErrorNote, Field, Loading, Swatch, useLoad, useToast } from '../components/ui'
+import { Empty, ErrorNote, Field, Loading, Swatch, Toggle, useLoad, useToast } from '../components/ui'
 import { fmtMarks, plural } from '../lib/format'
 import { go, href } from '../lib/router'
 
@@ -45,6 +45,8 @@ export function UploadPage({
   const [creating, setCreating] = useState(false)
   const [method, setMethod] = useState<'ai' | 'file' | 'claude' | null>(materialIds.length || quizId ? 'ai' : null)
   const [aiInfo, setAiInfo] = useState<GenerateResult | null>(null)
+  // Quiz settings chosen at import; only the ones touched are sent, so a new version keeps the rest.
+  const [importSettings, setImportSettings] = useState<Partial<QuizSettings>>({})
   const toast = useToast()
   const dropRef = useRef<HTMLDivElement>(null)
 
@@ -126,6 +128,7 @@ export function UploadPage({
         title,
         mode: asVersion ? 'version' : 'new',
         targetQuizId: asVersion ? titleMatch.quizId : null,
+        settings: importSettings,
         generation: aiInfo && file.filename === aiInfo.filename && file.text === aiInfo.csv ? aiInfo.generation : null
       })
       toast(
@@ -332,6 +335,12 @@ export function UploadPage({
                       <dd className="num">{preview.shortCount}</dd>
                     </div>
                   ) : null}
+                  {preview.matchCount ? (
+                    <div>
+                      <dt>Matching</dt>
+                      <dd className="num">{preview.matchCount}</dd>
+                    </div>
+                  ) : null}
                   {preview.writtenCount ? (
                     <div>
                       <dt>Written</dt>
@@ -396,6 +405,7 @@ export function UploadPage({
                         </label>
                       </fieldset>
                     ) : null}
+                    <ImportSettings value={importSettings} onChange={setImportSettings} newVersion={!!titleMatch && mode === 'version'} />
                     <div className="import-actions">
                       <button
                         type="button"
@@ -478,5 +488,67 @@ function ImportErrors({ preview }: { preview: ImportPreview }) {
         Row numbers match your spreadsheet: the header is row 1. Fix the file, save it as CSV, and choose it again.
       </p>
     </div>
+  )
+}
+
+/** Optional quiz settings at import: scoring, an exam time limit and whether answers may move. */
+function ImportSettings({
+  value,
+  onChange,
+  newVersion
+}: {
+  value: Partial<QuizSettings>
+  onChange: (v: Partial<QuizSettings>) => void
+  newVersion: boolean
+}) {
+  const scoring = value.scoring ?? null
+  return (
+    <details className="import-settings" data-testid="import-settings">
+      <summary>Quiz settings (optional)</summary>
+      <p className="muted small">
+        {newVersion ? 'Leave these alone to keep the quiz’s current settings. ' : ''}You can change them later in Quiz settings.
+      </p>
+      <div className="import-settings-grid">
+        <Field label="Scoring" hint={scoring ? SCORING_HINT[scoring] : 'All or nothing unless a question says otherwise.'} htmlFor="imp-scoring">
+          <select
+            id="imp-scoring"
+            className="input"
+            value={scoring ?? ''}
+            onChange={(e) => {
+              const { scoring: _drop, ...rest } = value
+              onChange(e.target.value === '' ? rest : { ...rest, scoring: e.target.value as MarkingMode })
+            }}
+          >
+            <option value="">{newVersion ? 'Keep as it is' : 'All or nothing (default)'}</option>
+            {(['strict', 'moodle', 'custom', 'partial'] as const).map((m) => (
+              <option key={m} value={m}>
+                {SCORING_LABEL[m]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Exam time limit" hint="Minutes; leave empty for none." htmlFor="imp-limit">
+          <input
+            id="imp-limit"
+            type="number"
+            className="input input-num mono"
+            min={1}
+            max={600}
+            placeholder="None"
+            value={value.timeLimitMinutes ?? ''}
+            onChange={(e) => {
+              const n = Math.round(Number(e.target.value))
+              onChange({ ...value, timeLimitMinutes: e.target.value === '' || !n ? null : Math.max(1, Math.min(600, n)) })
+            }}
+          />
+        </Field>
+      </div>
+      <Toggle
+        checked={value.shuffleOptions === false}
+        onChange={(x) => onChange({ ...value, shuffleOptions: !x })}
+        label="Keep answers in the CSV’s order"
+        description="Never shuffle this quiz’s answers. Pinned answers stay put either way."
+      />
+    </details>
   )
 }

@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react'
-import type { AiStatus, AttemptSettings, QuizTiming } from '../../../shared/types'
+import type { AiStatus, AttemptSettings, MarkingMode, QuizSettings, QuizTiming } from '../../../shared/types'
 import { Bars, HBars } from '../components/Charts'
 import { RichText } from '../components/RichText'
+import { SCORING_HINT, SCORING_LABEL } from '../components/QuestionView'
 import { api, errorCode, errorMessage } from '../api'
 import { AttemptsTable } from '../components/AttemptsTable'
 import { Icon } from '../components/Icon'
 import { Dialog, Empty, ErrorNote, Field, Loading, Score, Segmented, Swatch, Toggle, useLoad, useToast } from '../components/ui'
 import { fmtDate, fmtDuration, fmtMarks, plural } from '../lib/format'
 import { go, href } from '../lib/router'
+
+const MODES: MarkingMode[] = ['strict', 'moodle', 'custom', 'partial']
+const MODE_OPTIONS = MODES.map((m) => ({ value: m, label: SCORING_LABEL[m] }))
 
 const DEFAULTS: AttemptSettings = {
   shuffleQuestions: false,
@@ -36,7 +40,21 @@ export function QuizSetup({ id }: { id: number }) {
   const [renaming, setRenaming] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [deleting, setDeleting] = useState(false)
+  const [editing, setEditing] = useState(false)
   const toast = useToast()
+  // Start from the quiz's own settings (time limit, scoring) each time it loads.
+  const quizSettings = data?.quiz.settings
+  useEffect(() => {
+    if (!quizSettings) return
+    setS((x) => ({
+      ...x,
+      marking: quizSettings.scoring ?? 'strict',
+      shuffleOptions: x.shuffleOptions && quizSettings.shuffleOptions,
+      timeWarning: quizSettings.timeWarning
+    }))
+    setLimitOn(quizSettings.timeLimitMinutes !== null)
+    if (quizSettings.timeLimitMinutes !== null) setLimit(quizSettings.timeLimitMinutes)
+  }, [quizSettings])
 
   if (error) return <div className="page"><ErrorNote>{error}</ErrorNote></div>
   if (!data) return <Loading />
@@ -53,7 +71,9 @@ export function QuizSetup({ id }: { id: number }) {
         settings: {
           ...s,
           aiMarking: !!s.aiMarking && !!aiStatus?.configured,
-          timeLimitMinutes: limitOn ? Math.max(1, Math.min(600, Math.round(limit))) : null
+          timeLimitMinutes: !s.practice && limitOn ? Math.max(1, Math.min(600, Math.round(limit))) : null,
+          feedback: s.practice ? 'each' : s.feedback,
+          shuffleOptions: s.shuffleOptions && q.settings.shuffleOptions
         },
         practiceFromAttemptId: null,
         replaceInProgress: replace
@@ -80,6 +100,9 @@ export function QuizSetup({ id }: { id: number }) {
           <h1 className="page-title">{q.title}</h1>
         </div>
         <div className="page-actions">
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditing(true)} data-testid="quiz-settings">
+            <Icon name="settings" size={16} /> Quiz settings
+          </button>
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -211,17 +234,39 @@ export function QuizSetup({ id }: { id: number }) {
             </div>
           ) : null}
           <div className="setup-options">
+            <div className="setup-row">
+              <span className="setup-row-label">Mode</span>
+              <Segmented
+                label="Mode"
+                value={s.practice ? 'practice' : 'exam'}
+                onChange={(x) => setS({ ...s, practice: x === 'practice' })}
+                options={[
+                  { value: 'exam', label: 'Exam' },
+                  { value: 'practice', label: 'Practice' }
+                ]}
+              />
+            </div>
+            <p className="setup-explain muted small" data-testid="mode-explain">
+              {s.practice
+                ? 'No clock. Each answer, its explanation and any option feedback show straight after the question.'
+                : 'As in the exam: the time limit below, if any, and your results at the end unless you choose otherwise.'}
+            </p>
             <Toggle
               checked={s.shuffleQuestions}
               onChange={(x) => setS({ ...s, shuffleQuestions: x })}
               label="Shuffle questions"
             />
-            <Toggle
-              checked={s.shuffleOptions}
-              onChange={(x) => setS({ ...s, shuffleOptions: x })}
-              label="Shuffle answers"
-              description="Letters follow the new order."
-            />
+            {q.settings.shuffleOptions ? (
+              <Toggle
+                checked={s.shuffleOptions}
+                onChange={(x) => setS({ ...s, shuffleOptions: x })}
+                label="Shuffle answers"
+                description="Letters follow the new order. Pinned answers, such as “None of the above”, stay put."
+              />
+            ) : (
+              <p className="muted small">This quiz keeps its answers in order (change it in Quiz settings).</p>
+            )}
+            {!s.practice ? (
             <div className="setup-row">
               <span className="setup-row-label" id="fb-l">Feedback</span>
               <Segmented
@@ -234,22 +279,14 @@ export function QuizSetup({ id }: { id: number }) {
                 ]}
               />
             </div>
-            <div className="setup-row">
-              <span className="setup-row-label">Marking</span>
-              <Segmented
-                label="Marking"
-                value={s.marking}
-                onChange={(x) => setS({ ...s, marking: x })}
-                options={[
-                  { value: 'strict', label: 'Strict' },
-                  { value: 'partial', label: 'Partial' }
-                ]}
-              />
+            ) : null}
+            <div className="setup-row setup-row-wrap">
+              <span className="setup-row-label">Scoring</span>
+              <Segmented label="Scoring" value={s.marking} onChange={(x) => setS({ ...s, marking: x })} options={MODE_OPTIONS} />
             </div>
-            <p className="setup-explain muted small">
-              {s.marking === 'strict'
-                ? 'Full marks only for exactly the right selection; anything else scores zero.'
-                : 'On “select all” questions, each right tick earns a share of the marks and each wrong tick cancels one out, never below zero.'}
+            <p className="setup-explain muted small" data-testid="scoring-explain">
+              {SCORING_HINT[s.marking]} Questions with their own <span className="mono">scoring</span> column keep it, and
+              questions with <span className="mono">option_marks</span> use those marks.
             </p>
             {v.writtenCount > 0 && v.singleCount + v.multiCount + v.shortCount > 0 ? (
               <div className="setup-row">
@@ -278,6 +315,7 @@ export function QuizSetup({ id }: { id: number }) {
                 }
               />
             ) : null}
+            {!s.practice ? (
             <div className="setup-row">
               <Toggle checked={limitOn} onChange={setLimitOn} label="Time limit" />
               {limitOn ? (
@@ -295,6 +333,15 @@ export function QuizSetup({ id }: { id: number }) {
                 </label>
               ) : null}
             </div>
+            ) : null}
+            {!s.practice && limitOn ? (
+              <Toggle
+                checked={s.timeWarning !== false}
+                onChange={(x) => setS({ ...s, timeWarning: x })}
+                label="Warn me with 15 minutes left"
+                description="The attempt is submitted automatically when the time runs out."
+              />
+            ) : null}
           </div>
           {startError ? (
             <ErrorNote>
@@ -374,6 +421,22 @@ export function QuizSetup({ id }: { id: number }) {
         </Field>
       </Dialog>
 
+      <QuizSettingsDialog
+        open={editing}
+        settings={q.settings}
+        onClose={() => setEditing(false)}
+        onSave={async (next) => {
+          try {
+            await api('quizzes:settings', { id: q.id, settings: next })
+            setEditing(false)
+            toast('Quiz settings saved.', 'good')
+            reload()
+          } catch (e) {
+            toast(errorMessage(e), 'bad')
+          }
+        }}
+      />
+
       <Dialog
         open={deleting}
         onClose={() => setDeleting(false)}
@@ -404,6 +467,106 @@ export function QuizSetup({ id }: { id: number }) {
         </p>
       </Dialog>
     </div>
+  )
+}
+
+/** The quiz's own defaults: how it is scored, its exam time limit, and whether options may move. */
+function QuizSettingsDialog({
+  open,
+  settings,
+  onClose,
+  onSave
+}: {
+  open: boolean
+  settings: QuizSettings
+  onClose: () => void
+  onSave: (s: QuizSettings) => void
+}) {
+  const [draft, setDraft] = useState<QuizSettings>(settings)
+  const [limit, setLimit] = useState(settings.timeLimitMinutes ?? 120)
+  useEffect(() => {
+    if (open) {
+      setDraft(settings)
+      setLimit(settings.timeLimitMinutes ?? 120)
+    }
+  }, [open, settings])
+  const scoring = draft.scoring ?? 'strict'
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title="Quiz settings"
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            data-testid="save-quiz-settings"
+            onClick={() =>
+              onSave({
+                ...draft,
+                timeLimitMinutes: draft.timeLimitMinutes === null ? null : Math.max(1, Math.min(600, Math.round(limit) || 1))
+              })
+            }
+          >
+            Save
+          </button>
+        </>
+      }
+    >
+      <p className="muted small">New attempts start with these. You can still change them for one attempt.</p>
+      <Field label="Scoring" hint={SCORING_HINT[scoring]} htmlFor="qs-scoring">
+        <select
+          id="qs-scoring"
+          className="input"
+          value={scoring}
+          onChange={(e) => setDraft({ ...draft, scoring: e.target.value as MarkingMode })}
+        >
+          {MODES.map((m) => (
+            <option key={m} value={m}>
+              {SCORING_LABEL[m]}
+            </option>
+          ))}
+        </select>
+      </Field>
+      <div className="setup-options">
+        <div className="setup-row">
+          <Toggle
+            checked={draft.timeLimitMinutes !== null}
+            onChange={(x) => setDraft({ ...draft, timeLimitMinutes: x ? limit : null })}
+            label="Exam time limit"
+          />
+          {draft.timeLimitMinutes !== null ? (
+            <label className="limit-input">
+              <input
+                type="number"
+                className="input input-num mono"
+                min={1}
+                max={600}
+                value={limit}
+                onChange={(e) => setLimit(Number(e.target.value))}
+                aria-label="Exam time limit in minutes"
+              />
+              <span className="muted">minutes</span>
+            </label>
+          ) : null}
+        </div>
+        <Toggle
+          checked={draft.timeWarning}
+          onChange={(x) => setDraft({ ...draft, timeWarning: x })}
+          label="Warn with 15 minutes left"
+        />
+        <Toggle
+          checked={draft.shuffleOptions}
+          onChange={(x) => setDraft({ ...draft, shuffleOptions: x })}
+          label="Allow shuffling answers"
+          description="Off keeps every question’s answers in the CSV’s order."
+        />
+      </div>
+    </Dialog>
   )
 }
 

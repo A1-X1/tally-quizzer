@@ -3,6 +3,7 @@ import type { AttemptListRow } from '../../../shared/types'
 import { fmtDateTime, fmtDuration, fmtMarks, fmtRelative, fmtTime } from '../lib/format'
 import { go } from '../lib/router'
 import { Icon } from './Icon'
+import { SCORING_LABEL } from './QuestionView'
 import { Score, Swatch } from './ui'
 
 export type Column = 'when' | 'module' | 'quiz' | 'version' | 'attempt' | 'score' | 'mark' | 'time' | 'marking'
@@ -172,7 +173,7 @@ export function AttemptsTable({
                   case 'marking':
                     return (
                       <td key={c} className={`col-${c} faint`}>
-                        {r.markingMode === 'strict' ? 'Strict' : 'Partial'}
+                        {SCORING_LABEL[r.markingMode] ?? r.markingMode}
                       </td>
                     )
                 }
