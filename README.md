@@ -6,11 +6,8 @@
 |---|---|
 | Windows 10 or 11 (64-bit) | `Tally-Setup-<version>.exe` |
 | Mac with Apple silicon (M1, M2, M3, M4 or later) | `Tally-<version>-arm64.dmg` |
-| Mac with an Intel processor | `Tally-<version>-x64.dmg` |
 
-Not sure which Mac you have? Open the Apple menu, choose **About This Mac**, and look at **Chip** (Apple silicon) or **Processor** (Intel).
-
-Tally is made for Windows and macOS. Linux builds stopped after 1.6.1.
+Tally is made for Windows and for Macs with Apple silicon. Not sure which Mac you have? Open the Apple menu, choose **About This Mac**: Apple silicon Macs show **Chip**, Intel Macs show **Processor**. The last build for Intel Macs is 1.6.2, and the last for Linux is 1.6.1.
 
 ---
 
@@ -424,6 +421,6 @@ npm run test:e2e
 - Electron, TypeScript and electron-vite; React with hand-written CSS; SQLite through better-sqlite3 in the main process only.
 - The window runs with `contextIsolation`, `sandbox` and no `nodeIntegration`. The renderer can only call a fixed list of typed functions, and the main process validates every request. A strict Content Security Policy applies, navigation and new windows are blocked, and every outbound network request is refused. Files are opened and saved only through the system's own dialogs.
 - Fonts (Bricolage Grotesque, Instrument Sans, Spline Sans Mono) and KaTeX are bundled; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- Releases are built by [GitHub Actions](.github/workflows/release.yml) on Windows and macOS (Apple silicon and Intel) runners, each natively. Every build is checked for the right native binary architecture, macOS builds pass `codesign --verify --deep --strict`, and the end-to-end tests run against each packaged app before anything is published.
+- Releases are built by [GitHub Actions](.github/workflows/release.yml) on Windows and Apple-silicon macOS runners, each natively. Every build is checked for the right native binary architecture, macOS builds pass `codesign --verify --deep --strict`, and the end-to-end tests run against each packaged app before anything is published.
 
 See [docs/PLAN.md](docs/PLAN.md) for the build plan and design decisions.

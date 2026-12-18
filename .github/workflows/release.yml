@@ -58,11 +58,6 @@ jobs:
             os: mac
             arch: arm64
             builder: --mac --arm64
-          - name: macOS Intel
-            runner: macos-15-intel
-            os: mac
-            arch: x64
-            builder: --mac --x64
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
@@ -136,7 +131,7 @@ jobs:
       - name: Check all release files are present
         run: |
           v="${{ steps.v.outputs.version }}"
-          for f in "Tally-Setup-$v.exe" "Tally-Setup-$v.exe.blockmap" "Tally-$v-arm64.dmg" "Tally-$v-x64.dmg" "Tally-$v-arm64-mac.zip" "Tally-$v-arm64-mac.zip.sha512" "Tally-$v-x64-mac.zip" "Tally-$v-x64-mac.zip.sha512" latest.yml; do
+          for f in "Tally-Setup-$v.exe" "Tally-Setup-$v.exe.blockmap" "Tally-$v-arm64.dmg" "Tally-$v-arm64-mac.zip" "Tally-$v-arm64-mac.zip.sha512" latest.yml; do
             test -s "dist/$f" || { echo "Missing $f"; exit 1; }
           done
       - name: Release notes from CHANGELOG.md
@@ -155,7 +150,6 @@ jobs:
           |---|---|
           | Windows 10 or 11 (64-bit) | `Tally-Setup-@VERSION@.exe` (installer) |
           | Mac with Apple silicon (M1 or later) | `Tally-@VERSION@-arm64.dmg` |
-          | Mac with an Intel processor | `Tally-@VERSION@-x64.dmg` |
 
           The installers are not signed with a paid certificate. See the README for the one-time steps to open Tally on Windows and macOS.
 
