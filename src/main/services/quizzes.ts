@@ -101,12 +101,14 @@ export function previewImport(
   const hash = sha256(text, used)
   const qs = v.questions
   const topics = [...new Set(qs.map((q) => q.topic).filter((t): t is string => !!t))]
-  // Prefer a varied sample: the first single and the first multi question, then the rest.
+  // Prefer a varied sample: the first question with a picture, the first single and the first
+  // multi question, then the rest.
+  const firstImage = qs.find((q) => q.image)
   const firstSingle = qs.find((q) => q.type === 'single')
   const firstMulti = qs.find((q) => q.type === 'multi')
   const firstWritten = qs.find((q) => q.type === 'written')
   const firstMatch = qs.find((q) => q.type === 'match')
-  const sample = [firstSingle, firstMulti, firstWritten, firstMatch, ...qs]
+  const sample = [firstImage, firstSingle, firstMulti, firstWritten, firstMatch, ...qs]
     .filter((q, i, arr): q is NonNullable<typeof q> => !!q && arr.indexOf(q) === i)
     .slice(0, 4)
   return {

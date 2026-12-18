@@ -1114,6 +1114,28 @@ test.describe('packaged app', () => {
       const made = await tool('create_quiz', quiz)
       expect(made.isError).toBeFalsy()
       expect(made.text).toContain('draft')
+
+      // A quiz with a picture Claude drew, and question types create_quiz can't make.
+      const guide = await tool('get_quiz_csv_guide', {})
+      expect(guide.text).toContain('create_quiz_from_csv')
+      const pictured = await tool('create_quiz_from_csv', {
+        module: 'Cell Biology',
+        title: 'Cell diagram',
+        csv: [
+          'question,option_a,option_b,option_c,type,correct,marks,topic,image,items',
+          'Which part of the cell shown is labelled X?,Nucleus,Ribosome,Membrane,single,A,1,Cells,images/cell.svg,',
+          'How many membranes does a mitochondrion have? Give a number.,,,,short,2,1,Organelles,,',
+          'Match each organelle to its job.,Energy,Proteins,,match,1:A;2:B,2,Organelles,,Mitochondrion;Ribosome'
+        ].join('\n'),
+        images: [
+          {
+            path: 'images/cell.svg',
+            svg: '<svg viewBox="0 0 120 80" width="120" height="80"><rect width="120" height="80" fill="white"/><ellipse cx="60" cy="40" rx="55" ry="35" fill="none" stroke="black" stroke-width="2"/><circle cx="60" cy="40" r="14" fill="none" stroke="black" stroke-width="2"/><text x="56" y="45" font-family="Arial" font-size="12">X</text></svg>'
+          }
+        ]
+      })
+      expect(pictured.isError).toBeFalsy()
+      expect(JSON.parse(pictured.text)).toMatchObject({ saved_as_draft: true, questions: 3, pictures: 1 })
     } finally {
       server.kill()
     }
@@ -1125,12 +1147,24 @@ test.describe('packaged app', () => {
     await expect(drafts).toContainText('made a draft quiz: Membranes')
     await expect(drafts).toContainText('3 questions')
     if (process.env.TALLY_SCREENSHOTS) await r.page.screenshot({ path: path.resolve(__dirname, '../../screenshots/claude-draft-banner.png') })
-    await drafts.getByTestId('draft-review').click()
+    await drafts.getByRole('region', { name: /Membranes/ }).getByTestId('draft-review').click()
     await expect(r.page.getByText('Explain why the bilayer is selectively permeable.')).toBeVisible()
     if (process.env.TALLY_SCREENSHOTS) await r.page.screenshot({ path: path.resolve(__dirname, '../../screenshots/claude-draft-review.png') })
     await r.page.getByTestId('draft-add').click()
-    await expect(drafts).toHaveCount(0)
     await expect(r.page.getByRole('link', { name: 'Membranes' })).toBeVisible()
+
+    // The draft with a picture shows it when reviewed, and the quiz keeps it.
+    await expect(drafts).toContainText('made a draft quiz: Cell diagram')
+    await expect(drafts).toContainText('1 picture')
+    await drafts.getByTestId('draft-review').click()
+    const dialog = r.page.getByRole('dialog')
+    await expect(dialog).toContainText('1 short answer, 1 match')
+    const picture = dialog.locator('img[src^="data:image/svg+xml"]')
+    await expect(picture).toBeVisible()
+    expect(await picture.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
+    await r.page.getByTestId('draft-add').click()
+    await expect(drafts).toHaveCount(0)
+    await expect(r.page.getByRole('link', { name: 'Cell diagram' })).toBeVisible()
 
     // Settings shows the connection and can remove Tally from Claude Desktop again.
     await nav(r.page, 'Settings').click()

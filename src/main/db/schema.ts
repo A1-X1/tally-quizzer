@@ -388,6 +388,14 @@ export const MIGRATIONS: ((db: Database.Database) => void)[] = [
     const set = db.prepare('UPDATE questions SET qkey = ? WHERE id = ?')
     for (const q of qs) set.run(contentKey(q.prompt, opts.all(q.id) as string[]), q.id)
     db.exec('CREATE INDEX questions_qkey ON questions (qkey)')
+  },
+  // 10: drafts Claude writes can carry their images (SVG drawings, by path) and an exam preset,
+  // so a draft can be any quiz a CSV can be.
+  (db) => {
+    db.exec(`
+      ALTER TABLE quiz_drafts ADD COLUMN assets_json TEXT NOT NULL DEFAULT '{}';
+      ALTER TABLE quiz_drafts ADD COLUMN preset TEXT;
+    `)
   }
 ]
 

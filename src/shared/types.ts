@@ -948,6 +948,12 @@ export interface QuizDraftRow {
   singleCount: number
   multiCount: number
   writtenCount: number
+  shortCount: number
+  matchCount: number
+  /** Questions' pictures that came with the draft. */
+  imageCount: number
+  /** The exam preset Claude chose; null means the module's applies. */
+  preset: PresetId | null
   topics: string[]
   /** Who wrote it, e.g. "Claude". */
   source: string

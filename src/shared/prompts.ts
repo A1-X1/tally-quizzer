@@ -104,6 +104,35 @@ export const FULL_EXAMPLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox
   </g>
 </svg>`
 
+/** The header line of a quiz CSV that uses every column the prompts and Claude use. */
+export const FULL_HEADER = FULL_EXAMPLE.split('\n')[0]
+
+/** What goes in each column of FULL_HEADER. */
+export const FULL_COLUMNS = `- id: a short unique name for the question that never changes, such as graphs-03. Letters, digits, - _ . and : only.
+- question: the question. It can use Markdown: **bold**, lists, tables, \`code\` and fenced code blocks.
+- option_a to option_e: the options. A single or multi question has 2 to 5 options, filled from option_a with no gaps; leave the rest empty. Leave all five empty for short questions.
+- type: single (exactly one right option), multi (one or more right options), short (the student types a short answer) or match (the student matches each item to an option).
+- correct: single and multi: the right letters separated by semicolons, such as C or A;C. short: every accepted answer separated by semicolons, each optionally followed by rules: tol=0.5 or tol=1% for a numeric tolerance, a unit after the number (147 ns), base=16 for a number in another base, logic for a logic formula. match: item number and letter pairs, such as 1:B;2:A;3:C.
+- marks: a positive number. Leave it empty for 1.
+- option_marks: leave empty unless the exam is FC1.
+- explanation: why the right answer is right, and what the tempting wrong answer gets wrong.
+- topic: a short subtopic name, used consistently.
+- source: where the question comes from, such as Lecture 4 or Past paper 2023 Q5.
+- traps: the mistakes the question is designed to catch, separated by semicolons, such as sign error;off-by-one. Leave empty if none.
+- image: one picture shown above the question: images/name.svg (or .png, .jpg), or a web address I gave you. Leave empty for none.
+- group and group_stem: for questions that share a passage, table, code or picture, give them the same group name and put the shared part in group_stem on the first of them only. Their rows must be next to each other.
+- items: match questions only: the items to match, separated by semicolons.`
+
+/** How an SVG drawing for a quiz must be made. */
+export const SVG_RULE = `An SVG must be self-contained: an xmlns and a viewBox, a white background, black or dark lines thick enough to read, text as <text> in a common font such as Arial, and no scripts, links, external images or fonts. Keep each under 50 KB.`
+
+/** The extra rules for a quiz written for one of the exam presets. */
+export const EXAM_RULES = `- FC1: single and multi questions only, any number of right options. Every question has marks 10 and option_marks with one number per filled option, in order: the right options' marks add up to exactly 10, shared equally (two right options: 5 each; three: 3.34, 3.33 and 3.33, never 3.3333), and each wrong option gets -5.
+- CS1: single questions only, exactly five options, exactly one right answer, and option_e is exactly "None of the other answers" (it can be the right answer). marks is 4.
+- ELA: single and multi questions, any number of right options, every question worth the same marks.`
+
+export const CSV_QUOTING_RULE = `Wrap any field containing a comma, a quote or a line break in double quotes. Write a double quote inside one as "".`
+
 export const FULL_PROMPT = `Create a quiz for the Tally revision app from the material I provide. It can use every question type and images.
 
 Topic: [TOPIC]
@@ -120,42 +149,27 @@ What to give back:
 - Do not add any other commentary.
 
 Use exactly this header:
-id,question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,option_marks,explanation,topic,source,traps,image,group,group_stem,items
+${FULL_HEADER}
 
 Columns:
-- id: a short unique name for the question that never changes, such as graphs-03. Letters, digits, - _ . and : only.
-- question: the question. It can use Markdown: **bold**, lists, tables, \`code\` and fenced code blocks.
-- option_a to option_e: the options. A single or multi question has 2 to 5 options, filled from option_a with no gaps; leave the rest empty. Leave all five empty for short questions.
-- type: single (exactly one right option), multi (one or more right options), short (the student types a short answer) or match (the student matches each item to an option).
-- correct: single and multi: the right letters separated by semicolons, such as C or A;C. short: every accepted answer separated by semicolons, each optionally followed by rules: tol=0.5 or tol=1% for a numeric tolerance, a unit after the number (147 ns), base=16 for a number in another base, logic for a logic formula. match: item number and letter pairs, such as 1:B;2:A;3:C.
-- marks: a positive number. Leave it empty for 1.
-- option_marks: leave empty unless the exam is FC1.
-- explanation: why the right answer is right, and what the tempting wrong answer gets wrong.
-- topic: a short subtopic name, used consistently.
-- source: where the question comes from, such as Lecture 4 or Past paper 2023 Q5.
-- traps: the mistakes the question is designed to catch, separated by semicolons, such as sign error;off-by-one. Leave empty if none.
-- image: one picture shown above the question: images/name.svg (or .png, .jpg), or a web address I gave you. Leave empty for none.
-- group and group_stem: for questions that share a passage, table, code or picture, give them the same group name and put the shared part in group_stem on the first of them only. Their rows must be next to each other.
-- items: match questions only: the items to match, separated by semicolons.
+${FULL_COLUMNS}
 
 Images:
 - When a picture makes a question clearer or is needed (a graph, tree, circuit, automaton, plot, geometry figure or diagram), draw it yourself as an SVG file and put its path in image.
-- An SVG must be self-contained: an xmlns and a viewBox, a white background, black or dark lines thick enough to read, text as <text> in a common font such as Arial, and no scripts, links, external images or fonts. Keep each under 50 KB.
+- ${SVG_RULE}
 - Use images I attached by their exact file names, as images/<file name>.
 - A picture can also go inside question, option or group_stem text as ![short description](images/name.svg), for example when the options are pictures.
 - Never use a web address for an image unless I gave it to you. Every image path you use must be a file you include.
 - The question text must not depend on colour alone, and must say what the picture shows ("the graph shown").
 
 General rules:
-- Wrap any field containing a comma, a quote or a line break in double quotes. Write a double quote inside one as "".
+- ${CSV_QUOTING_RULE}
 - ${LATEX_RULE}
 - Base every question on the source material. Make wrong options plausible, and vary the position of the right answer.
 - Use a mix of types where the material allows: mostly single and multi, with some short, match and grouped questions.
 
 Exam rules (only for the exam named above):
-- FC1: single and multi questions only, any number of right options. Every question has marks 10 and option_marks with one number per filled option, in order: the right options' marks add up to exactly 10, shared equally (two right options: 5 each; three: 3.34, 3.33 and 3.33, never 3.3333), and each wrong option gets -5.
-- CS1: single questions only, exactly five options, exactly one right answer, and option_e is exactly "None of the other answers" (it can be the right answer). marks is 4.
-- ELA: single and multi questions, any number of right options, every question worth the same marks.
+${EXAM_RULES}
 
 Check every row against these rules before responding.
 

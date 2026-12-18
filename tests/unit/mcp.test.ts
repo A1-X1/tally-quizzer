@@ -7,6 +7,7 @@ import { createModule } from '../../src/main/services/modules'
 import { addMaterial } from '../../src/main/services/materials'
 import { approveDraft, discardDraft, listDrafts } from '../../src/main/services/drafts'
 import { quizDetail } from '../../src/main/services/quizzes'
+import { readQuizSettings } from '../../src/main/services/quizSettings'
 import { createServer } from '../../src/main/mcp/server'
 import { writePermissions, lastConnection } from '../../src/main/mcp/permissions'
 import { openMcpDatabase } from '../../src/main/mcp/database'
@@ -73,7 +74,8 @@ describe('MCP server protocol', () => {
     const tools = (await call('tools/list')).result?.tools as { name: string; inputSchema: { type: string }; annotations: { readOnlyHint: boolean } }[]
     expect(tools.map((t) => t.name)).toEqual([
       'list_modules', 'list_quizzes', 'get_quiz', 'search', 'get_attempts', 'get_attempt', 'weak_topics',
-      'missed_questions', 'list_materials', 'read_material', 'create_quiz', 'add_material', 'create_module',
+      'missed_questions', 'list_materials', 'read_material', 'create_quiz', 'get_quiz_csv_guide', 'create_quiz_from_csv',
+      'add_material', 'create_module',
       'unmarked_answers', 'save_marking'
     ])
     expect(tools.every((t) => t.inputSchema.type === 'object')).toBe(true)
@@ -84,6 +86,9 @@ describe('MCP server protocol', () => {
     expect(JSON.stringify(got.result)).toMatch(/weakest topic in Cell Biology/)
     const guide = await call('resources/read', { uri: 'tally://guide/quiz-format' })
     expect(JSON.stringify(guide.result)).toMatch(/exactly five/)
+    const csvGuide = await call('resources/read', { uri: 'tally://guide/quiz-csv' })
+    expect(JSON.stringify(csvGuide.result)).toMatch(/self-contained/)
+    expect(String((await call('initialize', {})).result?.instructions)).toMatch(/create_quiz_from_csv/)
   })
 
   it('answers unknown methods and bad messages with JSON-RPC errors, and ignores notifications', async () => {
@@ -203,6 +208,84 @@ describe('MCP tools', () => {
     expect((await tool('get_attempts')).json()).toEqual([])
     writePermissions(db, { progress: false })
     expect((await tool('weak_topics')).text).toMatch(/turned off "Read your attempts and scores"/)
+  })
+})
+
+const GRAPH_SVG = '<svg viewBox="0 0 100 60"><rect width="100" height="60" fill="white"/><line x1="10" y1="30" x2="90" y2="30" stroke="black" stroke-width="2"/><text x="50" y="20" font-family="Arial">G</text></svg>'
+
+const PICTURE_CSV = `id,question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,image,group,group_stem,items
+g-01,How many edges does the graph shown have?,1,2,3,,,single,A,1,One line joins the two vertices.,Graphs,images/graph.svg,,,
+p-01,A pulse travels 22 m in 73.5 ns. How long for 44 m? Give ns.,,,,,,short,147 ns tol=0.5,1,Twice the distance takes twice the time.,Waves,,,,
+c-01,Match each organelle to its job.,Energy,Proteins,,,,match,1:A;2:B,2,Mitochondria make ATP; ribosomes build proteins.,Cells,,,,Mitochondrion;Ribosome
+f-01,What does f(3) return?,6,9,12,27,,single,B,1,It squares its argument.,Functions,,f,"Look at ![the function](images/code.svg).",
+f-02,What does f(-2) return?,-4,4,0,-2,,single,B,1,A negative squared is positive.,Functions,,f,,`
+
+describe('quizzes with pictures through MCP', () => {
+  it('saves a CSV quiz of every type with SVG drawings as a draft, and the app adds it with its pictures', async () => {
+    const { db, bio, tool } = setup()
+    writePermissions(db, { createQuiz: true })
+    const guide = await tool('get_quiz_csv_guide')
+    expect(guide.isError).toBe(false)
+    expect(guide.text).toMatch(/^# Tally quiz CSV/)
+    expect(guide.text).toMatch(/images\/graph\.svg/)
+
+    const images = [
+      { path: 'images/graph.svg', svg: GRAPH_SVG },
+      { path: './images/code.svg', svg: GRAPH_SVG.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"') }
+    ]
+    const ok = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'Mixed bag', csv: PICTURE_CSV, images, note: 'Week 7' })
+    expect(ok.isError).toBe(false)
+    expect(ok.json()).toMatchObject({ saved_as_draft: true, questions: 5, pictures: 2, exam: null })
+    const [draft] = listDrafts(db, bio.id)
+    expect(draft).toMatchObject({ title: 'Mixed bag', shortCount: 1, matchCount: 1, imageCount: 2, valid: true })
+
+    const res = approveDraft(db, draft.id, 'Mixed bag')
+    const stored = db.prepare('SELECT a.path, a.mime, a.data FROM quiz_assets a JOIN quiz_versions v ON v.id = a.quiz_version_id WHERE v.quiz_id = ? ORDER BY a.path').all(res.quizId) as { path: string; mime: string; data: Buffer }[]
+    expect(stored.map((a) => [a.path, a.mime])).toEqual([['images/code.svg', 'image/svg+xml'], ['images/graph.svg', 'image/svg+xml']])
+    // The namespace an <img> needs is added when it was left out.
+    expect(stored[1].data.toString()).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox/)
+    expect(quizDetail(db, res.quizId).version).toMatchObject({ shortCount: 1, matchCount: 1 })
+  })
+
+  it('refuses unsafe or missing drawings and quizzes that break the rules, saving nothing', async () => {
+    const { db, bio, tool } = setup()
+    writePermissions(db, { createQuiz: true })
+    const bad = await tool('create_quiz_from_csv', {
+      module: 'Cell Biology',
+      title: 'Bad',
+      csv: PICTURE_CSV.replace('147 ns tol=0.5', ''),
+      images: [
+        { path: 'images/graph.svg', svg: '<svg><script>alert(1)</script></svg>' },
+        { path: 'images/code.svg', svg: '<svg><image href="https://example.com/x.png"/></svg>' },
+        { path: '../escape.svg', svg: GRAPH_SVG }
+      ]
+    })
+    expect(bad.isError).toBe(true)
+    expect(bad.text).toMatch(/Nothing was saved/)
+    expect(bad.text).toMatch(/images\/graph\.svg" has a script/)
+    expect(bad.text).toMatch(/images\/code\.svg" links to "https:\/\/example\.com/)
+    expect(bad.text).toMatch(/\.\.\/escape\.svg/)
+    expect(bad.text).toMatch(/CSV row 3 \(correct\)/)
+    expect(listDrafts(db, bio.id)).toHaveLength(0)
+
+    const missing = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'No pics', csv: PICTURE_CSV })
+    expect(missing.isError).toBe(true)
+    expect(missing.text).toMatch(/images\/graph\.svg/)
+  })
+
+  it('checks a quiz against the exam it is set up like, and keeps that exam when it is added', async () => {
+    const { db, bio, tool } = setup()
+    writePermissions(db, { createQuiz: true })
+    const cs1 = `question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,topic
+What is 2 + 2?,3,4,5,6,None of the other answers,single,B,4,Arithmetic`
+    const wrong = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'CS1', csv: cs1.replace('None of the other answers', '7'), exam: 'CS1' })
+    expect(wrong.isError).toBe(true)
+    const ok = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'CS1', csv: cs1, exam: 'CS1' })
+    expect(ok.json()).toMatchObject({ exam: 'CS1', questions: 1 })
+    const [draft] = listDrafts(db, bio.id)
+    expect(draft.preset).toBe('CS1')
+    const res = approveDraft(db, draft.id, 'CS1 practice')
+    expect(readQuizSettings(db, res.quizId).preset).toBe('CS1')
   })
 })
 

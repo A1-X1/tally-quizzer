@@ -873,7 +873,10 @@ export function registerIpc(): void {
   handle('drafts:preview', z.object({ id }).strict(), (req) => {
     const { db } = requireDb()
     const d = drafts.draftCsv(db, req.id)
-    return { draft: drafts.getDraft(db, req.id), preview: quizzes.previewImport(db, d.moduleId, `${d.title}.csv`, d.csv) }
+    return {
+      draft: drafts.getDraft(db, req.id),
+      preview: quizzes.previewImport(db, d.moduleId, `${d.title}.csv`, d.csv, d.assets, d.preset ? { preset: d.preset } : {})
+    }
   })
   handle('drafts:approve', z.object({ id, title: text(200) }).strict(), (req) => {
     const { db } = requireDb()

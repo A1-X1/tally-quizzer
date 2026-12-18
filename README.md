@@ -295,6 +295,8 @@ It works with free and paid Claude plans, and needs no key in Tally. Claude talk
 
 Quizzes from Claude never go straight into a module. They arrive as **drafts**: the module page shows *Claude made a draft quiz*, and **Review and add** shows the questions and lets you rename it before adding it (or discard it). Drafts are checked with the same rules as an imported CSV.
 
+**Pictures and every question type.** Claude can write a quiz as Tally CSV, using every question type (single, multi, short answer, matching, written, and questions that share a passage or code) and an exam preset. It draws each picture itself as an SVG diagram, such as a graph, tree, circuit or labelled figure; it doesn't make photos or artwork. Tally checks each drawing is self-contained (no scripts, links or outside files) and stores it with the quiz, and the draft shows the pictures when you review it. Ask for it plainly: *"Make a 10-question quiz from lecture 4, with diagrams where they help."*
+
 **Marking written answers with Claude.** On a result with written answers waiting for marks, press **Mark with Claude**.
 
 - If Claude Code is installed and signed in, Claude marks them in the background and the marks appear in Tally. Tally runs Claude Code with only Tally's two marking tools: no files, shell or web access.

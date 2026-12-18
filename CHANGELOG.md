@@ -2,6 +2,12 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.7.0
+
+**Claude can draw pictures for your quizzes.** Connected to Tally, Claude can now make quizzes with diagrams it draws (graphs, trees, circuits, labelled figures) and with every question type: short answer, matching, questions that share a passage or code, and exam presets. The draft shows the pictures when you review it.
+
+**Intel Macs.** Tally is now built for Windows and Macs with Apple silicon. 1.6.2 is the last version for Intel Macs.
+
 ## 1.6.2
 
 **Macs update inside Tally too.** Click **Update now**, then **Restart and update**: Tally downloads the new version, checks it, and replaces itself in Applications. No .dmg to download. This copy has to be installed by hand once; from then on it updates itself, as on Windows.
