@@ -178,7 +178,7 @@ Single-answer and short questions are right or wrong in every mode. Attempts tak
 
 ### Exam and practice
 
-On the quiz page choose **Exam** or **Practice**. An exam can have a time limit (set per quiz in Quiz settings, or for one attempt): a countdown stays on screen, an optional warning appears with 15 minutes left, and the attempt is submitted automatically at zero. Practice has no clock and shows the answer, the explanation and any option feedback straight after each question. With many questions the navigator shrinks to fit and can show only unanswered or flagged questions. Results break the score down by topic, for the attempt and across all your attempts at the quiz.
+On the quiz page choose **Exam** or **Practice**. An exam can have a time limit (set per quiz in Quiz settings, or for one attempt): a countdown stays on screen, an optional warning appears with 15 minutes left, and the attempt is submitted automatically at zero. The clock keeps running while you're in another window, as it would in the exam. **Pause**, next to the clock, stops it and hides the questions until you press **Resume**, and time while Tally is closed (after **Save and exit**, or while the computer sleeps) never counts. Practice has no clock and shows the answer, the explanation and any option feedback straight after each question. With many questions the navigator shrinks to fit and can show only unanswered or flagged questions. Results break the score down by topic, for the attempt and across all your attempts at the quiz.
 
 ### Images
 

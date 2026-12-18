@@ -10,6 +10,8 @@ import { fmtClock, fmtDuration, fmtMarks, plural } from '../lib/format'
 import { go } from '../lib/router'
 
 const FLUSH_EVERY = 5
+/** More than this between two ticks of the clock means the computer was asleep: not counted. */
+const ASLEEP_AFTER = 5 * 60
 /** Seconds left when a timed attempt warns, if the warning is on. */
 const WARN_AT = 15 * 60
 
@@ -46,6 +48,8 @@ export function TakeQuiz({ id }: { id: number }) {
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved')
   const [checking, setChecking] = useState(false)
   const [navFilter, setNavFilter] = useState<'all' | 'unanswered' | 'flagged'>('all')
+  const [paused, setPaused] = useState(false)
+  const pausedRef = useRef(false)
   const warnedRef = useRef(false)
   const toast = useToast()
 
@@ -86,16 +90,26 @@ export function TakeQuiz({ id }: { id: number }) {
     }
   }, [])
 
-  // Count only active time: the window is visible and focused.
+  // The clock runs while the quiz is open, also when Tally is in the background (as an exam's
+  // would), and stops only when paused. It goes by the real time passed, since timers in a
+  // window that is out of sight fire less often. A gap of minutes means the computer slept.
   useEffect(() => {
     if (!session) return
+    let last = Date.now()
+    let carry = 0
     const t = setInterval(() => {
-      if (submittedRef.current) return
-      if (document.visibilityState === 'visible' && document.hasFocus()) {
-        pending.current += 1
-        setElapsed((e) => e + 1)
-        if (pending.current >= FLUSH_EVERY) void flush()
-      }
+      const now = Date.now()
+      const passed = (now - last) / 1000
+      last = now
+      if (submittedRef.current || pausedRef.current || passed > ASLEEP_AFTER) return
+      // Ticks arrive a few milliseconds early or late: round, and carry the difference.
+      carry += passed
+      const whole = Math.round(carry)
+      if (whole <= 0) return
+      carry -= whole
+      pending.current += whole
+      setElapsed((e) => e + whole)
+      if (pending.current >= FLUSH_EVERY) void flush()
     }, 1000)
     const onHide = (): void => {
       if (document.visibilityState === 'hidden') void flush()
@@ -109,6 +123,13 @@ export function TakeQuiz({ id }: { id: number }) {
       void flush()
     }
   }, [session, flush])
+
+  const togglePause = useCallback((): void => {
+    const next = !pausedRef.current
+    pausedRef.current = next
+    setPaused(next)
+    if (next) void flush()
+  }, [flush])
 
   const goTo = useCallback(
     (i: number): void => {
@@ -248,7 +269,7 @@ export function TakeQuiz({ id }: { id: number }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const s = sessionRef.current
-      if (!s || exitOpen || blankOpen || submitting) return
+      if (!s || exitOpen || blankOpen || submitting || pausedRef.current) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target as HTMLElement | null
       if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') && e.key === 'Escape') {
@@ -354,6 +375,15 @@ export function TakeQuiz({ id }: { id: number }) {
           <Icon name="clock" size={16} />
           <span className="num">{fmtClock(remaining ?? elapsed)}</span>
         </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm take-pause"
+          onClick={togglePause}
+          aria-pressed={paused}
+          data-testid="pause"
+        >
+          <Icon name={paused ? 'play' : 'pause'} size={14} /> {paused ? 'Resume' : 'Pause'}
+        </button>
         {paceGap !== null ? (
           <span
             className={paceGap >= 0 ? 'take-pace is-on' : 'take-pace is-behind'}
@@ -368,7 +398,22 @@ export function TakeQuiz({ id }: { id: number }) {
         </span>
       </header>
 
-      <div className="take-body">
+      {paused ? (
+        <section className="take-paused" aria-labelledby="paused-h" data-testid="paused">
+          <Icon name="pause" size={28} />
+          <h1 id="paused-h" className="take-paused-title">
+            Paused
+          </h1>
+          <p className="muted">
+            The clock has stopped at <span className="num">{fmtClock(remaining ?? elapsed)}</span>
+            {remaining !== null ? ' left' : ''}. Your answers are saved. The questions are hidden until you carry on.
+          </p>
+          <button type="button" className="btn btn-primary" onClick={togglePause} autoFocus data-testid="resume">
+            <Icon name="play" size={14} /> Resume
+          </button>
+        </section>
+      ) : null}
+      <div className="take-body" hidden={paused}>
         <nav className={total > 30 ? 'navigator is-compact' : 'navigator'} aria-label="Questions">
           {total >= 20 ? (
             <div className="nav-filter" role="group" aria-label="Show questions">

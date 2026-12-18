@@ -899,6 +899,31 @@
   padding: 24px var(--gutter) 64px;
 }
 
+.take-body[hidden] {
+  display: none;
+}
+
+/* Paused: the questions are hidden and the clock stops until the student carries on. */
+.take-paused {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 440px;
+  margin: 96px auto 64px;
+  padding: 0 var(--gutter);
+  text-align: center;
+  color: var(--ink-2);
+}
+.take-paused-title {
+  margin: 4px 0 0;
+  font-size: 28px;
+  color: var(--ink);
+}
+.take-paused p {
+  margin: 0 0 12px;
+}
+
 .navigator ol {
   list-style: none;
   margin: 0;

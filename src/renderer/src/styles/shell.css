@@ -306,6 +306,11 @@
   font-weight: 600;
 }
 
+.take-pause {
+  flex: none;
+  gap: 6px;
+}
+
 .take-save {
   font-size: 13px;
   color: var(--ink-3);

@@ -252,6 +252,56 @@ test.describe('packaged app', () => {
     await close(r)
   })
 
+  test('the quiz clock keeps running behind other windows, and stops only when paused', async () => {
+    const env = newEnv()
+    const r = await launch(env)
+    await setupDefault(r.page)
+    await createModule(r.page, 'Clock test')
+    await importSample(r)
+    await r.page.getByTestId('start-quiz').click()
+    await onQuestion(r.page, 1)
+    const seconds = async (): Promise<number> => {
+      const [m, s] = (await r.page.getByTestId('timer').innerText()).trim().split(':').slice(-2).map(Number)
+      return m * 60 + s
+    }
+
+    // Switch to another window: Tally is out of focus and out of sight, and the clock carries on.
+    await r.page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' })
+      document.hasFocus = () => false
+      document.dispatchEvent(new Event('visibilitychange'))
+      window.dispatchEvent(new Event('blur'))
+    })
+    const before = await seconds()
+    await r.page.waitForTimeout(3200)
+    expect(await seconds()).toBeGreaterThanOrEqual(before + 2)
+    await r.page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' })
+      document.hasFocus = () => true
+    })
+
+    // Pause: the questions are hidden, the clock stops and keys do nothing.
+    await r.page.getByTestId('pause').click()
+    await expect(r.page.getByTestId('paused')).toBeVisible()
+    await expect(r.page.locator('.question')).toBeHidden()
+    if (process.env.TALLY_SCREENSHOTS) await r.page.screenshot({ path: path.resolve(__dirname, '../../screenshots/quiz-paused.png') })
+    const atPause = await seconds()
+    await r.page.keyboard.press('c')
+    await r.page.waitForTimeout(2500)
+    expect(await seconds()).toBe(atPause)
+    await expect(r.page.getByTestId('pause')).toHaveText(/Resume/)
+
+    // Resume: the question is back as it was, and the clock goes on from where it stopped.
+    await r.page.getByTestId('resume').click()
+    await expect(r.page.getByTestId('paused')).toHaveCount(0)
+    await onQuestion(r.page, 1)
+    await expect(r.page.getByTestId('option-C')).toHaveAttribute('aria-checked', 'false')
+    await r.page.waitForTimeout(2200)
+    expect(await seconds()).toBeGreaterThanOrEqual(atPause + 1)
+    expect(r.consoleErrors).toEqual([])
+    await close(r)
+  })
+
   test('an invalid CSV saves nothing and lists row-specific errors', async () => {
     const env = newEnv()
     const r = await launch(env)

@@ -4,7 +4,10 @@ Each version's section becomes its release notes, which Tally shows under **What
 
 ## 1.7.1
 
+**Pause a quiz.** A **Pause** button next to the clock stops it and hides the questions until you press **Resume**.
+
 **Fixes:**
+- The quiz clock no longer stops when you switch to another window. It runs while the quiz is open, as it would in an exam, and stops only when you pause or leave the quiz.
 - Sync could leave one computer empty while both said **Up to date**. This happened when both computers saved to the sync folder before the sync app (such as Google Drive for desktop) had passed the first one's save to the other. Each computer now keeps its own record in the folder, so neither can hide the other's save. A computer with no data takes the other's data when it next syncs, without asking.
 
 ## 1.7.0
