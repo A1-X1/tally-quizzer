@@ -144,6 +144,8 @@ export interface IpcContract {
   'data:info': [void, DataInfo]
   'data:showInFolder': [void, void]
   'data:move': [void, { moved: boolean; dataDir?: string }]
+  'data:pickSwitch': [void, FolderInspection | null]
+  'data:switch': [{ token: string }, { dataDir: string }]
   'data:export': [void, { saved: boolean; path?: string }]
   'data:pickRestore': [void, RestoreCheck | null]
   'data:restore': [{ token: string }, { restored: boolean; backup: string }]
@@ -269,6 +271,8 @@ export const CHANNELS = [
   'data:info',
   'data:showInFolder',
   'data:move',
+  'data:pickSwitch',
+  'data:switch',
   'data:export',
   'data:pickRestore',
   'data:restore',

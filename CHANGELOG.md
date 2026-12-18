@@ -6,6 +6,8 @@ Each version's section becomes its release notes, which Tally shows under **What
 
 **Claude can draw pictures for your quizzes.** Connected to Tally, Claude can now make quizzes with diagrams it draws (graphs, trees, circuits, labelled figures) and with every question type: short answer, matching, questions that share a passage or code, and exam presets. The draft shows the pictures when you review it.
 
+**Change data folder.** In Settings, under Data, switch Tally to another data folder, such as a copy synced from your other computer, or start new data somewhere else. Your current data stays where it is.
+
 **Intel Macs.** Tally is now built for Windows and Macs with Apple silicon. 1.6.2 is the last version for Intel Macs.
 
 ## 1.6.2

@@ -971,6 +971,42 @@ export function registerIpc(): void {
     sync.dataMoved(target)
     return { moved: true, dataDir: target }
   })
+  // Switch to another data folder, leaving this one as it is: one with Tally data in it (a
+  // copy synced from another computer, say), or a new, empty one.
+  handle('data:pickSwitch', null, async (_r, e) => {
+    requireDb()
+    const dir = await pickFolder(e, 'Choose the data folder Tally should use')
+    return dir ? rememberInspection(inspectLocation(dir)) : null
+  })
+  handle('data:switch', z.object({ token: z.string().max(64) }).strict(), async (req) => {
+    const { dataDir } = requireDb()
+    const now = inspectLocation(takeInspection(req.token).location)
+    const real = (p: string): string => {
+      try {
+        return fs.realpathSync(p)
+      } catch {
+        return path.resolve(p)
+      }
+    }
+    if (real(now.dataDir) === real(dataDir)) throw new UserError('Tally is already using this data folder.')
+    if (sync.getStatus().state === 'syncing') throw new UserError('Tally is syncing. Try again when it has finished.')
+    if (now.status === 'existing') {
+      const res = openDataFolder(now.dataDir, app.getVersion())
+      if (!res.ok) throw new UserError(res.reason)
+      adopt(res.db, now.dataDir, true)
+      ctx.upgrade = res.upgrade
+        ? { fromVersion: res.upgrade.fromVersion, toVersion: res.upgrade.toVersion, backup: res.upgrade.backup }
+        : null
+    } else if (now.status === 'new') {
+      adopt(createDataFolder(now.dataDir, app.getVersion()), now.dataDir, true)
+      ctx.upgrade = null
+    } else {
+      throw new UserError(now.detail ?? 'Tally cannot use this folder.')
+    }
+    await afterOpen()
+    sync.start()
+    return { dataDir: now.dataDir }
+  })
   handle('data:pickRestore', null, async (_r, e) => {
     const w = win(e)
     const opts: Electron.OpenDialogOptions = {

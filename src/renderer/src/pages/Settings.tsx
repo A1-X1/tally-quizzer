@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { RestoreCheck, UpdateInfo, UpdateProgress } from '../../../shared/types'
+import type { FolderInspection, RestoreCheck, UpdateInfo, UpdateProgress } from '../../../shared/types'
 import { Toggle } from '../components/ui'
 import { AiConnection } from '../components/AiSetup'
 import { ClaudeSettings } from '../components/Claude'
@@ -30,6 +30,7 @@ export function SettingsPage({ onDataChanged, section = null }: { onDataChanged:
   const [restore, setRestore] = useState<RestoreCheck | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [moveOpen, setMoveOpen] = useState(false)
+  const [switchTo, setSwitchTo] = useState<FolderInspection | null>(null)
   const toast = useToast()
 
   const run = async (key: string, fn: () => Promise<void>): Promise<void> => {
@@ -127,6 +128,30 @@ export function SettingsPage({ onDataChanged, section = null }: { onDataChanged:
                   <strong>Run Tally on one computer at a time.</strong> If this folder is synced (Dropbox, OneDrive,
                   iCloud Drive), close Tally here and let syncing finish before opening it on another device.
                 </p>
+              </div>
+
+              <div className="setting">
+                <div>
+                  <p className="setting-name">Change data folder</p>
+                  <p className="muted small">
+                    Switch to another Tally data folder, such as one synced from your other computer, or start a new one.
+                    Your current data stays where it is.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  data-testid="change-folder"
+                  disabled={!!busy}
+                  onClick={() =>
+                    run('switch-pick', async () => {
+                      const picked = await api('data:pickSwitch')
+                      if (picked) setSwitchTo(picked)
+                    })
+                  }
+                >
+                  Change…
+                </button>
               </div>
 
               <div className="setting">
@@ -282,6 +307,74 @@ export function SettingsPage({ onDataChanged, section = null }: { onDataChanged:
           verifies the copy, switches to it, and only then deletes the old folder. If anything fails, your data stays
           where it is.
         </p>
+      </Dialog>
+
+      <Dialog
+        open={switchTo !== null}
+        onClose={() => setSwitchTo(null)}
+        title={
+          switchTo?.status === 'existing'
+            ? 'Use the data in this folder?'
+            : switchTo?.status === 'new'
+              ? 'Start with new, empty data here?'
+              : 'Tally can’t use this folder'
+        }
+        footer={
+          <>
+            <button type="button" className="btn btn-ghost" onClick={() => setSwitchTo(null)}>
+              Cancel
+            </button>
+            {switchTo && (switchTo.status === 'existing' || switchTo.status === 'new') && switchTo.dataDir !== info?.dataDir ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="confirm-switch"
+                disabled={!!busy}
+                onClick={() =>
+                  run('switch', async () => {
+                    const r = await api('data:switch', { token: switchTo.token })
+                    setSwitchTo(null)
+                    toast(`Tally now uses ${r.dataDir}.`, 'good')
+                    onDataChanged()
+                    location.hash = '#/'
+                  })
+                }
+              >
+                {switchTo.status === 'existing' ? 'Use this data' : 'Start new data here'}
+              </button>
+            ) : null}
+          </>
+        }
+      >
+        {switchTo ? (
+          <div className="switch-folder" data-testid="switch-folder">
+            <p className="mono path">{switchTo.dataDir}</p>
+            {switchTo.dataDir === info?.dataDir ? (
+              <p>This is the data folder Tally is using now.</p>
+            ) : switchTo.status === 'existing' ? (
+              <>
+                {switchTo.summary ? (
+                  <p>
+                    It has {plural(switchTo.summary.modules, 'module')},{' '}
+                    {plural(switchTo.summary.quizzes, 'quiz', 'quizzes')} and {plural(switchTo.summary.attempts, 'attempt')}.
+                  </p>
+                ) : null}
+                <p className="muted">
+                  Tally switches to it. Your current data stays in <span className="mono">{info?.dataDir}</span>, untouched,
+                  and you can switch back with <strong>Change…</strong> at any time.
+                </p>
+              </>
+            ) : switchTo.status === 'new' ? (
+              <p className="muted">
+                This folder has no Tally data. Tally creates a new, empty data folder here and switches to it. Your current
+                data stays in <span className="mono">{info?.dataDir}</span>. To take your data with you instead, use{' '}
+                <strong>Move…</strong>.
+              </p>
+            ) : (
+              <ErrorNote>{switchTo.detail ?? 'Tally cannot use this folder.'}</ErrorNote>
+            )}
+          </div>
+        ) : null}
       </Dialog>
 
       <Dialog

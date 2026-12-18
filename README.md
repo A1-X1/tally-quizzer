@@ -72,6 +72,8 @@ If the folder you choose already contains Tally data, for example a folder you c
 
 If the data folder isn't available when Tally starts (an unplugged drive, or a sync that hasn't finished), Tally shows a recovery screen with **Retry**, **Locate folder** and **Choose new location**. It never quietly starts again with an empty database.
 
+To use a different data folder later, choose **Settings → Data → Change data folder**. Pick a folder that already has Tally data (such as one synced from your other computer) and Tally switches to it; pick an empty one and Tally starts new, empty data there. Either way your current data stays where it is, and you can switch back the same way. To take your data with you instead, use **Move data folder**.
+
 Only the path to your data folder is stored outside it, in a small `config.json` in Tally's settings folder. Nothing you create is stored in the installation folder.
 
 ## Quiz CSV format
@@ -347,6 +349,7 @@ Tally never updates itself without asking, and it makes no network requests on i
 - Tally backs up `userdata.sqlite` into `backups/` every time it starts, before opening it with a new version, and before deleting a module or quiz, restoring, or moving your data. The latest ten are kept. Every copy is checked with SQLite's `PRAGMA integrity_check`.
 - **Settings → Data → Export my data** saves a complete, consistent copy of your data wherever you choose. Keep one somewhere other than your data folder.
 - **Settings → Data → Restore from file** replaces your data with an exported or backed-up file. Tally checks the file first and backs up your current data before replacing anything.
+- **Settings → Data → Change data folder** switches to another data folder and leaves the current one as it is.
 - **Settings → Data → Move data folder** copies your data to a new folder, verifies the copy, switches to it, and only then removes the old one.
 
 Installing a new version of Tally, or uninstalling it, never touches your data folder.

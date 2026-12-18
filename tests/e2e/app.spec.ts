@@ -376,6 +376,61 @@ test.describe('packaged app', () => {
     await close(r)
   })
 
+  test('change the data folder: start new data elsewhere, switch back, and Tally remembers the choice', async () => {
+    const env = newEnv()
+    let r = await launch(env)
+    await setupDefault(r.page)
+    await createModule(r.page, 'Home module')
+    const home = dataDirOf(env)
+
+    // An empty folder: Tally starts new data there and leaves the old data alone.
+    const other = path.join(env.root, 'Laptop copy')
+    fs.mkdirSync(other)
+    await nav(r.page, 'Settings').click()
+    await stubOpenDialog(r.app, other)
+    await r.page.getByTestId('change-folder').click()
+    const dialog = r.page.getByRole('dialog')
+    await expect(dialog.getByRole('heading', { name: 'Start with new, empty data here?' })).toBeVisible()
+    await r.page.getByTestId('confirm-switch').click()
+    await r.page.getByTestId('onboarding').waitFor()
+    await r.page.getByTestId('skip-onboarding').click()
+    const otherData = path.join(other, 'Tally Data')
+    await expect(r.page.getByText(`Tally now uses ${otherData}.`)).toBeVisible()
+    await nav(r.page, 'Modules').click()
+    await expect(r.page.locator('#main').getByRole('link', { name: 'Home module' })).toHaveCount(0)
+    await createModule(r.page, 'Laptop module')
+    expect(fs.existsSync(path.join(home, 'userdata.sqlite'))).toBe(true)
+
+    // Back to the first folder, which has data: Tally says what is in it, then uses it as it is.
+    await nav(r.page, 'Settings').click()
+    await stubOpenDialog(r.app, env.documents)
+    await r.page.getByTestId('change-folder').click()
+    await expect(dialog.getByRole('heading', { name: 'Use the data in this folder?' })).toBeVisible()
+    await expect(r.page.getByTestId('switch-folder')).toContainText('1 module')
+    await r.page.getByTestId('confirm-switch').click()
+    await expect(r.page.getByText(`Tally now uses ${home}.`)).toBeVisible()
+    await nav(r.page, 'Modules').click()
+    await expect(r.page.locator('#main').getByRole('link', { name: 'Home module' })).toBeVisible()
+    await expect(r.page.locator('#main').getByRole('link', { name: 'Laptop module' })).toHaveCount(0)
+
+    // Choosing the folder already in use offers nothing to do.
+    await nav(r.page, 'Settings').click()
+    await stubOpenDialog(r.app, home)
+    await r.page.getByTestId('change-folder').click()
+    await expect(r.page.getByTestId('switch-folder')).toContainText('This is the data folder Tally is using now.')
+    await expect(r.page.getByTestId('confirm-switch')).toHaveCount(0)
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await close(r)
+
+    // The laptop copy was left as it was, and the choice of folder is kept after a restart.
+    expect(fs.existsSync(path.join(otherData, 'userdata.sqlite'))).toBe(true)
+    r = await launch(env)
+    await nav(r.page, 'Settings').click()
+    await expect(r.page.getByTestId('settings-path')).toHaveText(home)
+    expect(r.consoleErrors).toEqual([])
+    await close(r)
+  })
+
   test('launching a second time focuses the original window', async () => {
     const env = newEnv()
     const r = await launch(env)
