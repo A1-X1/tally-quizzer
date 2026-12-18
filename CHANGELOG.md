@@ -2,6 +2,11 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.7.1
+
+**Fixes:**
+- Sync could leave one computer empty while both said **Up to date**. This happened when both computers saved to the sync folder before the sync app (such as Google Drive for desktop) had passed the first one's save to the other. Each computer now keeps its own record in the folder, so neither can hide the other's save. A computer with no data takes the other's data when it next syncs, without asking.
+
 ## 1.7.0
 
 **Claude can draw pictures for your quizzes.** Connected to Tally, Claude can now make quizzes with diagrams it draws (graphs, trees, circuits, labelled figures) and with every question type: short answer, matching, questions that share a passage or code, and exam presets. The draft shows the pictures when you review it.

@@ -8,7 +8,7 @@ import { createModule } from '../../src/main/services/modules'
 import { addMaterial } from '../../src/main/services/materials'
 import { getSession, saveAnswer, startAttempt, submitAttempt } from '../../src/main/services/attempts'
 import { commitImport } from '../../src/main/services/quizzes'
-import { NewerVersionError, SyncEngine, readClock, readHead, type Base } from '../../src/main/sync/engine'
+import { NewerVersionError, SyncEngine, pickHead, readClock, readHead, type Base, type Head } from '../../src/main/sync/engine'
 import { replaceLiveDatabase } from '../../src/main/sync/replace'
 import { FolderStore } from '../../src/main/sync/store'
 import { readSample, tmpDir } from './helpers'
@@ -118,6 +118,87 @@ function seed(c: Computer): void {
     targetQuizId: null
   })
 }
+
+/**
+ * A sync app that is slow to pass on a file both computers wrote (as Google Drive for desktop
+ * can be): every other file reaches the other computer, but each keeps its own state.json.
+ */
+function passOnFiles(a: string, b: string): void {
+  for (const [from, to] of [[a, b], [b, a]]) {
+    for (const name of fs.readdirSync(from)) {
+      if (name === 'state.json' || fs.existsSync(path.join(to, name))) continue
+      fs.copyFileSync(path.join(from, name), path.join(to, name))
+    }
+  }
+  // A computer's own state file goes to the other whenever it changes.
+  for (const name of new Set([...fs.readdirSync(a), ...fs.readdirSync(b)].filter((n) => /^state-.+\.json$/.test(n)))) {
+    const [pa, pb] = [path.join(a, name), path.join(b, name)]
+    const ta = fs.existsSync(pa) ? fs.statSync(pa).mtimeMs : -1
+    const tb = fs.existsSync(pb) ? fs.statSync(pb).mtimeMs : -1
+    if (ta > tb) fs.copyFileSync(pa, pb)
+    else if (tb > ta) fs.copyFileSync(pb, pa)
+  }
+}
+
+describe('sync when both computers saved before the folder caught up', () => {
+  it('finds the other computer’s save even when the shared state file never arrives, and fills the empty one', async () => {
+    const desktopView = tmpDir()
+    const laptopView = tmpDir()
+    const desktop = new Computer('Desktop', desktopView)
+    const laptop = new Computer('MacBook', laptopView)
+    seed(desktop)
+    expect(await desktop.sync()).toBe('pushed')
+    // The laptop sees nothing yet and saves its own, empty copy.
+    expect(await laptop.sync()).toBe('pushed')
+    passOnFiles(desktopView, laptopView)
+
+    // Each still has its own state.json, but the per-computer state files show the clash.
+    const desktopCheck = await desktop.engine.check(desktop.base)
+    expect(desktopCheck.kind).toBe('diverged')
+    if (desktopCheck.kind !== 'diverged') return
+    // The other side is empty, so the desktop saves its data after it (what Tally does unasked).
+    expect(desktopCheck.head.counts.modules).toBe(0)
+    const r = await desktop.engine.push(desktopCheck.head)
+    expect(r).not.toBeNull()
+    desktop.base = r!.base
+    passOnFiles(desktopView, laptopView)
+
+    expect(await laptop.sync()).toBe('pulled')
+    expect(summarise(laptop.db).quizzes).toBe(1)
+    expect(await desktop.sync()).toBe('same')
+    expect(await laptop.sync()).toBe('same')
+
+    // From now on, progress on either one reaches the other.
+    laptop.take(laptop.quizId(), '2026-12-18T10:00:00.000Z')
+    expect(await laptop.sync()).toBe('pushed')
+    passOnFiles(desktopView, laptopView)
+    expect(await desktop.sync()).toBe('pulled')
+    expect(desktop.attempts()).toEqual(['2026-12-18'])
+  })
+
+  it('takes the newest save that nothing follows on from', () => {
+    const h = (rev: string, savedAt: string, lineage: string[]): Head => ({ rev, savedAt, lineage: [...lineage, rev] }) as unknown as Head
+    const a = h('a', '2026-01-01T00:00:00Z', [])
+    const b = h('b', '2026-01-02T00:00:00Z', ['a'])
+    // c follows on from b but its computer's clock is behind: still the current one.
+    const c = h('c', '2026-01-01T12:00:00Z', ['a', 'b'])
+    expect(pickHead([a, b, c])?.rev).toBe('c')
+    const d = h('d', '2026-01-03T00:00:00Z', ['a'])
+    expect(pickHead([a, b, c, d])?.rev).toBe('d')
+    expect(pickHead([])).toBeNull()
+  })
+
+  it('reads a state saved by an older version and gives this computer its own state file', async () => {
+    const folder = tmpDir()
+    const desktop = new Computer('Desktop', folder)
+    seed(desktop)
+    await desktop.sync()
+    fs.rmSync(path.join(folder, 'state-desktop.json'))
+    expect((await readHead(desktop.engine.store))?.device.id).toBe('desktop')
+    expect(await desktop.sync()).toBe('same')
+    expect(fs.existsSync(path.join(folder, 'state-desktop.json'))).toBe(true)
+  })
+})
 
 describe('sync between two computers through a shared folder', () => {
   it('brings progress across, keeps each computer’s settings, and combines when both changed', async () => {

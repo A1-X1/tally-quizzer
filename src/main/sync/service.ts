@@ -145,6 +145,11 @@ export function isAllowedSyncRequest(url: string): boolean {
   }
 }
 
+const deletedAnything = (db: DB): boolean => db.prepare('SELECT 1 FROM sync_tombstones LIMIT 1').get() !== undefined
+
+/** No modules and no attempts: nothing anyone would want to keep. */
+const isBlank = (c: { modules: number; attempts: number } | null | undefined): boolean => !!c && c.modules === 0 && c.attempts === 0
+
 class SyncService {
   // Read on first use: the settings folder is only final once the app has started.
   private _cfg: SyncConfig | null = null
@@ -436,16 +441,26 @@ class SyncService {
         this.synced(a.head, true)
         return
       case 'join':
-        // Nothing here yet: take what is there without asking.
-        if (ctx.db && summarise(ctx.db).modules === 0 && summarise(ctx.db).attempts === 0) {
+      case 'diverged': {
+        // Nothing here yet (and nothing was deleted here): take what is there without asking.
+        if (ctx.db && isBlank(summarise(ctx.db)) && (a.kind === 'join' || !deletedAnything(ctx.db))) {
           this.set({ activity: 'getting' })
           this.cfg.base = await engine.pull(a.head)
           this.synced(a.head, true)
           return
         }
-        return this.ask('join', a.head)
-      case 'diverged':
-        return this.ask('conflict', a.head)
+        // Nothing there (a computer that saved before it had any data): save this computer's
+        // data after it, so nothing is lost and nobody is asked.
+        if (isBlank(a.head.counts)) {
+          this.set({ activity: 'saving' })
+          const r = await engine.push(a.head)
+          if (!r) return this.act(engine, await engine.check(this.cfg.base), pull)
+          this.cfg.base = r.base
+          this.synced(r.head)
+          return
+        }
+        return this.ask(a.kind === 'join' ? 'join' : 'conflict', a.head)
+      }
     }
   }
 
