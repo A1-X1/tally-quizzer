@@ -157,13 +157,33 @@ export async function readHeads(store: RemoteStore): Promise<Head[]> {
   return [...out.values()]
 }
 
+/** No modules and no attempts: nothing anyone would want to keep. */
+export const isBlank = (c: { modules: number; attempts: number } | null | undefined): boolean => !!c && c.modules === 0 && c.attempts === 0
+
 /**
- * The current snapshot: of the saves that no other save follows on from, the newest. A save
- * that diverged from it is found by the computer that made it, which then asks what to keep.
+ * The current snapshot: of the saves that no other save follows on from, the newest one with
+ * something in it. An empty save (from a computer that saved before it had any data) never
+ * hides one with data, whatever their times. A save that diverged from the current one is
+ * found by the computer that made it, which then fills in, saves after it, or asks.
  */
 export function pickHead(heads: Head[]): Head | null {
   const tips = heads.filter((h) => !heads.some((o) => o.rev !== h.rev && o.lineage.includes(h.rev)))
-  return tips.sort((a, b) => b.savedAt.localeCompare(a.savedAt) || b.rev.localeCompare(a.rev))[0] ?? null
+  return (
+    tips.sort(
+      (a, b) => Number(isBlank(a.counts)) - Number(isBlank(b.counts)) || b.savedAt.localeCompare(a.savedAt) || b.rev.localeCompare(a.rev)
+    )[0] ?? null
+  )
+}
+
+/**
+ * When this computer and the folder disagree, what can be done without asking: fill an empty
+ * computer from the folder (unless something was deleted here, which the person may mean),
+ * or save over an empty copy in the folder. Null means ask.
+ */
+export function settleWithoutAsking(kind: 'join' | 'diverged', here: DataSummary, deletedHere: boolean, there: Head): 'pull' | 'push' | null {
+  if (isBlank(here) && (kind === 'join' || !deletedHere)) return 'pull'
+  if (isBlank(there.counts)) return 'push'
+  return null
 }
 
 export async function readHead(store: RemoteStore): Promise<Head | null> {

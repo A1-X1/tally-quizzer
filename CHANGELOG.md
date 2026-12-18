@@ -2,6 +2,11 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.7.2
+
+**Fixes:**
+- After updating from 1.7.0, a computer with no data could still say **Up to date** and stay empty. This happened when it had saved its empty copy to the sync folder after the other computer's last save. An empty copy no longer hides one with your data, so the empty computer now takes your modules, quizzes and results the next time it syncs.
+
 ## 1.7.1
 
 **Pause a quiz.** A **Pause** button next to the clock stops it and hides the questions until you press **Resume**.
