@@ -1,3 +1,4 @@
+import { fixCsvMaths } from './csv/fixMaths'
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -355,6 +356,7 @@ export function registerIpc(): void {
   handle('import:openZip', z.object({ filename, bytes: z.instanceof(Uint8Array).refine((b) => b.byteLength <= MAX_ZIP_BYTES) }).strict(), (req) =>
     unpackQuizZip(req.bytes, req.filename)
   )
+  handle('import:fixMaths', z.object({ text: csvText }).strict(), (req) => fixCsvMaths(req.text))
   handle(
     'import:preview',
     z

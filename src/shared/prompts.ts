@@ -1,7 +1,7 @@
 // Prompts for people who generate quizzes in their own AI chat (Claude, ChatGPT,
 // Gemini) and import the CSV. The multiple-choice prompt is the original from the brief.
 
-import { LATEX_RULE } from './latex'
+import { GRAPH_RULE, LATEX_RULE } from './latex'
 
 // The classic five-option format, which every AI chat handles well. (The template in samples/
 // shows the newer optional columns too.)
@@ -30,6 +30,7 @@ Rules:
 - marks must be a positive number. Use 1 for simple recall and more for multi-step or multi-answer questions.
 - Wrap any field containing a comma, quote, or line break in double quotes. Escape a double quote by doubling it.
 - ${LATEX_RULE}
+- ${GRAPH_RULE}
 - Every explanation must say why the correct answer is right and address the main misconception.
 - topic must be a short subtopic name, used consistently.
 - Base every question on the source material. Make distractors plausible and avoid "all of the above" or "none of the above".
@@ -61,6 +62,7 @@ Rules for every question:
 - marks must be a positive number.
 - Wrap any field containing a comma, quote, or line break in double quotes. Escape a double quote by doubling it.
 - ${LATEX_RULE}
+- ${GRAPH_RULE}
 - topic must be a short subtopic name, used consistently.
 - Base every question, answer and mark scheme on the source material only. Do not add facts from elsewhere.
 
@@ -85,6 +87,13 @@ export const FULL_EXAMPLE = `id,question,option_a,option_b,option_c,option_d,opt
 graphs-01,"How many edges does the graph shown have?",3,4,5,6,,single,B,1,,"Count each line once: there are 4.",Graphs,Lecture 4,counting vertices instead of edges,images/graph.svg,,,
 logic-01,"Which of these are tautologies?",$P \\lor \\neg P$,$P \\land \\neg P$,$P \\to P$,$P \\to Q$,,multi,A;C,2,,"A and C are true under every assignment; B is a contradiction and D is false when $P$ is true and $Q$ false.",Propositional logic,Lecture 2,contradiction vs tautology,,,,
 phys-01,"A pulse travels 22 m in 73.5 ns. How long does it take to travel 44 m? Give your answer in ns.",,,,,,short,147 ns tol=0.5,1,,"Twice the distance at the same speed takes twice the time: $2 \\times 73.5 = 147$ ns.",Waves,Problem sheet 3,forgetting to double,,,,
+calc-01,"The graph shows $f(x) = x^2 - 4x + 3$. At what value of $x$ is $f$ smallest?
+
+\`\`\`graph
+x: -1..5
+y: -2..8
+y = x^2 - 4x + 3 label $f$
+\`\`\`",,,,,,short,2 tol=0.1,1,,"The vertex of the parabola is midway between the roots $x = 1$ and $x = 3$, at $x = 2$.",Quadratics,Lecture 6,giving the minimum value instead of where it is,,,,
 bio-01,"Match each organelle to its job.",Energy,Proteins,DNA storage,,,match,1:A;2:B;3:C,3,,"Mitochondria make ATP, ribosomes build proteins and the nucleus stores DNA.",Cells,Lecture 1,,,,,Mitochondrion;Ribosome;Nucleus
 code-01,What does \`f(3)\` return?,6,9,12,27,,single,B,1,,"\`f\` squares its argument: $3^2 = 9$.",Functions,Past paper 2023 Q5,adding instead of multiplying,,f,"\`\`\`python
 def f(x):
@@ -149,7 +158,8 @@ Columns:
 ${FULL_COLUMNS}
 
 Images:
-- When a picture makes a question clearer or is needed (a graph, tree, circuit, automaton, plot, geometry figure or diagram), draw it yourself as an SVG file and put its path in image.
+- For a graph of a function or a chart of data, use a graph or chart block (see General rules) rather than a picture.
+- When another picture makes a question clearer or is needed (a tree, circuit, automaton, geometry figure or diagram), draw it yourself as an SVG file and put its path in image.
 - ${SVG_RULE}
 - Use images I attached by their exact file names, as images/<file name>.
 - A picture can also go inside question, option or group_stem text as ![short description](images/name.svg), for example when the options are pictures.
@@ -159,6 +169,7 @@ Images:
 General rules:
 - ${CSV_QUOTING_RULE}
 - ${LATEX_RULE}
+- ${GRAPH_RULE}
 - Base every question on the source material. Make wrong options plausible, and vary the position of the right answer.
 - Use a mix of types where the material allows: mostly single and multi, with some short, match and grouped questions.
 

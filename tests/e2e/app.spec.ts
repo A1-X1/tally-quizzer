@@ -864,6 +864,62 @@ test.describe('packaged app', () => {
     await close(r)
   })
 
+  test('graphs and charts are drawn in questions, options and explanations; plain-text maths is turned into LaTeX at import', async () => {
+    const env = newEnv()
+    const r = await launch(env)
+    await r.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280, 900))
+    await setupDefault(r.page)
+    await createModule(r.page, 'Functions')
+    const file = path.join(env.root, 'graphs.csv')
+    const graph = (body: string): string => '```graph\n' + body + '\n```'
+    fs.writeFileSync(
+      file,
+      [
+        'question,option_a,option_b,option_c,type,correct,marks,explanation,topic',
+        `"The graph shows f(x) = x^2 - 4x + 3. Where is f smallest?\n\n${graph('x: -1..5\ny: -2..8\ny = x^2 - 4x + 3 ""$f$""\npoint (1, 0) ""A""')}",$x = 2$,$x = 1$,$x = 3$,single,A,1,"The vertex is midway between the roots.\n\n${graph('x: -1..5\ny = x^2 - 4x + 3\npoint (2, -1) ""vertex""')}",Quadratics`,
+        `"Which graph shows $y = \\sin x$?","${graph('x: -2pi..2pi step pi\ny = sin(x)')}","${graph('x: -2pi..2pi step pi\ny = cos(x)')}","${graph('x: -2pi..2pi step pi\ny = -sin(x)')}",single,A,1,,Trigonometry`,
+        `"Which day sold the most?\n\n${'```chart\nbar\nMon: 3\nTue: 5\nWed: 2\n```'}",Mon,Tue,Wed,single,B,1,,Data`
+      ].join('\n')
+    )
+    await importCsv(r, file)
+    // "f(x) = x^2 - 4x + 3" is plain text: a warning, with a button that rewrites it as LaTeX.
+    await expect(r.page.getByTestId('import-warnings')).toContainText('looks like maths written as plain text')
+    await r.page.getByTestId('fix-maths').click()
+    await expect(r.page.getByTestId('fix-maths')).toHaveCount(0)
+    await expect(r.page.getByTestId('import-warnings')).not.toContainText('plain text')
+    await r.page.getByTestId('save-import').click()
+    await r.page.getByTestId('start-quiz').click()
+    await onQuestion(r.page, 1)
+    const q1 = r.page.locator('#main figure.graph')
+    await expect(q1).toHaveCount(1)
+    await expect(q1.locator('svg path.g-curve')).toHaveCount(1)
+    await expect(q1).toHaveAttribute('aria-label', /Graph\. y = x\^2 - 4x \+ 3/)
+    await expect(q1.locator('.g-point-label')).toHaveText('A')
+    await expect(q1.locator('.g-curve-label .katex')).toBeVisible()
+    expect(await r.page.locator('#main').innerText()).not.toMatch(/x\^2|```/)
+    if (process.env.TALLY_GRAPH_SHOTS) await r.page.screenshot({ path: path.join(process.env.TALLY_GRAPH_SHOTS, 'question.png') })
+    await r.page.keyboard.press('a')
+    await r.page.keyboard.press('Enter')
+    await onQuestion(r.page, 2)
+    // Each option is its own graph, with π on the axis.
+    await expect(r.page.locator('#main figure.graph')).toHaveCount(3)
+    await expect(r.page.locator('#main .g-tick-label .katex').first()).toBeVisible()
+    if (process.env.TALLY_GRAPH_SHOTS) await r.page.screenshot({ path: path.join(process.env.TALLY_GRAPH_SHOTS, 'options.png') })
+    await r.page.keyboard.press('a')
+    await r.page.keyboard.press('Enter')
+    await onQuestion(r.page, 3)
+    await expect(r.page.locator('#main figure.graph svg rect.g-bar')).toHaveCount(3)
+    await expect(r.page.locator('#main figure.graph')).toHaveAttribute('aria-label', /Bar chart\. Mon 3, Tue 5, Wed 2/)
+    await r.page.keyboard.press('b')
+    await r.page.keyboard.press('Enter')
+    await r.page.getByTestId('submit').click()
+    await expect(r.page.getByTestId('result-pct')).toHaveText('100%')
+    // The explanation's graph shows in the review.
+    await expect(r.page.locator('#main figure.graph').first()).toBeVisible()
+    expect(r.consoleErrors).toEqual([])
+    await close(r)
+  })
+
   test('written questions: Mark with Claude marks in the background through Claude Code', async () => {
     const env = newEnv()
     // A stand-in for the claude command that marks through Tally's own MCP server.

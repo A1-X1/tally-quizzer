@@ -2,7 +2,8 @@ import { parseCsv, toCsv } from '../csv/parse'
 import { formatMarkScheme, validateQuizCsv } from '../csv/validate'
 import type { CsvIssue, GenerateFormat, GenerateRequest, MarkPoint, ParsedQuestion } from '../../shared/types'
 import type { ChatMessage } from './openrouter'
-import { LATEX_RULE } from '../../shared/latex'
+import { GRAPH_RULE, LATEX_RULE } from '../../shared/latex'
+import { fixPlainMaths } from '../../shared/plainMaths'
 
 export const CSV_HEADER = [
   'question',
@@ -54,6 +55,7 @@ Rules for every question:
 - "single": exactly one correct letter. "multi": one or more correct letters. Exactly five distinct, plausible options. Vary which letters are correct. Never use "all of the above" or "none of the above".
 - marks is a positive number: 1 for simple recall, more for multi-step or multi-answer questions.
 - ${LATEX_RULE} Inside JSON strings every backslash is doubled, so write \\\\frac{a}{b} for \\frac{a}{b}.
+- ${GRAPH_RULE} Inside JSON strings write each new line as \\n.
 - topic is a short subtopic name, used consistently across questions.
 - Difficulty: ${req.difficulty}.
 
@@ -250,17 +252,18 @@ export function generatedToCsv(answer: string): GeneratedQuiz {
   const rows: (string | number)[][] = []
   for (const q of list) {
     const type = normaliseType(q.type, q)
-    const prompt = str(q.question ?? q.prompt ?? q.text)
+    // Maths an AI wrote as plain text (x^2, sqrt(x)) is turned into LaTeX so it is typeset.
+    const prompt = fixPlainMaths(str(q.question ?? q.prompt ?? q.text))
     const source = str(q.source)
-    const explanationBase = str(q.explanation ?? q.rationale)
+    const explanationBase = fixPlainMaths(str(q.explanation ?? q.rationale))
     const explanation = source && !/general knowledge/i.test(source) ? `${explanationBase}${explanationBase ? ' ' : ''}(Source: ${source})` : explanationBase
     const topic = str(q.topic)
     if (type === 'written') {
       const scheme = normaliseScheme(q.mark_scheme ?? q.markScheme ?? q.rubric)
       const total = scheme.reduce((a, b) => a + b.marks, 0)
-      rows.push([prompt, '', '', '', '', '', 'written', '', total || '', explanation, topic, str(q.model_answer ?? q.modelAnswer ?? q.answer), formatMarkScheme(scheme)])
+      rows.push([prompt, '', '', '', '', '', 'written', '', total || '', explanation, topic, fixPlainMaths(str(q.model_answer ?? q.modelAnswer ?? q.answer)), formatMarkScheme(scheme)])
     } else {
-      const options = normaliseOptions(q.options ?? q.choices)
+      const options = normaliseOptions(q.options ?? q.choices).map(fixPlainMaths)
       while (options.length < 5) options.push('')
       const correct = normaliseCorrect(q.correct ?? q.answer ?? q.answers, options)
       const marks = Number(q.marks)

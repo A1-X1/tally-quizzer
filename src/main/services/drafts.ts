@@ -49,9 +49,9 @@ function assetsOf(json: string): QuizAssets {
 }
 
 /** Check a draft as it will be added, with its images. */
-export function validateDraft(db: DB, moduleId: number, csv: string, assets: QuizAssets) {
+export function validateDraft(db: DB, moduleId: number, csv: string, assets: QuizAssets, plainMaths: 'warn' | 'error' = 'warn') {
   const settings = readModuleSettings(db, moduleId)
-  return validateQuizCsv(csv, { images: new Set(Object.keys(assets)), topics: settings.topics })
+  return validateQuizCsv(csv, { images: new Set(Object.keys(assets)), topics: settings.topics, plainMaths })
 }
 
 function mapDraft(db: DB, r: RawDraft): QuizDraftRow {
@@ -95,11 +95,13 @@ export function createDraft(
     note: string | null
     /** Images the questions refer to, by path. */
     assets?: QuizAssets
+    /** Refuse maths written as plain text (for quizzes Claude writes). */
+    strictMaths?: boolean
   }
 ): QuizDraftRow {
   getModule(db, input.moduleId)
   const assets = input.assets ?? {}
-  const v = validateDraft(db, input.moduleId, input.csv, assets)
+  const v = validateDraft(db, input.moduleId, input.csv, assets, input.strictMaths ? 'error' : 'warn')
   if (!v.ok) throw new UserError('The quiz has errors.', 'INVALID_CSV')
   // Keep only the images the questions use.
   const used = Object.fromEntries(v.imagePaths.filter((p) => p in assets).map((p) => [p, assets[p]]))

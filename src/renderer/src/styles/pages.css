@@ -4502,3 +4502,24 @@
   gap: 8px;
   max-width: 72ch;
 }
+
+.import-fix {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 8px 0 10px;
+}
+
+.help-graph-example {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 16px;
+  align-items: start;
+  margin: 8px 0 12px;
+}
+@media (max-width: 900px) {
+  .help-graph-example {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,4 +1,4 @@
-import { LATEX_RULE } from '../../shared/latex'
+import { GRAPH_RULE, LATEX_RULE } from '../../shared/latex'
 import { CSV_QUOTING_RULE, FULL_COLUMNS, FULL_EXAMPLE, FULL_EXAMPLE_SVG, FULL_HEADER, SVG_RULE } from '../../shared/prompts'
 
 /** The guides Claude reads before writing a quiz through Tally's MCP server. */
@@ -28,6 +28,7 @@ For every question
 - explanation: why the answer is right and the common misconception.
 - source: where it comes from in the material, e.g. "Lecture 13, slide 8".
 - ${LATEX_RULE}
+- ${GRAPH_RULE}
 
 When writing from the student's materials, the materials are the source of truth: don't add facts, numbers or definitions from outside them, and use their definitions where they differ from other sources.`
 
@@ -42,7 +43,8 @@ Columns
 ${FULL_COLUMNS}
 
 Pictures
-- Wherever a picture makes a question clearer or is needed (a graph, tree, circuit, automaton, plot, geometry figure or diagram), draw it yourself as SVG. Put its path in the image column (images/name.svg), or inside question, option or group_stem text as ![short description](images/name.svg), and send the drawing in images with the same path.
+- For a graph of a function or a chart of data, use a graph or chart block in the text (see below) rather than a drawing: Tally draws it exactly.
+- Wherever another picture makes a question clearer or is needed (a tree, circuit, automaton, geometry figure or diagram), draw it yourself as SVG. Put its path in the image column (images/name.svg), or inside question, option or group_stem text as ![short description](images/name.svg), and send the drawing in images with the same path.
 - ${SVG_RULE}
 - Tally refuses drawings with scripts, event attributes (onclick and the like), <foreignObject>, or links to anything outside the drawing: href and url() may only point to an #id inside it.
 - Tally can't see the pictures in the student's files. Only use a web address for an image if the student gave it to you.
@@ -51,6 +53,7 @@ Pictures
 For every question
 - ${CSV_QUOTING_RULE}
 - ${LATEX_RULE}
+- ${GRAPH_RULE}
 - When writing from the student's materials, they are the source of truth: don't add facts, numbers or definitions from outside them. Fill source with where each question comes from.
 - Make wrong options plausible, and vary the position of the right answer.
 

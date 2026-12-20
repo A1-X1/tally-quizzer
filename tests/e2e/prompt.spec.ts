@@ -37,7 +37,7 @@ test('the images-and-every-type prompt: Help shows it, and a .zip made as it ask
   await expect(page.getByLabel('Title', { exact: false }).first()).toHaveValue('Graph theory')
   await page.getByTestId('save-import').click()
   await page.getByTestId('start-quiz').click()
-  await expect(page.locator('.question-n')).toHaveText(/^Question 1 of 6$/)
+  await expect(page.locator('.question-n')).toHaveText(/^Question 1 of 7$/)
   const img = page.locator('#main img').first()
   await expect(img).toBeVisible()
   expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0)

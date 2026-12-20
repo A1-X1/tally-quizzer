@@ -275,6 +275,43 @@ describe('quizzes with pictures through MCP', () => {
 
 })
 
+describe('maths and graphs in quizzes Claude writes', () => {
+  it('refuses maths written as plain text, and accepts graphs and charts Tally can draw', async () => {
+    const { db, bio, tool } = setup()
+    writePermissions(db, { createQuiz: true })
+    const plain = 'question,option_a,option_b,type,correct\n"Solve x^2 = 4 for positive x.",2,4,single,A\n'
+    const refused = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'Plain', csv: plain })
+    expect(refused.isError).toBe(true)
+    expect(refused.text).toMatch(/CSV row 2 \(question\): "x\^2" looks like maths written as plain text/)
+    expect(listDrafts(db, bio.id)).toHaveLength(0)
+
+    const badGraph = 'question,option_a,option_b,type,correct\n"Where is the root?\n\n```graph\ny = x - \n```",$x = 1$,$x = 0$,single,A\n'
+    const refusedGraph = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'Bad graph', csv: badGraph })
+    expect(refusedGraph.isError).toBe(true)
+    expect(refusedGraph.text).toMatch(/In the graph, line 1/)
+
+    const good = [
+      'question,option_a,option_b,type,correct',
+      '"Where does $y = x - 1$ cross the $x$-axis?\n\n```graph\nx: -1..3\ny = x - 1\n```",$x = 1$,$x = -1$,single,A',
+      '"Which day sold most?\n\n```chart\nbar\nMon: 3\nTue: 5\n```",Mon,Tue,single,B'
+    ].join('\n')
+    const ok = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'Graphs', csv: good })
+    expect(ok.isError).toBe(false)
+    expect(ok.json()).toMatchObject({ questions: 2 })
+
+    // create_quiz writes the CSV itself and turns plain maths into LaTeX.
+    const json = await tool('create_quiz', {
+      module: 'Cell Biology',
+      title: 'Fixed',
+      questions: [{ type: 'single', question: 'What is sqrt(16)?', options: ['4', '8', '2', '16', '256'], correct: ['A'], explanation: 'Since 4^2 = 16.', topic: 'Roots' }]
+    })
+    expect(json.isError).toBe(false)
+    const csv = db.prepare('SELECT csv_text FROM quiz_drafts WHERE title = ?').pluck().get('Fixed') as string
+    expect(csv).toContain('What is $\\sqrt{16}$?')
+    expect(csv).toContain('Since $4^2 = 16$.')
+  })
+})
+
 describe('marking written answers through Claude', () => {
   const CSV = [
     'question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,model_answer,mark_scheme',

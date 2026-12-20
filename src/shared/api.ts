@@ -84,6 +84,7 @@ export interface IpcContract {
   /** Unpack a .zip dropped on the import page. */
   'import:openZip': [{ filename: string; bytes: Uint8Array }, ImportFile]
   'import:preview': [ImportPreviewRequest, ImportPreview]
+  'import:fixMaths': [{ text: string }, { text: string; changed: number }]
   'import:commit': [ImportRequest, ImportResult]
   'import:sample': [void, ImportResult & { moduleId: number }]
 
@@ -215,6 +216,7 @@ export const CHANNELS = [
   'import:pickFile',
   'import:openZip',
   'import:preview',
+  'import:fixMaths',
   'import:commit',
   'import:sample',
   'attempts:start',

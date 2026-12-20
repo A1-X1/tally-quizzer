@@ -2,16 +2,20 @@ import { useEffect } from 'react'
 import { api, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
 import { QuestionPreview } from '../components/QuestionView'
+import { RichText } from '../components/RichText'
 import { ChatGuides } from '../components/AiSetup'
 import { useToast } from '../components/ui'
 import { href } from '../lib/router'
 import type { ParsedQuestion } from '../../../shared/types'
+
+const GRAPH_EXAMPLE = 'x: -1..5\ny: -2..8\ny = x^2 - 4x + 3 "$f$"\npoint (1, 0) "A"\nshade under y = x^2 - 4x + 3 for 1..3'
 
 const SECTIONS = [
   { id: 'start', label: 'Quick start' },
   { id: 'csv', label: 'CSV columns' },
   { id: 'files', label: 'Template and sample' },
   { id: 'errors', label: 'Import errors' },
+  { id: 'graphs', label: 'Graphs and charts' },
   { id: 'settings', label: 'Quiz settings files' },
   { id: 'study', label: 'Sets, review and export' },
   { id: 'ai', label: 'Create quizzes with AI' },
@@ -366,6 +370,48 @@ export function HelpPage({ section }: { section: string | null }) {
                 ))}
               </tbody>
             </table>
+          </section>
+
+          <section id="help-graphs" className="help-section" aria-labelledby="h-graphs">
+            <h2 id="h-graphs">Graphs and charts</h2>
+            <p>
+              Put a <span className="mono">```graph</span> block in a question, option, explanation or model answer and Tally draws it exactly, in the
+              current theme. One thing per line:
+            </p>
+            <div className="help-graph-example">
+              <pre className="rich-code">
+                <code>{GRAPH_EXAMPLE}</code>
+              </pre>
+              <RichText text={'```graph\n' + GRAPH_EXAMPLE + '\n```'} />
+            </div>
+            <ul className="help-list">
+              <li>
+                <strong>Curves:</strong> <span className="mono">y = …</span>, <span className="mono">f(x) = …</span>, <span className="mono">x = …</span>,{' '}
+                <span className="mono">r = …</span> (polar) and <span className="mono">(f(t), g(t)) for 0..2pi</span> (parametric). Add{' '}
+                <span className="mono">for a..b</span> to draw only part, and <span className="mono">dashed</span>, <span className="mono">dotted</span> or{' '}
+                <span className="mono">thick</span>.
+              </li>
+              <li>
+                <strong>Ranges and axes:</strong> <span className="mono">x: -2..5</span>, <span className="mono">y: -1..8</span>,{' '}
+                <span className="mono">step pi/2</span> for trig axes, <span className="mono">xlabel:</span>, <span className="mono">ylabel:</span> and{' '}
+                <span className="mono">equal</span> for the same scale on both.
+              </li>
+              <li>
+                <strong>Marks:</strong> <span className="mono">point (1, 0) "A"</span> (add <span className="mono">open</span> for a hollow point),{' '}
+                <span className="mono">segment</span>, <span className="mono">arrow</span> and <span className="mono">line (a, b) (c, d)</span>,{' '}
+                <span className="mono">circle (0, 0) 2</span>, <span className="mono">polygon (…) (…) (…)</span>, <span className="mono">asymptote x = 2</span>,{' '}
+                <span className="mono">label (2, 3) "text"</span>, <span className="mono">shade under y = … for a..b</span> and{' '}
+                <span className="mono">shade between y = … and y = … for a..b</span>.
+              </li>
+              <li>
+                <strong>Charts:</strong> a <span className="mono">```chart</span> block starting <span className="mono">bar</span>,{' '}
+                <span className="mono">line</span>, <span className="mono">histogram</span> or <span className="mono">box</span>, then lines such as{' '}
+                <span className="mono">Mon: 3</span>, or <span className="mono">categories: A, B</span> with one line per series. Histograms take{' '}
+                <span className="mono">bins:</span> and <span className="mono">frequency:</span>; box plots one <span className="mono">name: min, Q1, median, Q3, max</span>{' '}
+                line per box.
+              </li>
+            </ul>
+            <p className="muted">Formulas are written as by hand (2x^2 + 3x, 3sin(2x), |x − 1|) or in LaTeX (<span className="mono">{"\\frac{1}{x}"}</span>). Every graph is checked when you import.</p>
           </section>
 
           <section id="help-settings" className="help-section" aria-labelledby="h-settings">
