@@ -66,7 +66,8 @@ export function buildMarkingMessages(
   marks: number,
   scheme: MarkPoint[],
   modelAnswer: string,
-  answer: string
+  answer: string,
+  note: string | null = null
 ): ChatMessage[] {
   const schemeText = scheme.map((p, i) => `${i + 1}. [${p.marks}] ${p.text}`).join('\n')
   return [
@@ -77,8 +78,8 @@ export function buildMarkingMessages(
       content: `QUESTION (${marks} marks): ${question}
 MARK SCHEME:
 ${schemeText}
-MODEL ANSWER: ${modelAnswer}
-STUDENT ANSWER: <<<${answer.slice(0, 6000)}>>>`
+MODEL ANSWER: ${modelAnswer || '(none given)'}
+${note ? `NOTE FROM TALLY: ${note}\n` : ''}STUDENT ANSWER: <<<${answer.slice(0, 6000)}>>>`
     }
   ]
 }

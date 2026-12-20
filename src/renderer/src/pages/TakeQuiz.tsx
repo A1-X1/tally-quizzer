@@ -849,21 +849,49 @@ function WrittenFeedback({ q, aiMarking }: { q: SessionQuestion; aiMarking: bool
       {m ? (
         <p className="feedback-verdict">
           {fmtMarks(total ?? 0)} of {fmtMarks(q.marks)} marks
-          <span className="faint small"> · {m.markedBy === 'ai' ? 'marked by AI' : m.markedBy === 'claude' ? 'marked by Claude' : m.markedBy === 'auto' ? 'no answer' : 'marked by you'}</span>
+          <span className="faint small">
+            {' · '}
+            {m.markedBy === 'ai'
+              ? 'marked by AI'
+              : m.markedBy === 'claude'
+                ? 'marked by Claude'
+                : m.markedBy === 'auto'
+                  ? q.type === 'short'
+                    ? total !== null && total >= q.marks
+                      ? 'right final answer'
+                      : 'wrong final answer, no working'
+                    : 'no answer'
+                  : 'marked by you'}
+          </span>
         </p>
+      ) : q.type === 'short' ? (
+        <p className="feedback-verdict">The final answer is wrong, so your working will be marked after you submit.</p>
       ) : (
         <p className="feedback-verdict">
           {aiMarking ? 'The AI could not mark this answer. ' : ''}Mark it yourself on the results page.
         </p>
       )}
+      {q.feedback?.acceptedAnswers ? (
+        <p className="accepted small">
+          <span className="mini-h">{q.feedback.acceptedAnswers.length === 1 ? 'Accepted answer' : 'Accepted answers'}</span>{' '}
+          {q.feedback.acceptedAnswers.map((a, i) => (
+            <span key={i}>
+              {i ? ', ' : ''}
+              <RichText text={a} />
+            </span>
+          ))}
+        </p>
+      ) : null}
       <MarkingTable scheme={w.markScheme} marking={m} />
       {m?.feedback ? <p className="feedback-expl"><RichText text={m.feedback} /></p> : null}
-      <div className="model-answer">
-        <span className="mini-h">Model answer</span>
-        <p>
-          <RichText text={w.modelAnswer} />
-        </p>
-      </div>
+      {w.modelAnswer ? (
+        <div className="model-answer">
+          <span className="mini-h">{q.type === 'short' ? 'Worked solution' : 'Model answer'}</span>
+          <p>
+            <RichText text={w.modelAnswer} />
+          </p>
+        </div>
+      ) : null}
     </div>
   )
 }
@@ -975,6 +1003,69 @@ function ShortAnswer({
       <span className="faint small">
         Worth {fmtMarks(q.marks)} {q.marks === 1 ? 'mark' : 'marks'}. Case and spacing do not matter; for logic, v ^ -&gt; &lt;-&gt; ~ work as well as the symbols. Press <kbd>Esc</kbd> to leave the box.
       </span>
+      {q.takesWorking ? <WorkingBox q={q} attemptId={attemptId} onSaveState={onSaveState} /> : null}
+    </div>
+  )
+}
+
+/** Working for a short answer: marked against the mark scheme for method marks if the final answer is wrong. */
+function WorkingBox({
+  q,
+  attemptId,
+  onSaveState
+}: {
+  q: SessionQuestion
+  attemptId: number
+  onSaveState: (s: 'saved' | 'saving' | 'error') => void
+}) {
+  const [text, setText] = useState(q.working)
+  const locked = !!q.feedback
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const latest = useRef(text)
+  const save = useCallback(
+    (value: string) => {
+      onSaveState('saving')
+      api('attempts:saveWorking', { attemptId, questionId: q.id, text: value })
+        .then(() => onSaveState('saved'))
+        .catch(() => onSaveState('error'))
+    },
+    [attemptId, q.id, onSaveState]
+  )
+  useEffect(
+    () => () => {
+      if (timer.current) {
+        clearTimeout(timer.current)
+        save(latest.current)
+      }
+    },
+    [save]
+  )
+  return (
+    <div className="working">
+      <label className="mini-h" htmlFor={`wk-${q.id}`}>
+        Working (optional)
+      </label>
+      <textarea
+        id={`wk-${q.id}`}
+        className="input textarea working-input"
+        rows={5}
+        maxLength={8000}
+        value={text}
+        readOnly={locked}
+        placeholder="Show your steps. If the final answer is wrong, correct steps can still earn marks."
+        onChange={(e) => {
+          const v = e.target.value
+          setText(v)
+          latest.current = v
+          onSaveState('saving')
+          if (timer.current) clearTimeout(timer.current)
+          timer.current = setTimeout(() => {
+            timer.current = null
+            save(v)
+          }, 600)
+        }}
+        data-testid="working-input"
+      />
     </div>
   )
 }

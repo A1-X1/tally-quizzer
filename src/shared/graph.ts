@@ -382,9 +382,14 @@ function parseGraphBody(body: string): { spec: GraphSpec; issues: GraphIssue[] }
 
 const CHART_TYPES: ChartType[] = ['bar', 'line', 'histogram', 'box']
 
-function numbers(src: string, lineNo: number, issues: GraphIssue[]): number[] {
+/** Numbers separated by commas. With gaps, "-" is a missing value (NaN): no bar, a break in the line. */
+function numbers(src: string, lineNo: number, issues: GraphIssue[], gaps = false): number[] {
   const out: number[] = []
   for (const part of splitTop(src)) {
+    if (gaps && part.trim() === '-') {
+      out.push(NaN)
+      continue
+    }
     const v = constant(part)
     if (v === null) {
       issues.push({ line: lineNo, message: `"${part}" is not a number.`, fix: 'Separate the values with commas, such as 3, 5, 2.' })
@@ -465,7 +470,7 @@ function parseChartBody(body: string): { spec: ChartSpec; issues: GraphIssue[] }
   }
   if (spec.categories.length) {
     for (const r of rows) {
-      const v = numbers(r.value, r.line, issues)
+      const v = numbers(r.value, r.line, issues, true)
       if (v.length && v.length !== spec.categories.length) {
         issues.push({ line: r.line, message: `"${r.key}" has ${v.length} values but there are ${spec.categories.length} categories.`, fix: 'Give one value per category, in the same order.' })
         continue
@@ -881,9 +886,25 @@ function drawPlot(spec: GraphSpec): DrawnGraph {
 function drawChart(spec: ChartSpec): DrawnGraph {
   const titleH = spec.title ? 22 : 0
   const legend = spec.series.length > 1
-  const top = PAD.top + titleH + (legend ? 20 : 0)
   const left = PAD.left + (spec.ylabel ? 18 : 0)
   const right = W - PAD.right
+  // Legend entries flow left to right and wrap, sized by an estimate of their text width.
+  const legendAt: { x: number; row: number }[] = []
+  if (legend) {
+    let x = left + 4
+    let row = 0
+    for (const ser of spec.series) {
+      const w = 26 + (ser.name ?? '').length * 8.6
+      if (x > left + 4 && x + w > right) {
+        x = left + 4
+        row++
+      }
+      legendAt.push({ x, row })
+      x += w + 14
+    }
+  }
+  const legendRows = legendAt.length ? legendAt[legendAt.length - 1].row + 1 : 0
+  const top = PAD.top + titleH + legendRows * 20
   const bottom = H - PAD.bottom - (spec.xlabel ? 18 : 0)
   const pw = right - left
   const ph = bottom - top
@@ -894,7 +915,7 @@ function drawChart(spec: ChartSpec): DrawnGraph {
   if (spec.xlabel) labels.push({ x: (left + right) / 2, y: H - PAD.bottom + 6, text: spec.xlabel, anchor: 'middle', baseline: 'top', cls: 'g-axis-label' })
 
   // The value axis.
-  const values = spec.type === 'box' ? spec.boxes.flatMap((b) => b.v) : spec.series.flatMap((s) => s.values)
+  const values = (spec.type === 'box' ? spec.boxes.flatMap((b) => b.v) : spec.series.flatMap((s) => s.values)).filter(Number.isFinite)
   let vmin = spec.y?.min ?? Math.min(0, ...values)
   let vmax = spec.y?.max ?? Math.max(...values, 0)
   if (spec.type === 'box' && !spec.y) {
@@ -954,16 +975,30 @@ function drawChart(spec: ChartSpec): DrawnGraph {
         const groupW = band * 0.74
         const bw = groupW / s
         ser.values.forEach((v, i) => {
+          if (!Number.isFinite(v)) return
           const x = left + band * i + (band - groupW) / 2 + bw * si
           parts.push(`<rect class="g-bar g-f${c}" x="${f2(x + 1)}" y="${f2(Math.min(V(v), base))}" width="${f2(Math.max(1, bw - 2))}" height="${f2(Math.abs(base - V(v)))}"/>`)
         })
       } else {
-        const pts = ser.values.map((v, i) => [left + band * (i + 0.5), V(v)] as const)
-        parts.push(`<path class="g-curve g-c${c}" d="${pts.map(([x, y], i) => `${i ? 'L' : 'M'}${f2(x)},${f2(y)}`).join('')}"/>`)
-        for (const [x, y] of pts) parts.push(`<circle class="g-dot g-f${c}" cx="${f2(x)}" cy="${f2(y)}" r="4"/>`)
+        // A missing value breaks the line; each run of values is drawn on its own.
+        const pts = ser.values.map((v, i) => [left + band * (i + 0.5), Number.isFinite(v) ? V(v) : NaN] as const)
+        // Missing values are bridged by a dashed line, so the trend still reads.
+        let d = ''
+        let bridge = ''
+        let prev: readonly [number, number] | null = null
+        pts.forEach(([x, y], i) => {
+          if (Number.isNaN(y)) return
+          const joined = i > 0 && !Number.isNaN(pts[i - 1][1])
+          if (!joined && prev) bridge += `M${f2(prev[0])},${f2(prev[1])}L${f2(x)},${f2(y)}`
+          d += `${joined ? 'L' : 'M'}${f2(x)},${f2(y)}`
+          prev = [x, y]
+        })
+        if (bridge) parts.push(`<path class="g-curve g-c${c} g-bridge"${DASH.dashed} d="${bridge}"/>`)
+        if (d) parts.push(`<path class="g-curve g-c${c}" d="${d}"/>`)
+        for (const [x, y] of pts) if (!Number.isNaN(y)) parts.push(`<circle class="g-dot g-f${c}" cx="${f2(x)}" cy="${f2(y)}" r="4"/>`)
       }
-      altBits.push(`${ser.name ? `${ser.name}: ` : ''}${spec.categories.map((cat, i) => `${cat} ${ser.values[i]}`).join(', ')}`)
-      if (legend) labels.push({ x: left + 4 + si * Math.min(150, pw / s), y: PAD.top + titleH, text: ser.name ?? '', anchor: 'start', baseline: 'top', cls: `g-legend g-t${c}` })
+      altBits.push(`${ser.name ? `${ser.name}: ` : ''}${spec.categories.map((cat, i) => `${cat} ${Number.isFinite(ser.values[i]) ? ser.values[i] : 'no data'}`).join(', ')}`)
+      if (legend) labels.push({ x: legendAt[si].x, y: PAD.top + titleH + legendAt[si].row * 20, text: ser.name ?? '', anchor: 'start', baseline: 'top', cls: `g-legend g-t${c}` })
     })
   }
   parts.push(`<path class="g-axis" d="M${left},${f2(base)}H${right}M${left},${bottom}V${top}"/>`)

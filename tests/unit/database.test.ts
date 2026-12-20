@@ -448,3 +448,51 @@ describe('new question formats in an attempt', () => {
     }
   })
 })
+
+describe('topic progress', () => {
+  const CSV = [
+    'question,option_a,option_b,type,correct,marks,topic',
+    'Q1,A,B,single,A,1,Vectors',
+    'Q2,A,B,single,A,1,Vectors',
+    'Q3,A,B,single,A,1,Limits',
+    'Q4,A,B,single,A,1,'
+  ].join('\n')
+
+  function take(db: Database.Database, quizId: number, right: boolean[], at: string): void {
+    const a = attempts.startAttempt(db, { quizId, settings: STRICT, practiceFromAttemptId: null, replaceInProgress: false })
+    const s = attempts.getSession(db, a)
+    s.questions.forEach((q, i) => {
+      const opt = q.options.find((o) => o.label === (right[i] ? 'A' : 'B'))!
+      attempts.saveAnswer(db, { attemptId: a, questionId: q.id, selected: [opt.id] })
+    })
+    attempts.submitAttempt(db, a, at)
+  }
+
+  it('scores each topic by day, with gaps, and needs two days of answers', () => {
+    const { db } = freshDb()
+    const m = createModule(db, { name: 'Maths', code: null, colour: 'teal', description: null })
+    const { quizId } = commitImport(db, { moduleId: m.id, filename: 'p.csv', text: CSV, title: 'P', mode: 'new', targetQuizId: null })
+    take(db, quizId, [true, false, false, true], '2026-03-02T10:00:00.000Z')
+    expect(moduleDetail(db, m.id).topicProgress).toBeNull()
+    take(db, quizId, [true, true, true, true], '2026-03-04T10:00:00.000Z')
+    const p = moduleDetail(db, m.id).topicProgress!
+    expect(p.by).toBe('day')
+    expect(p.periods).toHaveLength(2)
+    expect(p.topics).toEqual([
+      { topic: 'Vectors', scores: [50, 100] },
+      { topic: 'Limits', scores: [0, 100] }
+    ])
+  })
+
+  it('switches to weeks over a longer span', () => {
+    const { db } = freshDb()
+    const m = createModule(db, { name: 'Maths', code: null, colour: 'teal', description: null })
+    const { quizId } = commitImport(db, { moduleId: m.id, filename: 'p.csv', text: CSV, title: 'P', mode: 'new', targetQuizId: null })
+    take(db, quizId, [true, true, true, true], '2026-03-02T10:00:00.000Z')
+    take(db, quizId, [false, false, true, true], '2026-03-05T10:00:00.000Z')
+    take(db, quizId, [true, true, true, true], '2026-03-30T10:00:00.000Z')
+    const p = moduleDetail(db, m.id).topicProgress!
+    expect(p.by).toBe('week')
+    expect(p.topics[0]).toEqual({ topic: 'Vectors', scores: [50, 100] })
+  })
+})

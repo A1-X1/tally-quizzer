@@ -473,6 +473,9 @@ export interface SessionQuestion {
   timeSpent: number
   /** Written and short-answer questions: the answer typed so far. */
   writtenAnswer: string
+  /** Short answers with a mark scheme take working, which earns method marks if the final answer is wrong. */
+  takesWorking: boolean
+  working: string
   /** Present once feedback has been revealed for this question. */
   feedback: QuestionFeedback | null
 }
@@ -600,6 +603,8 @@ export interface ReviewQuestion {
   answerChanges: number
   writtenAnswer: string | null
   written: WrittenReview | null
+  /** Short answers with a mark scheme: the working shown. */
+  working: string | null
   /** Short-answer questions: every accepted answer. */
   acceptedAnswers: string[] | null
   /** Active seconds on the question before the first option was chosen. */
@@ -761,6 +766,8 @@ export interface ModuleDetail {
   topics: TopicStat[]
   missed: MissedQuestion[]
   topicTime: DashboardPatterns['topicTime']
+  /** Score per topic over time, or null with under two periods of answers. */
+  topicProgress: { by: 'day' | 'week'; periods: string[]; topics: { topic: string; scores: (number | null)[] }[] } | null
 }
 
 /** Answers exported as a spreadsheet (CSV) or for scripts (JSON). */

@@ -396,6 +396,11 @@ export const MIGRATIONS: ((db: Database.Database) => void)[] = [
       ALTER TABLE quiz_drafts ADD COLUMN assets_json TEXT NOT NULL DEFAULT '{}';
       ALTER TABLE quiz_drafts ADD COLUMN preset TEXT;
     `)
+  },
+  // 11: the working a student shows for a short answer, marked against the question's mark scheme
+  // when the final answer is wrong.
+  (db) => {
+    db.exec('ALTER TABLE responses ADD COLUMN working TEXT;')
   }
 ]
 

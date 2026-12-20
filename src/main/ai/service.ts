@@ -199,7 +199,7 @@ export async function markOne(db: DB, attemptId: number, questionId: number): Pr
   if (!item) return
   let reply: string
   try {
-    reply = await chat(key, model, buildMarkingMessages(item.prompt, item.marks, item.scheme, item.modelAnswer, item.answer), {
+    reply = await chat(key, model, buildMarkingMessages(item.prompt, item.marks, item.scheme, item.modelAnswer, item.answer, item.note), {
       temperature: 0,
       maxTokens: 2_000,
       json: (modelCache?.list ?? []).find((m) => m.id === model)?.structured ?? false,
@@ -217,7 +217,7 @@ export async function markOne(db: DB, attemptId: number, questionId: number): Pr
       key,
       model,
       [
-        ...buildMarkingMessages(item.prompt, item.marks, item.scheme, item.modelAnswer, item.answer),
+        ...buildMarkingMessages(item.prompt, item.marks, item.scheme, item.modelAnswer, item.answer, item.note),
         { role: 'assistant', content: reply.slice(0, 4000) },
         { role: 'user', content: 'Return only the JSON object in the required shape.' }
       ],

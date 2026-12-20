@@ -393,7 +393,7 @@ function ReviewItem({
       <div className="review-prompt">
         <RichText text={q.prompt} large />
       </div>
-      {q.written ? <WrittenReviewBlock q={q} attemptId={attemptId} onUpdated={onUpdated} /> : null}
+      {q.written && q.type === 'written' ? <WrittenReviewBlock q={q} attemptId={attemptId} onUpdated={onUpdated} /> : null}
       {q.acceptedAnswers ? (
         <div className="short-review">
           <p>
@@ -411,6 +411,7 @@ function ReviewItem({
           </p>
         </div>
       ) : null}
+      {q.written && q.type === 'short' ? <WrittenReviewBlock q={q} attemptId={attemptId} onUpdated={onUpdated} /> : null}
       {q.type === 'match' ? <MatchReview q={q} /> : null}
       {q.options.length && q.type !== 'match' ? (
       <ul className="review-options">
@@ -784,6 +785,8 @@ function TimeBreakdown({ data }: { data: AttemptResult }) {
 
 function WrittenReviewBlock({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId: number; onUpdated: (r: AttemptResult) => void }) {
   const w = q.written!
+  const short = q.type === 'short'
+  const shown = (short ? q.working : q.writtenAnswer) ?? ''
   const [editing, setEditing] = useState(!w.marking && !!q.writtenAnswer?.trim())
   // Marks saved elsewhere (by Claude or the AI) replace the open marking form.
   const markedAt = w.marking?.markedAt ?? null
@@ -809,8 +812,8 @@ function WrittenReviewBlock({ q, attemptId, onUpdated }: { q: ReviewQuestion; at
   return (
     <div className="written-review">
       <div className="your-answer">
-        <span className="mini-h">Your answer</span>
-        {q.writtenAnswer?.trim() ? <p className="your-answer-text">{q.writtenAnswer}</p> : <p className="faint">No answer given.</p>}
+        <span className="mini-h">{short ? 'Your working' : 'Your answer'}</span>
+        {shown.trim() ? <p className="your-answer-text">{shown}</p> : <p className="faint">{short ? 'No working shown.' : 'No answer given.'}</p>}
       </div>
       {editing ? (
         <MarkEditor
@@ -829,10 +832,16 @@ function WrittenReviewBlock({ q, attemptId, onUpdated }: { q: ReviewQuestion; at
               ? w.marking.markedBy === 'ai' || w.marking.markedBy === 'claude'
                 ? `Marked by ${w.marking.markedBy === 'claude' ? 'Claude' : (w.marking.model ?? 'AI')} against the mark scheme${w.marking.edited ? ', then adjusted by you' : ''}.`
                 : w.marking.markedBy === 'auto'
-                  ? 'No answer, so no marks.'
+                  ? short
+                    ? q.isCorrect
+                      ? 'The final answer is right, so full marks.'
+                      : 'The final answer is wrong and there is no working to mark.'
+                    : 'No answer, so no marks.'
                   : 'Marked by you.'
-              : 'Not marked yet.'}{' '}
-            {q.writtenAnswer?.trim() ? (
+              : short
+                ? 'The final answer is wrong, so the working is marked against the mark scheme. Not marked yet.'
+                : 'Not marked yet.'}{' '}
+            {shown.trim() ? (
               <button type="button" className="link-btn" onClick={() => setEditing(true)} data-testid="adjust-marks">
                 {w.marking ? 'Change marks' : 'Mark it'}
               </button>
@@ -840,12 +849,14 @@ function WrittenReviewBlock({ q, attemptId, onUpdated }: { q: ReviewQuestion; at
           </p>
         </>
       )}
-      <div className="model-answer">
-        <span className="mini-h">Model answer</span>
-        <p>
-          <RichText text={w.modelAnswer} />
-        </p>
-      </div>
+      {w.modelAnswer ? (
+        <div className="model-answer">
+          <span className="mini-h">{short ? 'Worked solution' : 'Model answer'}</span>
+          <p>
+            <RichText text={w.modelAnswer} />
+          </p>
+        </div>
+      ) : null}
     </div>
   )
 }

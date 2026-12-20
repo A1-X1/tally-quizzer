@@ -361,3 +361,95 @@ describe('chat prompts', () => {
     expect(FULL_EXAMPLE_SVG).not.toMatch(/<script|href=|url\(/)
   })
 })
+
+describe('short answers with working', () => {
+  const ROW = (q: string) =>
+    `"${q}",,,,,,short,3,2,,Graphs,"The line meets $y = 6$ at $x = 3$.","[1] Reads the graph at $y = 6$ (accept a correct method); [1] Gives $x = 3$"`
+  const CSV = [HEADER, ROW('Use the graph to find $x$ when $y = 6$.'), ROW('Find $x$ again.'), ROW('And once more.')].join('\n')
+
+  function setup() {
+    const { db } = freshDb()
+    const m = createModule(db, { name: 'Maths', code: null, colour: 'teal', description: null })
+    const { quizId } = commitImport(db, { moduleId: m.id, filename: 's.csv', text: CSV, title: 'Short', mode: 'new', targetQuizId: null })
+    return { db, quizId }
+  }
+
+  it('imports a mark scheme for the working; marks must match it', () => {
+    const v = validateQuizCsv(CSV)
+    expect(v.errors).toEqual([])
+    expect(v.questions[0]).toMatchObject({ type: 'short', marks: 2, answers: ['3'], markScheme: [{ marks: 1 }, { marks: 1 }] })
+    const bad = validateQuizCsv([HEADER, ROW('Q').replace(',short,3,2,', ',short,3,5,')].join('\n'))
+    expect(bad.errors.map((e) => e.column)).toEqual(['marks'])
+    const noScheme = validateQuizCsv([HEADER, '"Q",,,,,,short,3,1,,,"A worked answer",'].join('\n'))
+    expect(noScheme.errors.map((e) => e.column)).toEqual(['model_answer'])
+  })
+
+  it('a right answer earns full marks, a wrong one without working nothing, and wrong working waits for marks', () => {
+    const { db, quizId } = setup()
+    const a = attempts.startAttempt(db, { quizId, settings: STRICT, practiceFromAttemptId: null, replaceInProgress: false })
+    const [right, bare, worked] = attempts.getSession(db, a).questions
+    expect(right).toMatchObject({ type: 'short', takesWorking: true, working: '' })
+    attempts.saveWritten(db, a, right.id, '3')
+    attempts.saveWritten(db, a, bare.id, '4')
+    attempts.saveWritten(db, a, worked.id, '4')
+    attempts.saveWorking(db, a, worked.id, 'At y = 6 the line is at x = 4')
+    expect(attempts.getSession(db, a).questions[2].working).toBe('At y = 6 the line is at x = 4')
+    attempts.submitAttempt(db, a)
+
+    let r = attempts.getResult(db, a)
+    expect(r.questions.map((q) => q.marksAwarded)).toEqual([2, 0, 0])
+    expect(r.questions[0].written?.marking?.markedBy).toBe('auto')
+    expect(r.questions[1].written?.marking?.markedBy).toBe('auto')
+    expect(r.questions[2].written?.marking).toBeNull()
+    expect(r.questions[2].working).toBe('At y = 6 the line is at x = 4')
+    expect(r.needsMarking).toBe(1)
+    expect(db.prepare('SELECT needs_marking FROM attempts WHERE id = ?').pluck().get(a)).toBe(1)
+
+    const [item] = attempts.unmarkedWritten(db, a)
+    expect(item.questionId).toBe(worked.id)
+    expect(item.answer).toContain('Final answer: 4')
+    expect(item.answer).toContain('At y = 6 the line is at x = 4')
+    expect(item.note).toMatch(/does not match the accepted answer \(3\)/)
+    expect(attempts.attemptsNeedingMarking(db)).toHaveLength(1)
+    // The note goes to the marker outside the student's answer.
+    const msgs = buildMarkingMessages(item.prompt, item.marks, item.scheme, item.modelAnswer, item.answer, item.note)
+    const last = String(msgs[msgs.length - 1].content)
+    expect(last.indexOf('NOTE FROM TALLY')).toBeLessThan(last.indexOf('STUDENT ANSWER: <<<'))
+
+    attempts.applyMarking(db, a, worked.id, {
+      points: [
+        { awarded: 1, evidence: 'At y = 6', reason: 'Reads at the right height.' },
+        { awarded: 0, evidence: '', reason: 'Wrong value.' }
+      ],
+      feedback: 'Read the scale carefully.',
+      markedBy: 'claude',
+      model: 'test',
+      markedAt: new Date().toISOString(),
+      edited: false
+    })
+    r = attempts.getResult(db, a)
+    expect(r.questions[2].marksAwarded).toBe(1)
+    expect(r.needsMarking).toBe(0)
+    expect(r.attempt).toMatchObject({ marksAwarded: 3, marksAvailable: 6 })
+    expect(attempts.unmarkedWritten(db, a)).toEqual([])
+  })
+
+  it('the README example imports', () => {
+    const readme = fs.readFileSync(path.join(__dirname, '..', '..', 'README.md'), 'utf8')
+    const sec = readme.slice(readme.indexOf('#### Working and method marks'))
+    const csv = sec.slice(sec.indexOf('```csv\n') + 7, sec.indexOf('\n```', sec.indexOf('```csv')))
+    const v = validateQuizCsv(csv)
+    expect(v.errors).toEqual([])
+    expect(v.questions[0]).toMatchObject({ type: 'short', marks: 2, markScheme: [{ marks: 1 }, { marks: 1 }] })
+  })
+
+  it('refuses working for a short answer without a mark scheme', () => {
+    const { db } = freshDb()
+    const m = createModule(db, { name: 'Maths', code: null, colour: 'teal', description: null })
+    const { quizId } = commitImport(db, { moduleId: m.id, filename: 's.csv', text: [HEADER, '"2+2?",,,,,,short,4,1,,,,'].join('\n'), title: 'S', mode: 'new', targetQuizId: null })
+    const a = attempts.startAttempt(db, { quizId, settings: STRICT, practiceFromAttemptId: null, replaceInProgress: false })
+    const [q] = attempts.getSession(db, a).questions
+    expect(q.takesWorking).toBe(false)
+    expect(() => attempts.saveWorking(db, a, q.id, 'x')).toThrow(/does not take working/)
+  })
+})

@@ -139,11 +139,11 @@ const COLUMNS: { name: string; required: boolean; rule: string }[] = [
     rule: 'Short answers: rules for all accepted answers: tol=0.05, tol=1%, unit=ns, base=16, zeros=keep, logic.'
   },
   { name: 'items', required: false, rule: 'Matching questions: the items to match, separated by semicolons. Each is matched to one of the options.' },
-  { name: 'model_answer', required: false, rule: 'Written questions only: a full-mark answer, shown after marking.' },
+  { name: 'model_answer', required: false, rule: 'Written questions: a full-mark answer, shown after marking. Short answers with a mark scheme: a worked solution.' },
   {
     name: 'mark_scheme',
     required: false,
-    rule: 'Written questions only: each creditworthy point as [marks] description, separated by semicolons, e.g. [2] Names the mitochondrion; [1] Mentions ATP. Add (accept: …) or (do not accept: …) inside a point.'
+    rule: 'Written questions: each creditworthy point as [marks] description, separated by semicolons, e.g. [2] Names the mitochondrion; [1] Mentions ATP. Add (accept: …) or (do not accept: …) inside a point. Short answers can have one too: the student can then show working, which earns method marks when the final answer is wrong.'
   }
 ]
 

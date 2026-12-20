@@ -130,7 +130,9 @@ export const FULL_COLUMNS = `- id: a short unique name for the question that nev
 - traps: the mistakes the question is designed to catch, separated by semicolons, such as sign error;off-by-one. Leave empty if none.
 - image: one picture shown above the question: images/name.svg (or .png, .jpg), or a web address I gave you. Leave empty for none.
 - group and group_stem: for questions that share a passage, table, code or picture, give them the same group name and put the shared part in group_stem on the first of them only. Their rows must be next to each other.
-- items: match questions only: the items to match, separated by semicolons.`
+- items: match questions only: the items to match, separated by semicolons.
+- Graph-reading questions ("read $f(2)$ from the graph", "find the gradient") are short questions with a graph block in the question and a tolerance in correct, such as 2 tol=0.1.
+- Working: a short question worth more than 1 mark can give method marks. Add two columns to the end of the header, model_answer (a worked solution) and mark_scheme (each step as [marks] description, separated by semicolons, such as [1] Reads $y$ at $x = 2$; [1] Gives $3$), and fill them only for those questions; marks is then the total of the mark scheme. The student can show their working: a right final answer earns full marks, and if it is wrong the working is marked against the scheme.`
 
 /** How an SVG drawing for a quiz must be made. */
 export const SVG_RULE = `An SVG must be self-contained: an xmlns and a viewBox, a white background, black or dark lines thick enough to read, text as <text> in a common font such as Arial, and no scripts, links, external images or fonts. Keep each under 50 KB.`

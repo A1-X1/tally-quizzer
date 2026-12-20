@@ -33,7 +33,7 @@ import {
   type StartAttemptRequest,
   type TickRequest
 } from '../../shared/types'
-import { ATTEMPT_SELECT, getAttemptRow, mapAttempt, type RawAttemptRow, UserError } from './rows'
+import { ATTEMPT_SELECT, getAttemptRow, mapAttempt, pendingMarkingSql, type RawAttemptRow, UserError } from './rows'
 
 interface RawAttempt {
   id: number
@@ -86,6 +86,8 @@ interface RawResponse {
   /** The answer given to a matching question (responses.match_json). */
   match_json: string | null
   written_answer: string | null
+  /** Short answers: the working shown, marked against the mark scheme if the final answer is wrong. */
+  working: string | null
   marking_json: string | null
   marked_by: string | null
   q_version_id: number
@@ -359,6 +361,42 @@ function schemeOf(r: RawResponse): MarkPoint[] {
   }
 }
 
+/**
+ * Whether a response is marked against a mark scheme: every written answer, and short answers
+ * whose question has a scheme, which gives method marks for the working.
+ */
+function usesScheme(r: RawResponse): boolean {
+  return r.type === 'written' || (r.type === 'short' && schemeOf(r).length > 0)
+}
+
+function autoMarking(scheme: MarkPoint[], full: boolean, reason: string, feedback: string): WrittenMarking {
+  return {
+    points: scheme.map((p) => ({ awarded: full ? p.marks : 0, evidence: '', reason })),
+    feedback,
+    markedBy: 'auto',
+    model: null,
+    markedAt: nowIso(),
+    edited: false
+  }
+}
+
+/**
+ * A short answer with a mark scheme, marked without anyone reading it where that is possible:
+ * full marks for a right final answer, and nothing for a wrong one with no working. Null when the
+ * working needs reading.
+ */
+function autoShortMarking(r: RawResponse): WrittenMarking | null {
+  const scheme = schemeOf(r)
+  const answer = (r.written_answer ?? '').trim()
+  if (markShortAnswer(answer, answersOf(r), r.marks, r.answer_rules).isCorrect) {
+    return autoMarking(scheme, true, 'The final answer is right.', '')
+  }
+  if ((r.working ?? '').trim()) return null
+  return answer
+    ? autoMarking(scheme, false, 'The final answer is wrong and no working was shown.', 'Your final answer is wrong. Show your working next time: marks can be given for correct steps.')
+    : blankMarking(scheme)
+}
+
 function answersOf(r: RawResponse): string[] {
   try {
     const v = JSON.parse(r.answers_json ?? '[]') as unknown
@@ -464,6 +502,10 @@ function writtenReview(r: RawResponse): WrittenReview {
   return { modelAnswer: r.model_answer ?? '', markScheme: schemeOf(r), marking: markingOf(r) }
 }
 
+function reviewOf(r: RawResponse): WrittenReview | null {
+  return usesScheme(r) ? writtenReview(r) : null
+}
+
 const hasOptionMarks = (opts: RawOption[]): boolean => opts.length > 0 && opts.every((o) => o.marks !== null)
 
 /** How one response is scored, given the attempt's mode. */
@@ -496,10 +538,17 @@ function optionFeedbackOf(opts: RawOption[]): Record<number, string> | null {
 }
 
 function feedbackFor(r: RawResponse, opts: RawOption[], mode: MarkingMode): QuestionFeedback {
-  if (r.type === 'written') {
+  if (usesScheme(r)) {
     const m = markingOf(r)
     const total = m ? markingTotal(m) : 0
-    return { correctOptionIds: [], marksAwarded: total, isCorrect: total >= r.marks, explanation: r.explanation, written: writtenReview(r) }
+    return {
+      correctOptionIds: [],
+      marksAwarded: total,
+      isCorrect: total >= r.marks,
+      explanation: r.explanation,
+      written: writtenReview(r),
+      ...(r.type === 'short' ? { acceptedAnswers: answersOf(r).map((x) => describeAnswer(x, r.answer_rules)) } : {})
+    }
   }
   const outcome = markAuto(r, opts, mode)
   return {
@@ -550,6 +599,8 @@ export function getSession(db: DB, id: number): AttemptSession {
       flagged: r.flagged === 1,
       timeSpent: Math.round(r.time_spent_seconds),
       writtenAnswer: r.written_answer ?? '',
+      takesWorking: r.type === 'short' && usesScheme(r),
+      working: r.working ?? '',
       feedback: r.revealed_at ? feedbackFor(r, opts, mode) : null
     }
   })
@@ -628,10 +679,11 @@ export function revealAnswer(db: DB, attemptId: number, questionId: number): Que
   requireInProgress(a)
   if (a.feedback_mode !== 'each') throw new UserError('Answers are shown at the end of this attempt.')
   const r = loadResponse(db, attemptId, questionId)
-  if (r.type === 'written') {
+  if (usesScheme(r)) {
     if (!r.revealed_at) {
       db.prepare('UPDATE responses SET revealed_at = ? WHERE id = ?').run(nowIso(), r.id)
-      if (!(r.written_answer ?? '').trim()) applyMarking(db, attemptId, questionId, blankMarking(schemeOf(r)))
+      const m = r.type === 'short' ? autoShortMarking(r) : (r.written_answer ?? '').trim() ? null : blankMarking(schemeOf(r))
+      if (m) applyMarking(db, attemptId, questionId, m)
     }
     return feedbackFor(loadResponse(db, attemptId, questionId), [], attemptMode(a))
   }
@@ -683,10 +735,10 @@ export function submitAttempt(db: DB, id: number, now: string = nowIso()): void 
     let awarded = 0
     const upd = db.prepare('UPDATE responses SET is_correct = ?, marks_awarded = ? WHERE id = ?')
     for (const r of responses) {
-      if (r.type === 'written') {
+      if (usesScheme(r)) {
         let m = markingOf(r)
-        if (!m && !(r.written_answer ?? '').trim()) {
-          m = blankMarking(schemeOf(r))
+        if (!m) m = r.type === 'short' ? autoShortMarking(r) : (r.written_answer ?? '').trim() ? null : blankMarking(schemeOf(r))
+        if (m && !r.marking_json) {
           db.prepare(`UPDATE responses SET marking_json = ?, marked_by = 'auto' WHERE id = ?`).run(JSON.stringify(m), r.id)
         }
         const got = m ? markingTotal(m) : 0
@@ -729,6 +781,22 @@ export function saveWritten(db: DB, attemptId: number, questionId: number, text:
   ).run(next, next.trim() ? nowIso() : null, changed && !previous.startsWith(next.trim()) && !next.trim().startsWith(previous) ? 1 : 0, next.trim().length, r.id)
 }
 
+/** The working shown for a short answer whose question has a mark scheme. */
+export function saveWorking(db: DB, attemptId: number, questionId: number, text: string): void {
+  const a = loadAttempt(db, attemptId)
+  requireInProgress(a)
+  const r = loadResponse(db, attemptId, questionId)
+  if (r.type !== 'short' || !usesScheme(r)) throw new UserError('That question does not take working.')
+  if (r.revealed_at) throw new UserError('You have already checked this answer.', 'LOCKED')
+  db.prepare('UPDATE responses SET working = ? WHERE id = ?').run(text.slice(0, 8000), r.id)
+}
+
+/** What Tally tells the marker about a short answer whose working is being marked. */
+function workingNote(r: RawResponse): string {
+  const accepted = answersOf(r).map((x) => describeAnswer(x, r.answer_rules)).join(' or ')
+  return `This is a short-answer question. The final answer was checked automatically and does not match the accepted answer (${accepted}), so mark the working for method marks. Award a point for a correct step even when it carries forward an earlier mistake. A point that needs the right final answer earns nothing.`
+}
+
 /** Written answers in a submitted attempt that still have no marking. */
 export function unmarkedWritten(db: DB, attemptId: number): {
   questionId: number
@@ -737,13 +805,15 @@ export function unmarkedWritten(db: DB, attemptId: number): {
   scheme: MarkPoint[]
   modelAnswer: string
   answer: string
+  /** Short answers: what Tally tells the marker about the working. */
+  note: string | null
 }[] {
   return (
     db
       .prepare(
         `${RESPONSE_SELECT}
-         WHERE r.attempt_id = ? AND q.type = 'written' AND r.marking_json IS NULL
-           AND TRIM(COALESCE(r.written_answer, '')) <> ''
+         WHERE r.attempt_id = ? AND ${pendingMarkingSql()}
+           AND (q.type <> 'written' OR TRIM(COALESCE(r.written_answer, '')) <> '')
          ORDER BY r.display_position`
       )
       .all(attemptId) as RawResponse[]
@@ -753,7 +823,8 @@ export function unmarkedWritten(db: DB, attemptId: number): {
     marks: r.marks,
     scheme: schemeOf(r),
     modelAnswer: r.model_answer ?? '',
-    answer: r.written_answer ?? ''
+    answer: r.type === 'short' ? `Final answer: ${(r.written_answer ?? '').trim() || '(none)'}\n\nWorking:\n${r.working ?? ''}` : (r.written_answer ?? ''),
+    note: r.type === 'short' ? workingNote(r) : null
   }))
 }
 
@@ -767,8 +838,8 @@ export function attemptsNeedingMarking(db: DB, limit = 20): { attemptId: number;
        JOIN attempts a ON a.id = r.attempt_id
        JOIN quizzes qz ON qz.id = a.quiz_id
        JOIN modules m ON m.id = qz.module_id
-       WHERE a.status = 'submitted' AND q.type = 'written' AND r.marking_json IS NULL
-         AND TRIM(COALESCE(r.written_answer, '')) <> ''
+       WHERE a.status = 'submitted' AND ${pendingMarkingSql()}
+         AND (q.type <> 'written' OR TRIM(COALESCE(r.written_answer, '')) <> '')
        GROUP BY a.id ORDER BY a.submitted_at DESC LIMIT ?`
     )
     .all(limit) as { attemptId: number; quizTitle: string; moduleName: string; submittedAt: string; unmarked: number }[]
@@ -777,7 +848,7 @@ export function attemptsNeedingMarking(db: DB, limit = 20): { attemptId: number;
 /** Store a marking for one written answer and update the attempt's totals. */
 export function applyMarking(db: DB, attemptId: number, questionId: number, marking: WrittenMarking): void {
   const r = loadResponse(db, attemptId, questionId)
-  if (r.type !== 'written') throw new UserError('That question is not a written question.')
+  if (!usesScheme(r)) throw new UserError('That question has no mark scheme.')
   const scheme = schemeOf(r)
   if (marking.points.length !== scheme.length) throw new UserError('The marks do not match the mark scheme.')
   const clean: WrittenMarking = {
@@ -824,7 +895,7 @@ export function recomputeAttempt(db: DB, attemptId: number): void {
   const t = db
     .prepare(
       `SELECT COALESCE(SUM(r.marks_awarded), 0) AS awarded,
-              SUM(q.type = 'written' AND r.marking_json IS NULL) AS pending
+              SUM(${pendingMarkingSql()}) AS pending
        FROM responses r JOIN questions q ON q.id = r.question_id WHERE r.attempt_id = ?`
     )
     .get(attemptId) as { awarded: number; pending: number | null }
@@ -909,7 +980,8 @@ export function getResult(db: DB, id: number): AttemptResult {
       answerChanges: r.answer_changes,
       firstAnswerSeconds: r.first_answer_seconds === null ? null : Math.round(r.first_answer_seconds),
       writtenAnswer: r.type === 'written' || r.type === 'short' ? (r.written_answer ?? '') : null,
-      written: r.type === 'written' ? writtenReview(r) : null,
+      written: reviewOf(r),
+      working: r.type === 'short' && usesScheme(r) ? (r.working ?? '') : null,
       acceptedAnswers: r.type === 'short' ? answersOf(r).map((x) => describeAnswer(x, r.answer_rules)) : null,
       key: r.qkey ?? `q${r.question_id}`,
       source: r.source,

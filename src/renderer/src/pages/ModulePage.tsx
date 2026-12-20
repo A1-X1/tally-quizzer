@@ -12,6 +12,7 @@ import { StudySection } from '../components/Study'
 import { Dialog, Empty, ErrorNote, Field, Loading, Score, Toggle, Trend, useLoad, useToast } from '../components/ui'
 import { fmtNumber, fmtPct, fmtRelative, fmtRelativeInline, plural } from '../lib/format'
 import { go, href } from '../lib/router'
+import type { ModuleDetail } from '../../../shared/types'
 
 export function ModulePage({ id }: { id: number }) {
   const { data, error, reload } = useLoad(() => api('modules:detail', { id }), [id])
@@ -235,6 +236,8 @@ export function ModulePage({ id }: { id: number }) {
         </section>
       </div>
 
+      {data.topicProgress ? <TopicProgress progress={data.topicProgress} /> : null}
+
       {data.topicTime.length ? (
         <section className="section" aria-labelledby="tt-h">
           <div className="section-head">
@@ -312,5 +315,35 @@ export function ModulePage({ id }: { id: number }) {
         </Field>
       </Dialog>
     </div>
+  )
+}
+
+/** Score per topic over time, drawn by Tally's own chart renderer. */
+function TopicProgress({ progress }: { progress: NonNullable<ModuleDetail['topicProgress']> }) {
+  // Commas, colons and dollar signs would be read as chart syntax or maths.
+  const clean = (t: string): string => {
+    const x = t.replace(/[,:$`]/g, ' ').replace(/\s+/g, ' ').trim()
+    return x.length > 18 ? `${x.slice(0, 17)}…` : x
+  }
+  const block = [
+    '```chart',
+    'line',
+    'y: 0..100',
+    'ylabel: Score (%)',
+    `categories: ${progress.periods.map(clean).join(', ')}`,
+    ...progress.topics.map((t) => `${clean(t.topic)}: ${t.scores.map((v) => (v === null ? '-' : String(v))).join(', ')}`),
+    '```'
+  ].join('\n')
+  return (
+    <section className="section" aria-labelledby="tp-h" data-testid="topic-progress">
+      <div className="section-head">
+        <h2 id="tp-h">Topic progress</h2>
+      </div>
+      <RichText text={block} />
+      <p className="viz-note">
+        Your score in each topic {progress.by === 'week' ? 'week by week' : 'day by day'}, practice included. A gap means the
+        topic wasn't answered that {progress.by}.
+      </p>
+    </section>
   )
 }

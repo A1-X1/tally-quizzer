@@ -129,6 +129,10 @@ function quizQuestions(db: DB, quizId: number, withAnswers: boolean): unknown[] 
       } else if (q.type === 'short') {
         base.accepted_answers = list(q.answers_json)
         if (q.answer_rules) base.answer_rules = q.answer_rules
+        if (q.mark_scheme_json) {
+          base.working_mark_scheme = list(q.mark_scheme_json)
+          if (q.model_answer) base.model_answer = q.model_answer
+        }
       } else if (q.type === 'match') {
         base.matches = Object.fromEntries(list(q.match_json).map((l, i) => [String(i + 1), l]))
       } else {
@@ -601,7 +605,7 @@ export const TOOLS: ToolDef[] = [
     name: 'unmarked_answers',
     title: 'Get written answers to mark',
     description:
-      "The student's written answers that are not marked yet, each with its question, mark scheme and model answer, and the rules to mark by. Give attempt_id to mark one attempt; without it you get the attempts that need marking. Mark each answer with save_marking.",
+      "The student's written answers that are not marked yet, each with its question, mark scheme and model answer, and the rules to mark by. Short answers with a wrong final answer come with their working, to mark for method marks as the note says. Give attempt_id to mark one attempt; without it you get the attempts that need marking. Mark each answer with save_marking.",
     input: z.object({ attempt_id: z.number().int().positive().optional() }),
     needs: 'markAnswers',
     readOnly: true,
@@ -626,6 +630,7 @@ export const TOOLS: ToolDef[] = [
           marks: x.marks,
           mark_scheme: x.scheme.map((p, i) => ({ point: i + 1, marks: p.marks, text: p.text })),
           model_answer: x.modelAnswer,
+          ...(x.note ? { note: x.note } : {}),
           student_answer: x.answer.slice(0, 6000)
         })),
         next_step: answers.length

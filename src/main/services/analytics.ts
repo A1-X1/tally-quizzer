@@ -16,7 +16,7 @@ import type {
 } from '../../shared/types'
 import { listModules, getModule, listQuizzes } from './modules'
 import { inProgress } from './attempts'
-import { ATTEMPT_SELECT, mapAttempt, mean, type RawAttemptRow, round1 } from './rows'
+import { ATTEMPT_SELECT, mapAttempt, mean, pendingMarkingSql, type RawAttemptRow, round1 } from './rows'
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -210,7 +210,73 @@ export function moduleDetail(db: DB, id: number): ModuleDetail {
     weakestQuizzes,
     topics: module.archivedAt ? [] : topicStats(db, id).slice(0, 8),
     missed: module.archivedAt ? [] : missedQuestions(db, id, 8),
-    topicTime: module.archivedAt ? [] : topicTime(db, id).slice(0, 12)
+    topicTime: module.archivedAt ? [] : topicTime(db, id).slice(0, 12),
+    topicProgress: module.archivedAt ? null : topicProgress(db, id)
+  }
+}
+
+const PROGRESS_TOPICS = 4
+const PROGRESS_POINTS = 12
+
+/**
+ * Score per topic over time in one module, for a line chart: by day when the answers span under
+ * two weeks, otherwise by week (from Monday). The topics answered most, the most recent periods,
+ * and null where a topic was not answered in a period. Practice counts: it is all progress.
+ */
+export function topicProgress(db: DB, moduleId: number, now: Date = new Date()): ModuleDetail['topicProgress'] {
+  const rows = db
+    .prepare(
+      `SELECT qu.topic, a.submitted_at AS at, COALESCE(r.marks_awarded, 0) AS awarded, qu.marks AS available
+       FROM responses r
+       JOIN attempts a ON a.id = r.attempt_id
+       JOIN questions qu ON qu.id = r.question_id
+       JOIN quizzes q ON q.id = a.quiz_id
+       WHERE q.module_id = ? AND q.archived_at IS NULL AND a.status = 'submitted' AND qu.topic IS NOT NULL
+         AND NOT ${pendingMarkingSql('r', 'qu')}
+       ORDER BY a.submitted_at`
+    )
+    .all(moduleId) as { topic: string; at: string; awarded: number; available: number }[]
+  if (!rows.length) return null
+  const first = new Date(rows[0].at)
+  const last = new Date(rows[rows.length - 1].at)
+  const weekly = last.getTime() - first.getTime() >= 14 * DAY
+  const startOf = (d: Date): Date => {
+    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+    if (weekly) x.setDate(x.getDate() - ((x.getDay() + 6) % 7))
+    return x
+  }
+  const key = (d: Date): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+  const sameYear = first.getFullYear() === now.getFullYear()
+  const label = (d: Date): string =>
+    d.toLocaleDateString('en-GB', sameYear ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: '2-digit' })
+  const periods = new Map<string, { label: string; topics: Map<string, { awarded: number; available: number }> }>()
+  const answered = new Map<string, number>()
+  for (const r of rows) {
+    const start = startOf(new Date(r.at))
+    const p = periods.get(key(start)) ?? { label: label(start), topics: new Map() }
+    const t = p.topics.get(r.topic) ?? { awarded: 0, available: 0 }
+    t.awarded += r.awarded
+    t.available += r.available
+    p.topics.set(r.topic, t)
+    periods.set(key(start), p)
+    answered.set(r.topic, (answered.get(r.topic) ?? 0) + 1)
+  }
+  const recent = [...periods.values()].slice(-PROGRESS_POINTS)
+  if (recent.length < 2) return null
+  const topics = [...answered.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, PROGRESS_TOPICS)
+    .map(([t]) => t)
+  return {
+    by: weekly ? 'week' : 'day',
+    periods: recent.map((p) => p.label),
+    topics: topics.map((topic) => ({
+      topic,
+      scores: recent.map((p) => {
+        const t = p.topics.get(topic)
+        return t && t.available > 0 ? Math.round(percentage(t.awarded, t.available)) : null
+      })
+    }))
   }
 }
 
