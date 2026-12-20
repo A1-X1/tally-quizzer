@@ -85,7 +85,7 @@ One question per row. The header row must contain `question`, `type` and `correc
 question,option_a,option_b,option_c,option_d,option_e,type,correct
 ```
 
-These columns are optional: `id`, `marks`, `explanation`, `topic`, `source`, `traps`, `image`, `option_marks`, `scoring`, `group`, `group_stem`, `option_feedback`, `pin`, `answer_rules`, `items` (matching questions), and, for written questions, `model_answer` and `mark_scheme`. CSVs made for earlier versions of Tally import and score exactly as before.
+These columns are optional: `id`, `marks`, `explanation`, `topic`, `source`, `traps`, `image`, `option_marks`, `scoring`, `group`, `group_stem`, `option_feedback`, `pin`, `answer_rules`, `items` (matching questions), and, for written questions (or short answers that take working), `model_answer` and `mark_scheme`. CSVs made for earlier versions of Tally import and score exactly as before.
 
 | Column | What goes in it |
 |---|---|
@@ -203,6 +203,17 @@ An accepted answer can carry rules after its value, and the `answer_rules` colum
 
 The answer box has buttons for ¬ ∧ ∨ → ↔ ⊢ ⊨ ≡ ∀ ∃ and more, for typing logic on any keyboard.
 
+#### Working and method marks
+
+Give a short question a `mark_scheme` (and, if you like, a worked solution in `model_answer`) and a **Working** box appears under the answer. A right final answer earns full marks straight away. A wrong final answer with no working earns nothing. A wrong final answer with working is marked against the scheme for method marks, just like a written answer: by Mark with Claude, by the AI with your own key, or by you. `marks` must equal the scheme total.
+
+```csv
+question,type,correct,marks,topic,model_answer,mark_scheme
+"From the graph of $y = 2x$, find $x$ when $y = 6$.",short,3,2,Graphs,"Go across from $y = 6$ to the line, then down: $x = 3$.","[1] Reads across from $y = 6$ to the line; [1] Gives $x = 3$"
+```
+
+Graph-reading questions work well this way: put a `graph` block in the question and give the answer a tolerance, such as `2 tol=0.1`.
+
 ### Matching questions
 
 A `match` question lists items (the `items` column) and a shared set of choices (the option columns). Each item gets one choice from a drop-down; choices can be used more than once or not at all. `correct` gives the right choice for every item as `item:letter` pairs, e.g. `1:B;2:A;3:B`. `marks` defaults to the number of items, and each item is one share of them, scored with the quiz's mode: all or nothing needs every item right; partial (and classic partial) gives one share for each item matched correctly; a wrong or empty item scores nothing for that item.
@@ -270,7 +281,7 @@ Keys can also be written in camelCase (`timeLimit`). A mistake in the file is li
 
 ## Studying a module
 
-Each module has its own topic list (in **Module settings**) and statistics. Its **Study** panel draws on every quiz in the module (the latest version of each, each question once by id):
+Each module has its own topic list (in **Module settings**) and statistics, including **Topic progress**: a line chart of your score in its four most-answered topics, day by day (or week by week once your answers span two weeks), with practice included. Its **Study** panel draws on every quiz in the module (the latest version of each, each question once by id):
 
 - **Generate a set** picks N questions, optionally only from chosen topics, sources or traps, and optionally more often from your weak topics (a topic you always get wrong is picked about three times as often as one you always get right). Questions that share a stem stay together, so a set can run a question or two over N. Sets from the whole module are all or nothing and untimed; a set from one quiz uses that quiz's scoring and pace.
 - **Redo my mistakes** asks every question whose latest answer was wrong or partly wrong.

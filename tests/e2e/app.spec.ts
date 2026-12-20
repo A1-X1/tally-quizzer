@@ -952,6 +952,56 @@ test.describe('packaged app', () => {
     await close(r)
   })
 
+  test('short answers with working: a right answer gets full marks, wrong working gets method marks from Claude', async () => {
+    const env = newEnv()
+    const fake = path.resolve(__dirname, '..', 'fake-claude-code.mjs')
+    let cli = fake
+    if (process.platform === 'win32') {
+      cli = path.join(env.root, 'claude.cmd')
+      fs.writeFileSync(cli, `@node "${fake}" %*\r\n`)
+    }
+    const r = await launch(env, { TALLY_CLAUDE_CLI: cli })
+    await setupDefault(r.page)
+    await createModule(r.page, 'Maths')
+    const file = path.join(env.root, 'working.csv')
+    const g = '```graph\nx: 0..5\ny: 0..10\ny = 2x\n```'
+    fs.writeFileSync(
+      file,
+      [
+        'question,type,correct,marks,topic,model_answer,mark_scheme',
+        `"Find $y$ when $x = 2$.\n\n${g}",short,4 tol=0.1,2,Graphs,"Go up from $x = 2$ to the line, then across: $y = 4$.","[1] Reads upwards from $x = 2$ to the line; [1] Gets $y = 4$"`,
+        `"Find $x$ when $y = 6$.\n\n${g}",short,3 tol=0.1,2,Graphs,"Go across from $y = 6$ to the line, then down: $x = 3$.","[1] Reads across from $y = 6$ to the line; [1] Gets $x = 3$"`
+      ].join('\n')
+    )
+    await importCsv(r, file)
+    await r.page.getByTestId('save-import').click()
+    await r.page.getByTestId('start-quiz').click()
+    await onQuestion(r.page, 1)
+    await expect(r.page.locator('#main figure.graph')).toHaveCount(1)
+    await r.page.getByTestId('short-input').fill('4')
+    await expect(r.page.getByTestId('working-input')).toBeVisible()
+    await r.page.keyboard.press('Escape')
+    await r.page.keyboard.press('Enter')
+    await onQuestion(r.page, 2)
+    await r.page.getByTestId('short-input').fill('3.5')
+    await r.page.getByTestId('working-input').fill('I went across from 6 to the line and down, reading 3.5')
+    await expect(r.page.locator('.take-save')).toHaveText('Saved')
+    await r.page.keyboard.press('Escape')
+    await r.page.keyboard.press('Enter')
+    await r.page.getByTestId('submit').click()
+    await expect(r.page.getByTestId('result-mark')).toHaveText(/^2\s*\/\s*4$/)
+    await expect(r.page.getByTestId('needs-marking')).toBeVisible()
+    await r.page.getByTestId('mark-with-claude').click()
+    await expect(r.page.getByTestId('needs-marking')).toHaveCount(0, { timeout: 30_000 })
+    // The stand-in gives the point whose words appear in the working ("across").
+    await expect(r.page.getByTestId('result-mark')).toHaveText(/^3\s*\/\s*4$/)
+    await expect(r.page.getByText('I went across from 6 to the line and down, reading 3.5')).toBeVisible()
+    await expect(r.page.getByText('The final answer is right, so full marks.')).toBeVisible()
+    await expect(r.page.getByText('Worked solution').first()).toBeVisible()
+    expect(r.consoleErrors).toEqual([])
+    await close(r)
+  })
+
   test('onboarding offers Claude first, then the chat prompt, then an OpenRouter key', async () => {
     const env = newEnv()
     const r = await launch(env)

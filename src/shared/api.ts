@@ -134,6 +134,7 @@ export interface IpcContract {
   'materials:removeMany': [{ ids: number[] }, number]
   'materials:show': [{ id: number }, void]
   'attempts:answerWritten': [{ attemptId: number; questionId: number; text: string }, void]
+  'attempts:saveWorking': [{ attemptId: number; questionId: number; text: string }, void]
   'attempts:markWritten': [{ attemptId: number; questionId: number }, QuestionFeedback]
   'attempts:adjustMarks': [{ attemptId: number; questionId: number; awarded: number[] }, AttemptResult]
   'attempts:markPending': [{ id: number }, AttemptResult]
@@ -263,6 +264,7 @@ export const CHANNELS = [
   'materials:removeMany',
   'materials:show',
   'attempts:answerWritten',
+  'attempts:saveWorking',
   'attempts:markWritten',
   'attempts:adjustMarks',
   'attempts:markPending',

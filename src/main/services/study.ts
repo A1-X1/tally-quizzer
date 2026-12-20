@@ -14,7 +14,7 @@ import type {
 } from '../../shared/types'
 import { createAttempt } from './attempts'
 import { readModuleSettings, readQuizSettings } from './quizSettings'
-import { UserError } from './rows'
+import { pendingMarkingSql, UserError } from './rows'
 
 // Studying across attempts: each question's history (followed by its id, so it survives
 // re-imports), spaced repetition, traps, pace, and practice sets drawn from a module's quizzes.
@@ -40,7 +40,7 @@ export function historyByKey(db: DB, moduleId: number, now: Date = new Date()): 
        JOIN quizzes q ON q.id = a.quiz_id
        JOIN questions qu ON qu.id = r.question_id
        WHERE q.module_id = ? AND a.status = 'submitted'
-         AND NOT (qu.type = 'written' AND r.marking_json IS NULL)
+         AND NOT ${pendingMarkingSql('r', 'qu')}
          AND a.submitted_at <= ?
        ORDER BY a.submitted_at, a.id`
     )
@@ -113,7 +113,7 @@ export function topicAccuracy(db: DB, moduleId: number): Map<string, number> {
        FROM responses r JOIN attempts a ON a.id = r.attempt_id JOIN quizzes q ON q.id = a.quiz_id
        JOIN questions qu ON qu.id = r.question_id
        WHERE q.module_id = ? AND a.status = 'submitted' AND qu.topic IS NOT NULL
-         AND NOT (qu.type = 'written' AND r.marking_json IS NULL)
+         AND NOT ${pendingMarkingSql('r', 'qu')}
        GROUP BY qu.topic`
     )
     .all(moduleId) as { topic: string; awarded: number; available: number }[]
@@ -244,7 +244,7 @@ export function trapCounts(db: DB, attemptId: number, moduleId: number): TrapCou
     for (const r of rows) for (const t of jsonList(r.traps_json)) m.set(t, (m.get(t) ?? 0) + 1)
     return m
   }
-  const wrong = `COALESCE(r.is_correct, 0) = 0 AND NOT (qu.type = 'written' AND r.marking_json IS NULL) AND qu.traps_json IS NOT NULL`
+  const wrong = `COALESCE(r.is_correct, 0) = 0 AND NOT ${pendingMarkingSql('r', 'qu')} AND qu.traps_json IS NOT NULL`
   const here = count(
     db.prepare(`SELECT qu.traps_json FROM responses r JOIN questions qu ON qu.id = r.question_id WHERE r.attempt_id = ? AND ${wrong}`).all(attemptId) as {
       traps_json: string | null
@@ -264,7 +264,7 @@ export function moduleTrapTotals(db: DB, moduleId: number): Map<string, number> 
       `SELECT qu.traps_json FROM responses r JOIN attempts a ON a.id = r.attempt_id JOIN quizzes q ON q.id = a.quiz_id
        JOIN questions qu ON qu.id = r.question_id
        WHERE q.module_id = ? AND a.status = 'submitted' AND COALESCE(r.is_correct, 0) = 0
-         AND NOT (qu.type = 'written' AND r.marking_json IS NULL) AND qu.traps_json IS NOT NULL`
+         AND NOT ${pendingMarkingSql('r', 'qu')} AND qu.traps_json IS NOT NULL`
     )
     .all(moduleId) as { traps_json: string | null }[]
   const m = new Map<string, number>()

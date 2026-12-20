@@ -3979,6 +3979,17 @@
   font-size: 18px;
 }
 
+.short-answer .working {
+  flex: 1 1 100%;
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.short-answer .working-input {
+  font-size: 15px;
+}
+
 .accepted {
   margin-top: 6px;
 }

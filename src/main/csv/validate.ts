@@ -502,11 +502,22 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
     // ----- Short-answer questions -----
     if (type === 'short') {
       noOptions('Short-answer', 'short-answer')
-      for (const col of ['model_answer', 'mark_scheme'] as const) {
-        if (index.has(col) && get(f, col) !== '') {
-          err(col, `Short-answer questions do not use "${col}".`, 'Put every accepted answer in "correct", separated by semicolons. For a longer answer marked against a mark scheme, use type "written".')
+      // A mark scheme is optional: it gives method marks for the working when the final answer is wrong.
+      const schemeRaw = index.has('mark_scheme') ? get(f, 'mark_scheme') : ''
+      const scheme = parseMarkScheme(schemeRaw)
+      if (schemeRaw !== '') {
+        if (!scheme.ok) {
+          err('mark_scheme', scheme.error, 'Write each point as [marks] description, separated by semicolons: [1] Reads the value at x = 2; [1] States the answer.')
+        } else if (marks !== null) {
+          const total = scheme.points.reduce((a, b) => a + b.marks, 0)
+          if (Math.abs(total - marks) > 1e-9) {
+            err('marks', `The marks (${marks}) do not match the mark scheme total (${total}).`, 'Make "marks" equal the sum of the points in "mark_scheme", or leave "marks" empty.')
+          }
         }
+      } else if (index.has('model_answer') && get(f, 'model_answer') !== '') {
+        err('model_answer', 'A short-answer question only uses "model_answer" with a mark scheme.', 'Add a "mark_scheme" for the working, or leave "model_answer" empty.')
       }
+      const withScheme = schemeRaw !== '' && scheme.ok
       const correctRaw = get(f, 'correct')
       const answers: string[] = []
       if (correctRaw === '') {
@@ -531,7 +542,23 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
         }
       }
       if (rowOk) {
-        questions.push({ row, prompt, type, marks: marks ?? 1, explanation, topic, answers, answerRules: rulesRaw || null, group, groupStem, image: imageOut(), options: [] })
+        questions.push({
+          row,
+          prompt,
+          type,
+          marks: marks ?? (withScheme ? scheme.points.reduce((a, b) => a + b.marks, 0) : 1),
+          explanation,
+          topic,
+          answers,
+          answerRules: rulesRaw || null,
+          ...(withScheme
+            ? { markScheme: scheme.points, modelAnswer: (index.has('model_answer') ? get(f, 'model_answer') : '') || null }
+            : {}),
+          group,
+          groupStem,
+          image: imageOut(),
+          options: []
+        })
       }
       return
     }

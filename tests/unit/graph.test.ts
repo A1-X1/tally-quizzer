@@ -153,7 +153,8 @@ describe.runIf(!!process.env.TALLY_GRAPH_PREVIEW)('preview', () => {
       'bar\ntitle: Rainfall\ncategories: Jan, Feb, Mar, Apr\nLondon: 55, 41, 42, 44\nParis: 47, 41, 48, 52\nylabel: mm',
       'histogram\nbins: 0, 10, 20, 30, 50\nfrequency: 4, 9, 6, 3\nxlabel: Time (minutes)\nylabel: Frequency',
       'box\nClass A: 32, 48, 61, 70, 88\nClass B: 40, 52, 58, 66, 79\nylabel: Score',
-      'line\ncategories: W1, W2, W3, W4, W5\nCalculus: 52, 60, 58, 71, 80\nAlgebra: 70, 68, 75, 74, 82'
+      'line\ncategories: W1, W2, W3, W4, W5\nCalculus: 52, 60, 58, 71, 80\nAlgebra: 70, 68, 75, 74, 82',
+      'line\ny: 0..100\nylabel: Score (%)\ncategories: 2 Mar, 3 Mar, 5 Mar, 9 Mar, 12 Mar, 16 Mar\nVectors and matri…: 40, -, 55, 70, -, 85\nLimits: 20, 35, -, 50, 65, 60\nIntegration: -, 70, 72, -, 90, 88\nDifferential equa…: 30, 30, 45, -, -, 75'
     ]
     const body = examples
       .map((e, i) => renderRich(`\`\`\`${i >= 5 ? 'chart' : 'graph'}\n${e}\n\`\`\``).html)
@@ -165,5 +166,21 @@ describe.runIf(!!process.env.TALLY_GRAPH_PREVIEW)('preview', () => {
       `<html data-theme="${theme}"><head><meta charset="utf-8"><style>${katex}${css}body{background:var(--bg);color:var(--ink);font-family:system-ui;padding:16px}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.card{background:var(--surface);padding:12px;border-radius:10px}</style></head><body><div class="cards">${body}</div></body></html>`
     fs.writeFileSync(process.env.TALLY_GRAPH_PREVIEW!, page('light'))
     fs.writeFileSync(process.env.TALLY_GRAPH_PREVIEW!.replace(/\.html$/, '-dark.html'), page('dark'))
+  })
+})
+
+describe('chart gaps', () => {
+  it('a "-" value is missing: the line breaks and the bar is left out', () => {
+    const line = parseGraph('chart', 'line\ncategories: a, b, c, d\nX: 1, -, 3, 4')
+    expect(line.issues).toEqual([])
+    const d = drawGraph(line.spec!)
+    const path = d.svg.match(/class="g-curve[^"]*" d="([^"]+)"/)![1]
+    expect(path.match(/M/g)).toHaveLength(2)
+    expect(d.svg).toMatch(/g-bridge" stroke-dasharray="9 6" d="M[^"]+"/)
+    expect(d.svg.match(/g-dot/g)).toHaveLength(3)
+    expect(d.alt).toContain('b no data')
+    const bar = drawGraph(parseGraph('chart', 'bar\ncategories: a, b\nX: -, 2').spec!)
+    expect(bar.svg.match(/g-bar/g)).toHaveLength(1)
+    expect(parseGraph('chart', 'Mon: -').issues.length).toBeGreaterThan(0)
   })
 })

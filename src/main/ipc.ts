@@ -489,6 +489,11 @@ export function registerIpc(): void {
     z.object({ attemptId: id, questionId: id, text: z.string().max(8000) }).strict(),
     (req) => attempts.saveWritten(requireDb().db, req.attemptId, req.questionId, req.text)
   )
+  handle(
+    'attempts:saveWorking',
+    z.object({ attemptId: id, questionId: id, text: z.string().max(8000) }).strict(),
+    (req) => attempts.saveWorking(requireDb().db, req.attemptId, req.questionId, req.text)
+  )
   handle('attempts:markWritten', z.object({ attemptId: id, questionId: id }).strict(), async (req) => {
     const { db } = requireDb()
     await ai.markOne(db, req.attemptId, req.questionId)

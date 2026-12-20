@@ -92,3 +92,9 @@ export function trendOf(chronological: number[]): number | null {
   }
   return round1((mean(recent) ?? 0) - (mean(before) ?? 0))
 }
+
+/** SQL for "still waiting for marks against its mark scheme", given the responses and questions aliases. */
+export function pendingMarkingSql(r = 'r', q = 'q'): string {
+  return `(${r}.marking_json IS NULL AND (${q}.type = 'written' OR (${q}.type = 'short' AND ${q}.mark_scheme_json IS NOT NULL
+    AND ${q}.mark_scheme_json <> '[]' AND TRIM(COALESCE(${r}.working, '')) <> '')))`
+}
