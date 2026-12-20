@@ -124,7 +124,7 @@ export async function generate(db: DB, req: GenerateRequest): Promise<GenerateRe
       )
       .get(req.extendQuizId) as { title: string; module_id: number; csv_text: string } | undefined
     if (!q || q.module_id !== req.moduleId) throw new UserError('That quiz is not in this module.')
-    existing = validateQuizCsv(q.csv_text).questions
+    existing = validateQuizCsv(q.csv_text, { images: 'any' }).questions
     baseTitle = q.title
   }
 

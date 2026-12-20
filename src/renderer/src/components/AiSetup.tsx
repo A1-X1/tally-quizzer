@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { AiModel, AiStatus } from '../../../shared/types'
-import { CHOICE_PROMPT, WRITTEN_PROMPT } from '../../../shared/prompts'
+import { CHOICE_PROMPT, FULL_PROMPT, WRITTEN_PROMPT } from '../../../shared/prompts'
 import { api, errorMessage } from '../api'
 import { Icon } from './Icon'
 import { ErrorNote, Segmented, Toggle, useToast } from './ui'
@@ -296,10 +296,10 @@ const GUIDES: Record<Platform, { name: string; site: string; once: string[]; reu
 /** How to make quizzes in an AI chat the user already has, without a key. */
 export function ChatGuides() {
   const [platform, setPlatform] = useState<Platform>('claude')
-  const [kind, setKind] = useState<'choice' | 'written'>('choice')
+  const [kind, setKind] = useState<'choice' | 'written' | 'full'>('choice')
   const [copied, setCopied] = useState(false)
   const g = GUIDES[platform]
-  const prompt = kind === 'choice' ? CHOICE_PROMPT : WRITTEN_PROMPT
+  const prompt = kind === 'choice' ? CHOICE_PROMPT : kind === 'written' ? WRITTEN_PROMPT : FULL_PROMPT
   const copy = async (): Promise<void> => {
     await api('help:copy', { text: prompt })
     setCopied(true)
@@ -337,6 +337,20 @@ export function ChatGuides() {
           </ol>
         </div>
       </div>
+      {kind === 'full' ? (
+        <div className="guide-save" data-testid="full-prompt-saving">
+          <h4 className="mini-h">Saving a quiz with images</h4>
+          <p className="muted small">
+            The AI draws diagrams as SVG pictures, and can use pictures you attach (give their file names in the prompt).
+            If it gives you a <strong>.zip</strong>, choose <strong>New quiz → Import a file</strong> and drop the .zip
+            there as it is. If it gives code blocks instead, make a folder and save each file in it under the name the AI
+            gives: the CSV (such as <span className="mono">graph-theory.csv</span>), each picture in an{' '}
+            <span className="mono">images</span> folder inside it (such as <span className="mono">images/graph.svg</span>),
+            and any <span className="mono">tally.json</span> next to the CSV. Then import the CSV with{' '}
+            <strong>Choose a file</strong>: Tally reads the pictures from beside it, and tells you if one is missing.
+          </p>
+        </div>
+      ) : null}
       <div className="guide-save">
         <h4 className="mini-h">Saving the CSV</h4>
         <p className="muted small">
@@ -353,7 +367,8 @@ export function ChatGuides() {
           onChange={setKind}
           options={[
             { value: 'choice', label: 'Multiple choice' },
-            { value: 'written', label: 'With written answers' }
+            { value: 'written', label: 'With written answers' },
+            { value: 'full', label: 'Images and every type' }
           ]}
         />
         <button type="button" className="btn btn-primary btn-sm" onClick={copy} data-testid="copy-chat-prompt">

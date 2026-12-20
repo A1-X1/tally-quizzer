@@ -6,10 +6,8 @@
 |---|---|
 | Windows 10 or 11 (64-bit) | `Tally-Setup-<version>.exe` |
 | Mac with Apple silicon (M1, M2, M3, M4 or later) | `Tally-<version>-arm64.dmg` |
-| Mac with an Intel processor | `Tally-<version>-x64.dmg` |
-| Linux (64-bit) | `Tally-<version>-x86_64.AppImage` |
 
-Not sure which Mac you have? Open the Apple menu, choose **About This Mac**, and look at **Chip** (Apple silicon) or **Processor** (Intel).
+Tally is made for Windows and for Macs with Apple silicon. Not sure which Mac you have? Open the Apple menu, choose **About This Mac**: Apple silicon Macs show **Chip**, Intel Macs show **Processor**. The last build for Intel Macs is 1.6.2, and the last for Linux is 1.6.1.
 
 ---
 
@@ -27,6 +25,9 @@ Everything stays on your computer in a single file you choose. There is no accou
 - Every answer, mark and second recorded for every attempt. Close the app mid-quiz and pick up where you left off.
 - Results with per-topic breakdowns, time spent on every question and topic, a full review, retries and practice runs on the questions you got wrong.
 - Time and accuracy by question, topic and attempt for each quiz, so you can see where your time goes.
+- A settings file beside the CSV can set the quiz's scoring, time limit and warnings.
+- Practice sets drawn from all of a module's quizzes, by topic, source or trap and weighted to weak topics; "Redo my mistakes"; spaced-repetition review; each question's history followed by its id.
+- Pace against the exam's target per question, traps fallen for, and every answer exportable as CSV or JSON.
 - A dashboard with score trends (per attempt, weekly or as a spread), a twelve-week activity calendar, time by module, and time against accuracy by topic; module pages; and a filterable, exportable history.
 - Light and dark themes.
 
@@ -55,23 +56,6 @@ If macOS instead says the app *"is damaged and can’t be opened"*, the download
 xattr -dr com.apple.quarantine /Applications/Tally.app
 ```
 
-### Linux
-
-1. Download `Tally-<version>-x86_64.AppImage`.
-2. Make it executable: right-click → **Properties → Permissions → Allow executing file as program**, or in a terminal:
-
-```bash
-chmod +x Tally-*-x86_64.AppImage
-```
-
-3. Double-click it to run. AppImages need FUSE 2. If it doesn't start on Ubuntu 22.04 or later, install it:
-
-```bash
-sudo apt install libfuse2t64
-```
-
-(On Ubuntu 22.04 the package is called `libfuse2`.) To add Tally to your app launcher, use a tool such as AppImageLauncher or Gear Lever.
-
 ## First launch: choosing where your data lives
 
 The first time Tally opens, it asks where to keep your data. The suggestion is `Documents/Tally Data`; **Choose another folder…** lets you pick anywhere else, such as a synced folder. Tally creates:
@@ -88,50 +72,178 @@ If the folder you choose already contains Tally data, for example a folder you c
 
 If the data folder isn't available when Tally starts (an unplugged drive, or a sync that hasn't finished), Tally shows a recovery screen with **Retry**, **Locate folder** and **Choose new location**. It never quietly starts again with an empty database.
 
+To use a different data folder later, choose **Settings → Data → Change data folder**. Pick a folder that already has Tally data (such as one synced from your other computer) and Tally switches to it; pick an empty one and Tally starts new, empty data there. Either way your current data stays where it is, and you can switch back the same way. To take your data with you instead, use **Move data folder**.
+
 Only the path to your data folder is stored outside it, in a small `config.json` in Tally's settings folder. Nothing you create is stored in the installation folder.
 
 ## Quiz CSV format
 
-One question per row. The header row must contain these columns, in any order:
+One question per row. The header row must contain `question`, `type` and `correct`, in any order, plus option columns for multiple-choice questions:
 
 ```text
 question,option_a,option_b,option_c,option_d,option_e,type,correct
 ```
 
-These columns are optional: `marks`, `explanation`, `topic`, and, for written questions, `model_answer` and `mark_scheme`.
+These columns are optional: `id`, `marks`, `explanation`, `topic`, `source`, `traps`, `image`, `option_marks`, `scoring`, `group`, `group_stem`, `option_feedback`, `pin`, `answer_rules`, `items` (matching questions), and, for written questions, `model_answer` and `mark_scheme`. CSVs made for earlier versions of Tally import and score exactly as before.
 
 | Column | What goes in it |
 |---|---|
-| `question` | The question. Maths between `$…$` (inline) or `$$…$$` (display); code between backticks. |
-| `option_a` … `option_e` | Exactly five options, all filled in and all different. |
-| `type` | `single` (one correct answer), `multi` (one or more correct answers) or `written` (a typed answer; leave the options and `correct` empty). |
-| `correct` | The correct letters, separated by semicolons: `C`, or `A;C;E`. Case doesn't matter. A `single` question has exactly one; a `multi` question has between one and five. |
-| `marks` | A positive number. Empty means 1. |
+| `id` | A name for the question that stays the same when you edit it, such as `logic-2023-q7`: letters, digits, `-`, `_`, `.` and `:`. Tally follows a question's history by its id, across new versions of the file and across quizzes, so put the same id on the same question wherever it appears. Ids must be unique within a file. Without an id column, Tally makes an id from the question's text and options and says so with a warning: editing the text then starts the question's history again. |
+| `question` | The question, in Markdown (see below). |
+| `option_a`, `option_b`, … | The options. A multiple-choice question needs **at least two**. Add `option_f`, `option_g`, … (then `option_aa`, …) for more than five; there is no upper limit. Option columns must not skip a letter. Empty options at the end of a row are fine, so questions with different numbers of options can share a file, but an empty option followed by a filled one is an error. |
+| `type` | `single` (one correct answer), `multi` (one or more correct answers), `short` (a short typed answer, marked automatically), `match` (match each item to one of the options, see [Matching](#matching-questions)) or `written` (a longer typed answer marked against a mark scheme). |
+| `correct` | For `single` and `multi`: the correct letters, separated by semicolons: `C`, or `A;C;E`. Case doesn't matter, and every letter must point to a filled-in option. For `short`: every accepted answer, separated by semicolons, e.g. `0.5;1/2`, each optionally with [rules](#short-answers) such as `73.5 ns tol=0.05`. For `match`: item number and letter pairs, `1:B;2:A;3:C`. For `written`: leave empty. |
+| `marks` | A positive number. Empty means 1, or, with `option_marks`, the most the question can score. |
 | `explanation` | Shown when the answer is revealed. |
-| `topic` | A short subtopic name, used for per-topic statistics. |
+| `topic` | A short subtopic name, used for per-topic statistics and for picking practice sets. |
+| `source` | Where the question comes from, such as `2023 paper Q4` or `Lecture 5`. Shown in review; practice sets can be drawn from chosen sources. |
+| `traps` | The mistakes the question is built to catch, separated by semicolons, e.g. `off-by-one;sign error`. When you get the question wrong or partly wrong, its traps are listed under **Traps fallen for** in your results, with a running total for the module. |
+| `image` | An image shown above the question: a web address (`https://…`) or a path relative to the CSV, such as `images/figure1.png`. |
+| `option_marks` | Marks per option, one number per filled-in option, in option order, separated by semicolons, e.g. `5;5;-5;-5`. The question scores the sum of the marks of the options ticked, never below 0 and never above `marks`. With option marks the question is scored by them ([custom](#scoring-modes)) unless its `scoring` column says otherwise. |
+| `scoring` | How this question is scored, overriding the quiz's mode: `all_or_nothing`, `partial` or `custom` (see [Scoring modes](#scoring-modes)). |
+| `group`, `group_stem` | Questions with the same `group` share a stem: text, a table or an image shown above each of them. Give `group_stem` on the group's first row (later rows may leave it empty or repeat it exactly). A group's rows must be next to each other; shuffling keeps them together and in order. |
+| `option_feedback` | One comment per option, in option order, separated by semicolons, shown after you answer next to each option. Leave an entry empty for none (`Yes;;No`). Write `\;` for a semicolon inside an entry; a `;` inside `$…$` maths never splits. |
+| `pin` | Letters of options that never move when answers are shuffled, e.g. `E` or `D;E`. Options that refer to other options ("None of the other answers", "Both A and C") and the options they name are pinned automatically, so shuffling never breaks a letter reference. |
+| `answer_rules` | Short answers only: rules for every accepted answer of the question, e.g. `base=16` or `tol=1%`. See [Short answers](#short-answers). |
+| `items` | Matching questions only: the items to match, separated by semicolons. |
 | `model_answer` | Written questions only: a full-mark answer, shown after marking. |
 | `mark_scheme` | Written questions only: each creditworthy point as `[marks] description`, separated by semicolons, e.g. `[2] Names the mitochondrion; [1] Mentions ATP`. Add `(accept: …)` or `(do not accept: …)` inside a point. `marks` must equal the total, or be left empty. |
 
 Wrap any value containing a comma, a double quote or a line break in double quotes, and write a double quote inside such a value as `""`. Tally reads UTF-8 with or without a BOM, and Windows or Unix line endings.
 
 ```csv
-question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic
-"Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication P → Q fails only when P is true and Q is false.",Propositional logic
-"Which of these are tautologies?",$P \lor \neg P$,$P \land \neg P$,$P \to P$,$P \to Q$,$\neg(P \land \neg P)$,multi,A;C;E,2,"A, C and E are true under every assignment; B is a contradiction and D is contingent.",Propositional logic
+question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,image,option_marks
+"Which of these are tautologies?",$P \lor \neg P$,$P \land \neg P$,$P \to P$,$P \to Q$,$\neg(P \land \neg P)$,multi,A;C;E,2,"A, C and E are true under every assignment.",Propositional logic,,
+"Which of these are prime? Each right tick earns 5 marks and each wrong tick loses 5.",2,9,11,15,,multi,A;C,10,"2 and 11 are prime.",Number theory,,5;-5;5;-5
+"How many subsets does a set with 4 elements have?",,,,,,short,16,1,"$2^4 = 16$.",Sets,,
 ```
 
-This is [`samples/template.csv`](samples/template.csv). [`samples/example_quiz.csv`](samples/example_quiz.csv) is a complete 12-question sample. Both can also be saved from **Help** inside the app, along with a ready-made prompt for asking an AI assistant to write quizzes from your notes.
+That is part of [`samples/template.csv`](samples/template.csv). [`samples/example_quiz.csv`](samples/example_quiz.csv) is a complete 12-question sample in the classic five-option format; [`samples/example_new_formats.csv`](samples/example_new_formats.csv) shows two-option and six-option questions, per-option marks, a table in an option, Markdown and short answers; [`samples/example_bundle/`](samples/example_bundle) is a CSV with an images folder (zip the folder's contents to import it); and [`samples/example_exam_features.csv`](samples/example_exam_features.csv) has one worked example of each exam feature below: a group sharing a trace table, a proof block, a matching question, hexadecimal, binary, tolerance and logic short answers, option feedback, pinned options, and each scoring mode. The template and the classic sample can also be saved from **Help** inside the app, along with a ready-made prompt for asking an AI assistant to write quizzes from your notes.
 
-When you upload a file, Tally checks all of it first. If anything is wrong, it lists every problem with its row number (the header is row 1, as in a spreadsheet), the column, and how to fix it, and saves nothing. Uploading the exact same file to the same module twice is detected. Uploading a changed file with the same title lets you **Save as new version** (past attempts keep the questions they were taken on) or **Create separate quiz**.
+### Text: Markdown and maths
 
-Files are limited to 2 MB and 500 questions. Everything in a CSV is treated as text: HTML is shown literally and never runs.
+Question, option and explanation text is GitHub-flavoured Markdown: **bold**, *italic*, lists, `code`, fenced code blocks, tables and images (`![alt](images/diagram.png)`). A line break inside a quoted CSV field is a line break on screen. Maths goes between `$…$` (inline) or `$$…$$` (display), also inside tables; write a literal dollar sign as `\$`. Raw HTML is shown as text and never runs.
+
+Logic and set symbols can be typed directly (⊢ ⊨ ⊭ ≡ ∀ ∃ ↔ → ¬ ∧ ∨ ∅ ∈ ∉ ⊆ ∪ ∩ × ε μ, subscripts such as 178₁₀) or in LaTeX (`$\vdash$`, `$178_{10}$`); Tally ships a maths font so they show correctly everywhere.
+
+**Code.** A fenced code block is shown exactly as written, in a monospace font: every space, tab and blank line is kept, numbers at the start of lines stay as they are, and long lines scroll sideways rather than wrap. Add `lines` after the opening fence (```` ```python lines ````) for a line-number gutter.
+
+**Proofs.** A ```` ```proof ```` block is a natural-deduction proof, one step per line as `number | formula | justification`. Indent a step by two spaces (or a tab, or `>`) per level of subproof: each level is drawn as a box, its first line marked as the assumption. A line of `---` ends a box, so the next line at that depth opens a new one.
+
+````text
+```proof
+1 | $p \to q$ | premise
+  2 | $p$ | assumption
+  3 | $q$ | $\to$E 1, 2
+4 | $p \to q$ | $\to$I 2–3
+```
+````
+
+### Short answers
+
+A `short` question has no options; you type the answer. It scores full marks if it matches any accepted answer in `correct`, otherwise zero. Spaces at either end and letter case are ignored, and runs of spaces count as one. When the typed answer and an accepted answer both read as numbers, they are compared as numbers, so ` 145152 ` matches `145152` and `0.50` matches `0.5`. Fractions such as `1/2` are compared as text, so list them as separate answers.
+
+An accepted answer can carry rules after its value, and the `answer_rules` column applies rules to all of a question's answers (an answer's own rule wins):
+
+| Rule | Example in `correct` | Accepts |
+|---|---|---|
+| Tolerance | `73.5 tol=0.05`, `20.09 tol=1%` | anything within ±0.05, or within 1 % |
+| Unit | `73.5 ns` or `73.5ns`, or `73.5 unit=ns` | `73.5`, `73.5 ns`, `73.5ns`; not `73.5 ms` (units are compared ignoring case) |
+| Base | `B2 base=16`, or `0xB2`, `B2_16`, `B2₁₆` | `b2`, `0xB2`, `B2h`, `B2_16`, `B2₁₆`, `B 2`: case, `0x`/`h`/`_16` markers and spaces between digit groups are ignored. Bases 2 to 36 |
+| Leading zeros | `00101100 base=2 zeros=keep` | with `zeros=keep`, `0010 1100` but not `101100`; by default leading zeros are ignored |
+| Logic | `¬q → ¬p logic` (or `logic` in `answer_rules`) | `~q -> ~p`, `!q→!p`, `¬q→¬p`: `v`/`∨`, `^`/`∧`/`&`, `->`/`→`, `<->`/`↔`, `~`/`!`/`¬` are the same and spaces are ignored. On automatically when the answer uses ∨ ∧ → ↔ ¬ |
+
+The answer box has buttons for ¬ ∧ ∨ → ↔ ⊢ ⊨ ≡ ∀ ∃ and more, for typing logic on any keyboard.
+
+### Matching questions
+
+A `match` question lists items (the `items` column) and a shared set of choices (the option columns). Each item gets one choice from a drop-down; choices can be used more than once or not at all. `correct` gives the right choice for every item as `item:letter` pairs, e.g. `1:B;2:A;3:B`. `marks` defaults to the number of items, and each item is one share of them, scored with the quiz's mode: all or nothing needs every item right; partial (and classic partial) gives one share for each item matched correctly; a wrong or empty item scores nothing for that item.
+
+```csv
+question,option_a,option_b,option_c,type,correct,marks,items
+"Match each organelle to its job.",Energy,Proteins,DNA storage,match,1:A;2:B;3:C,3,Mitochondrion;Ribosome;Nucleus
+```
+
+### Scoring modes
+
+Each quiz has a scoring mode, chosen at import (**Quiz settings**, below the preview) or later in **Quiz settings** on the quiz page, and can be changed for one attempt before you start. A question's own `scoring` column overrides it. Marks are shown to two decimal places, e.g. 6.67/20.
+
+| Mode | In `scoring` | How a select-all question scores |
+|---|---|---|
+| All or nothing | `all_or_nothing` | Full marks for exactly the right ticks, otherwise 0. The default, and how earlier versions scored. |
+| Partial credit | `partial` | As in Moodle: each right tick earns marks ÷ (number of right options); each wrong tick loses marks ÷ (number of wrong options); never below 0. E.g. 20 marks, 3 right options of 5: two right ticks and one wrong is 13.33 − 10 = 3.33. |
+| Marks per option | `custom` | The sum of the `option_marks` of the options ticked, between 0 and `marks`. A question with `option_marks` uses this unless its `scoring` says otherwise. |
+
+Single-answer and short questions are right or wrong in every mode. Attempts taken with Tally's earlier "Partial" marking keep it (shown as *Classic partial*).
+
+### Exam and practice
+
+On the quiz page choose **Exam** or **Practice**. An exam can have a time limit (set per quiz in Quiz settings, or for one attempt): a countdown stays on screen, an optional warning appears with 15 minutes left, and the attempt is submitted automatically at zero. The clock keeps running while you're in another window, as it would in the exam. **Pause**, next to the clock, stops it and hides the questions until you press **Resume**, and time while Tally is closed (after **Save and exit**, or while the computer sleeps) never counts. Practice has no clock and shows the answer, the explanation and any option feedback straight after each question. With many questions the navigator shrinks to fit and can show only unanswered or flagged questions. Results break the score down by topic, for the attempt and across all your attempts at the quiz.
+
+### Images
+
+An image is a web address or a path relative to the CSV. For relative paths, Tally needs the images with the CSV:
+
+- import a **.zip** holding the CSV and its images folder (for example `quiz.csv` and `images/figure1.png`), by dropping it on the import page or with **Choose a file**; or
+- use **Choose a file** on the CSV itself, and Tally reads the images it refers to from beside it.
+
+Images can be PNG, JPEG, GIF, WebP or SVG, up to 5 MB each and 40 MB per quiz. They are stored with the quiz in your data folder, so they work offline and sync with it. Images from web addresses load from the web each time they are shown; that is the only request Tally makes without being asked.
+
+### Checking
+
+When you upload a file, Tally checks all of it first. If anything is wrong, it lists every problem with its row number (the header is row 1, as in a spreadsheet), the column, and how to fix it, and saves nothing. Uploading the exact same file (and images) to the same module twice is detected. Uploading a changed file with the same title lets you **Save as new version** (past attempts keep the questions they were taken on) or **Create separate quiz**.
+
+Some things are worth knowing but no reason to refuse a file; Tally lists them as **warnings** above the preview and saves the file anyway: questions without ids, a topic missing from the module's topic list, and the like.
+
+Files are limited to 2 MB and 500 questions.
+
+## Quiz settings
+
+Each quiz keeps its own settings in **Quiz settings**: scoring, time limit, a warning with 15 minutes left, whether answers are shuffled, whether to warn about blanks before submitting, and whether to show your pace. New attempts start with them, and you can still change them for one attempt.
+
+### Settings files
+
+A small JSON file beside the CSV, or in the same .zip, can hold the quiz's settings. Tally looks for `<name>.tally.json`, then `<name>.json`, then `tally.json` (for `exam-2024.csv`: `exam-2024.tally.json`, …):
+
+```json
+{ "scoring": "partial", "time_limit": 120, "show_pace": true }
+```
+
+| Key | Value |
+|---|---|
+| `scoring` | `all_or_nothing`, `partial` or `custom` |
+| `time_limit` | minutes, or `null` for none |
+| `time_warning` | `true` to warn with 15 minutes left |
+| `shuffle_options` | `false` to keep answers in the CSV's order |
+| `warn_unanswered` | `true` to warn about blanks before submitting, `false` never to |
+| `show_pace` | `true` to show whether you are on pace while answering |
+
+Keys can also be written in camelCase (`timeLimit`). A mistake in the file is listed with the CSV's problems, by key. [`samples/study_example.csv`](samples/study_example.csv) is a short example with its settings file.
+
+## Studying a module
+
+Each module has its own topic list (in **Module settings**) and statistics. Its **Study** panel draws on every quiz in the module (the latest version of each, each question once by id):
+
+- **Generate a set** picks N questions, optionally only from chosen topics, sources or traps, and optionally more often from your weak topics (a topic you always get wrong is picked about three times as often as one you always get right). Questions that share a stem stay together, so a set can run a question or two over N. Sets from the whole module are all or nothing and untimed; a set from one quiz uses that quiz's scoring and pace.
+- **Redo my mistakes** asks every question whose latest answer was wrong or partly wrong.
+- **Review due** is spaced repetition: a question you get right comes back after 1 day, then 3, 7, 14, 30 and 60; partly right moves it back a step; wrong brings it back at once. Most overdue first.
+
+Sets are practice runs: they don't count as numbered attempts at any quiz, but every answer adds to each question's history. In results, each question shows its source, its traps, every past answer to it (✓/✗), and when it is next due.
+
+### Pace
+
+With a time limit, results compare your time with the target per question, the time limit spread over the quiz's questions (2 hours for 10 questions is 12 minutes each), overall and by topic. Turn on **Show whether I'm on pace** (in Quiz settings, at the start of an attempt, or when generating a set) for a note by the clock while you answer: *On pace* while your time fits the target for the questions answered plus the one in hand, otherwise how far behind you are.
+
+### Exporting
+
+**Results** can export the attempt's answers, and **History** every answer in the attempts it shows, as CSV (for a spreadsheet) or JSON. One row per question answered: `attempt_id`, `attempt_date`, `module`, `quiz`, `set`, `attempt_number`, `practice`, `question_id`, `position`, `topic`, `traps`, `source`, `type`, `my_answer`, `correct_answer`, `score`, `marks`, `correct` and `time_seconds`. Answers use the CSV's own option letters whatever order they were shown in (`A;C`, matching as `1:B;2:A`). **Attempts CSV** in History still exports one row per attempt.
 
 ## Creating quizzes with AI
 
 The first time you open Tally (after choosing a data folder) it offers three ways to make quizzes faster, best first:
 
 1. **Connect Tally to Claude** (recommended). Uses your Claude plan, with no key. See [Connect to Claude](#connect-to-claude).
-2. **Paste a prompt into the AI chat you already use** (Claude, ChatGPT or Gemini), then import the CSV it gives you.
+2. **Paste a prompt into the AI chat you already use** (Claude, ChatGPT or Gemini), then import the CSV it gives you. Of its three prompts, **Images and every type** also asks for short-answer, matching and grouped questions, and diagrams drawn as SVG pictures. The AI returns a .zip of the CSV and its images (or each file in a code block), which you import as it is.
 3. **Add an OpenRouter key**, so Tally writes and marks quizzes itself.
 
 You can change this later in **Settings** and **Help**.
@@ -149,8 +261,6 @@ Free models (names ending in `:free`) cost nothing but allow a limited number of
 Then choose **New quiz → Generate with AI**: describe the topic, optionally add study files (PDF, .docx, .pptx, .txt, .md), choose **Multiple choice**, **Mixed** or **Written only**, the difficulty and how many questions. When you add files, the AI is told to treat them as the only source of truth and to cite where each question comes from. Tally validates the result with the same rules as an imported CSV, asks the model to fix any rows that break them, leaves out any that still do, and shows you a preview before anything is saved.
 
 When AI features are used, the topic, the text of your files and your written answers are sent to OpenRouter and the model's provider. Nothing else leaves your computer, and Tally makes no other network requests.
-
-**Maths.** Quizzes write maths in LaTeX between `$...$` (or `$$...$$` on its own line), and Tally typesets it, with fractions and integrals in questions and options at full size. Every prompt Tally uses, and Claude through Connect to Claude, is told to write all mathematical and scientific notation this way, including chemical formulas and units. A literal dollar sign is written `\$`.
 
 ## Connect to Claude
 
@@ -173,6 +283,8 @@ It works with free and paid Claude plans, and needs no key in Tally. Claude talk
 | Mark written answers | Off (turned on when you press **Mark with Claude**) | Mark written answers that are waiting for marks. Answers that already have marks are never changed |
 
 Quizzes from Claude never go straight into a module. They arrive as **drafts**: the module page shows *Claude made a draft quiz*, and **Review and add** shows the questions and lets you rename it before adding it (or discard it). Drafts are checked with the same rules as an imported CSV.
+
+**Pictures and every question type.** Claude can write a quiz as Tally CSV, using every question type (single, multi, short answer, matching, written, and and questions that share a passage or code). It draws each picture itself as an SVG diagram, such as a graph, tree, circuit or labelled figure; it doesn't make photos or artwork. Tally checks each drawing is self-contained (no scripts, links or outside files) and stores it with the quiz, and the draft shows the pictures when you review it. Ask for it plainly: *"Make a 10-question quiz from lecture 4, with diagrams where they help."*
 
 **Marking written answers with Claude.** On a result with written answers waiting for marks, press **Mark with Claude**.
 
@@ -208,10 +320,14 @@ Whichever way, you can change any mark afterwards and the score updates.
 
 ## Updating
 
-Tally never updates itself in the background, and it makes no network requests on its own.
+Tally never updates itself without asking, and it makes no network requests on its own, except to show a quiz image that is a web address.
 
-- **Settings → About → Check for updates** asks GitHub for the latest release, only when you click it. If there is a newer version, Tally shows what changed and offers the right download for your computer. You can also turn on **Check for updates when Tally starts** (off by default).
-- To update, install the new version over the old one: run the new installer on Windows, drag the new Tally into Applications on a Mac and choose **Replace**, or replace the AppImage on Linux.
+- **Settings → About → Check for updates** asks GitHub for the latest release of [A1-X1/tally-quizzer](https://github.com/A1-X1/tally-quizzer/releases), only when you click it. If there is a newer version, Tally shows what changed. You can also turn on **Check for updates when Tally starts** (off by default).
+- **Click Update now.** Tally downloads the update, checks it and shows **Restart and update** when it is ready. Tally then closes, puts the new version in place and opens again; no installer to run. If you close Tally instead, it installs on the way out. This works on Windows and on a Mac.
+- **Windows:** the download is checked against the SHA-512 in the release's `latest.yml`.
+- **macOS:** Apple's updater only replaces apps signed with a paid Developer ID certificate, and Tally's Mac builds are ad-hoc signed, so Tally does it itself. It downloads the app as a `.zip`, checks it against the release's SHA-512, unpacks it next to Tally and checks the new app's signature, identity and version. Once Tally has quit, it swaps the two and opens the new one. This needs Tally to be in a folder your account can change, such as Applications. Run from the disk image, or where it can't, Tally offers the `.dmg` instead: drag the new Tally into Applications and choose **Replace**. Mac copies older than 1.6.2 can't update themselves, so install 1.6.2 or later by hand once.
+- **Coming from 1.5.0 or older:** those copies can tell you an update exists but can't install it themselves. Install 1.8.0 by hand once; from then on Tally updates itself.
+- While an update downloads, the updater may reach only this repository's release files on github.com (and GitHub's download servers it redirects to). At any other time those requests are blocked like every other.
 - Your data folder is never touched by installing. The first time a new version opens your data, Tally runs a **pre-upgrade check**: it saves a verified copy of `userdata.sqlite` to `backups/` (named `…-pre-upgrade.sqlite`), then updates the database for the new version if needed. If that update fails, Tally puts the copy back and leaves your data exactly as it was.
 - A database written by a newer version of Tally is never opened by an older one; Tally asks you to update instead.
 
@@ -220,6 +336,7 @@ Tally never updates itself in the background, and it makes no network requests o
 - Tally backs up `userdata.sqlite` into `backups/` every time it starts, before opening it with a new version, and before deleting a module or quiz, restoring, or moving your data. The latest ten are kept. Every copy is checked with SQLite's `PRAGMA integrity_check`.
 - **Settings → Data → Export my data** saves a complete, consistent copy of your data wherever you choose. Keep one somewhere other than your data folder.
 - **Settings → Data → Restore from file** replaces your data with an exported or backed-up file. Tally checks the file first and backs up your current data before replacing anything.
+- **Settings → Data → Change data folder** switches to another data folder and leaves the current one as it is.
 - **Settings → Data → Move data folder** copies your data to a new folder, verifies the copy, switches to it, and only then removes the old one.
 
 Installing a new version of Tally, or uninstalling it, never touches your data folder.
@@ -296,6 +413,6 @@ npm run test:e2e
 - Electron, TypeScript and electron-vite; React with hand-written CSS; SQLite through better-sqlite3 in the main process only.
 - The window runs with `contextIsolation`, `sandbox` and no `nodeIntegration`. The renderer can only call a fixed list of typed functions, and the main process validates every request. A strict Content Security Policy applies, navigation and new windows are blocked, and every outbound network request is refused. Files are opened and saved only through the system's own dialogs.
 - Fonts (Bricolage Grotesque, Instrument Sans, Spline Sans Mono) and KaTeX are bundled; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-- Releases are built by [GitHub Actions](.github/workflows/release.yml) on Windows, macOS (Apple silicon and Intel) and Linux runners, each natively. Every build is checked for the right native binary architecture, macOS builds pass `codesign --verify --deep --strict`, and the end-to-end tests run against each packaged app before anything is published.
+- Releases are built by [GitHub Actions](.github/workflows/release.yml) on Windows and Apple-silicon macOS runners, each natively. Every build is checked for the right native binary architecture, macOS builds pass `codesign --verify --deep --strict`, and the end-to-end tests run against each packaged app before anything is published.
 
 See [docs/PLAN.md](docs/PLAN.md) for the build plan and design decisions.

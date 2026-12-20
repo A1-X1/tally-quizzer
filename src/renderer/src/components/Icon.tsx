@@ -20,6 +20,7 @@ const paths = {
   trash: 'M4 7h16M10 11v6m4-6v6M6 7l1 13h10l1-13M9 7V4h6v3',
   edit: 'M4 20h4L19 9l-4-4L4 16v4Zm9-13 4 4',
   play: 'M7 5v14l12-7L7 5Z',
+  pause: 'M8 5v14M16 5v14',
   retry: 'M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5',
   external: 'M14 4h6v6m0-6-9 9M10 6H5v13h13v-5',
   file: 'M6 3h8l4 4v14H6V3Zm8 0v4h4',

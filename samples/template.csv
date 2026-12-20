@@ -1,3 +1,7 @@
-question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic
-"Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication P → Q fails only when P is true and Q is false.",Propositional logic
-"Which of these are tautologies?",$P \lor \neg P$,$P \land \neg P$,$P \to P$,$P \to Q$,$\neg(P \land \neg P)$,multi,A;C;E,2,"A, C and E are true under every assignment; B is a contradiction and D is contingent.",Propositional logic
+id,question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,image,option_marks,scoring,option_feedback,pin,items,answer_rules,group,group_stem,source,traps
+logic-01,Which connective is false only when the antecedent is true and the consequent is false?,Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,An implication P → Q fails only when P is true and Q is false.,Propositional logic,,,,,,,,,,Lecture 2 quiz,
+logic-02,Which of these are tautologies?,$P \lor \neg P$,$P \land \neg P$,$P \to P$,$P \to Q$,$\neg(P \land \neg P)$,multi,A;C;E,2,"A, C and E are true under every assignment; B is a contradiction and D is contingent.",Propositional logic,,,,True under every assignment.;A contradiction.;True under every assignment.;False when P is true and Q false.;The negation of a contradiction.,,,,,,2024 exam Q3,contradiction vs tautology
+logic-03,Which of these are prime? Each right tick earns 5 marks and each wrong tick loses 5.,2,9,11,15,,multi,A;C,10,2 and 11 are prime; $9 = 3^2$ and $15 = 3 \times 5$.,Number theory,,5;-5;5;-5,,,,,,,,,
+logic-04,How many subsets does a set with 4 elements have?,,,,,,short,16,1,Each element is in or out: $2^4 = 16$.,Sets,,,,,,,,,,,
+logic-05,Convert $178_{10}$ to hexadecimal.,,,,,,short,B2,1,"$178 = 11 \times 16 + 2$. b2, 0xB2 and B2h are accepted too.",Number bases,,,,,,,base=16,,,,
+logic-06,Match each symbol to its meaning.,proves,entails,is equivalent to,,,match,1:A;2:B;3:C,3,"$\vdash$ is syntactic, $\models$ semantic.",Notation,,,,,,$\vdash$;$\models$;$\equiv$,,,,,

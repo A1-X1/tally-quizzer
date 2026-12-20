@@ -1,10 +1,20 @@
 import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
-import { markQuestion, percentage, shuffle } from '../marking'
+import { effectiveMode, markMatch, markOptionMarks, markQuestion, markShortAnswer, percentage, shuffle, type MarkOutcome } from '../marking'
 import { blankMarking, markingTotal } from '../ai/mark'
+import { describeAnswer } from '../../shared/answers'
+import { readQuizSettings } from './quizSettings'
+import { paceSeconds } from '../../shared/study'
+import { prefixImagePath, prefixImagePaths } from '../../shared/assets'
+import { historyByKey, paceOf, scheduleOf, trapCounts } from './study'
 import {
-  OPTION_LABELS,
+  compareLabels,
+  optionLabel,
   type AnswerRequest,
+  type MarkingMode,
+  type MatchAnswer,
+  type MatchAnswerRequest,
+  type QuestionGroup,
   type AttemptListRow,
   type AttemptResult,
   type AttemptSession,
@@ -15,6 +25,7 @@ import {
   type ReviewQuestion,
   type AttemptTiming,
   type MarkPoint,
+  type QuizAssets,
   type WrittenMarking,
   type WrittenReview,
   type TopicTiming,
@@ -31,7 +42,7 @@ interface RawAttempt {
   attempt_number: number | null
   status: string
   is_practice: number
-  marking_mode: 'strict' | 'partial'
+  marking_mode: MarkingMode
   feedback_mode: 'end' | 'each'
   settings_json: string
   started_at: string
@@ -63,9 +74,24 @@ interface RawResponse {
   topic: string | null
   model_answer: string | null
   mark_scheme_json: string | null
+  answers_json: string | null
+  image: string | null
+  scoring: MarkingMode | null
+  group_key: string | null
+  group_stem: string | null
+  items_json: string | null
+  /** The question's right letter for each item (questions.match_json). */
+  q_match_json: string | null
+  answer_rules: string | null
+  /** The answer given to a matching question (responses.match_json). */
+  match_json: string | null
   written_answer: string | null
   marking_json: string | null
   marked_by: string | null
+  q_version_id: number
+  qkey: string | null
+  source: string | null
+  traps_json: string | null
 }
 
 interface RawOption {
@@ -74,6 +100,28 @@ interface RawOption {
   label: string
   text: string
   is_correct: number
+  marks: number | null
+  feedback: string | null
+  pinned: number
+}
+
+/** Every column a response needs, with its question's. */
+const RESPONSE_SELECT = `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json,
+  q.answers_json, q.image, q.scoring, q.group_key, q.group_stem, q.items_json, q.match_json AS q_match_json, q.answer_rules,
+  q.quiz_version_id AS q_version_id, q.qkey, q.source, q.traps_json
+  FROM responses r JOIN questions q ON q.id = r.question_id`
+
+const MODES: readonly MarkingMode[] = ['strict', 'partial', 'moodle', 'custom']
+
+/** The attempt's scoring mode: from its settings, which hold every mode, else the old column. */
+function attemptMode(a: RawAttempt): MarkingMode {
+  try {
+    const m = (JSON.parse(a.settings_json) as Partial<AttemptSettings>).marking
+    if (m && MODES.includes(m)) return m
+  } catch {
+    // fall through
+  }
+  return a.marking_mode
 }
 
 /** Hard ceiling on a single active-time tick, so a stuck renderer cannot inflate time. */
@@ -151,29 +199,65 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
     if (questionIds.length === 0) throw new UserError('This quiz has no questions of that kind.')
   }
 
+  const practice = req.settings.practice === true
+  // A quiz set to keep its options in order never shuffles them.
+  const quizSettings = readQuizSettings(db, req.quizId)
+  // Pace: the time limit (or the quiz's) spread over the questions.
+  const paceLimit = req.settings.timeLimitMinutes ?? quizSettings.timeLimitMinutes
+  const s: AttemptSettings = {
+    shuffleQuestions: req.settings.shuffleQuestions,
+    shuffleOptions: req.settings.shuffleOptions && quizSettings.shuffleOptions,
+    // Practice: no clock, and each answer and explanation straight after the question.
+    feedback: practice ? 'each' : req.settings.feedback,
+    timeLimitMinutes: practice ? null : req.settings.timeLimitMinutes,
+    marking: MODES.includes(req.settings.marking) ? req.settings.marking : 'strict',
+    aiMarking: req.settings.aiMarking ?? false,
+    questionTypes: req.settings.questionTypes ?? 'all',
+    timeWarning: !practice && req.settings.timeWarning !== false && req.settings.timeLimitMinutes !== null,
+    practice,
+    warnUnanswered: req.settings.warnUnanswered !== undefined ? req.settings.warnUnanswered : quizSettings.warnUnanswered,
+    // A retry keeps the pace per question of the attempt it retries.
+    paceSeconds: (isPractice ? req.settings.paceSeconds : null) ?? paceSeconds(paceLimit, questionIds.length),
+    showPace: req.settings.showPace ?? quizSettings.showPace,
+    ...(isPractice && req.settings.set
+      ? { set: { ...req.settings.set, label: req.settings.set.label.startsWith('Retry: ') ? req.settings.set.label : `Retry: ${req.settings.set.label}` } }
+      : {})
+  }
+  return createAttempt(db, { quizId: req.quizId, versionId, isPractice, parentId, settings: s, questionIds, replaceInProgress: req.replaceInProgress }, random)
+}
+
+export interface NewAttempt {
+  quizId: number
+  versionId: number
+  isPractice: boolean
+  parentId: number | null
+  settings: AttemptSettings
+  /** In the order to ask them (before any shuffle); groups must already sit together. */
+  questionIds: number[]
+  replaceInProgress: boolean
+}
+
+/** Save a new attempt and its empty responses, shuffling as its settings say. */
+export function createAttempt(db: DB, n: NewAttempt, random: () => number = Math.random): number {
+  const s = n.settings
+  const { questionIds } = n
   const existing = db
     .prepare(`SELECT id FROM attempts WHERE quiz_id = ? AND status = 'in_progress'`)
     .pluck()
-    .all(req.quizId) as number[]
-
-  const s: AttemptSettings = {
-    shuffleQuestions: req.settings.shuffleQuestions,
-    shuffleOptions: req.settings.shuffleOptions,
-    feedback: req.settings.feedback,
-    timeLimitMinutes: req.settings.timeLimitMinutes,
-    marking: req.settings.marking,
-    aiMarking: req.settings.aiMarking ?? false,
-    questionTypes: req.settings.questionTypes ?? 'all'
-  }
+    .all(n.quizId) as number[]
 
   const tx = db.transaction((): number => {
     if (existing.length > 0) {
-      if (!req.replaceInProgress) {
+      if (!n.replaceInProgress) {
         throw new UserError('You already have an unfinished attempt at this quiz.', 'IN_PROGRESS')
       }
-      db.prepare(`UPDATE attempts SET status = 'abandoned' WHERE quiz_id = ? AND status = 'in_progress'`).run(req.quizId)
+      db.prepare(`UPDATE attempts SET status = 'abandoned' WHERE quiz_id = ? AND status = 'in_progress'`).run(n.quizId)
     }
-    const order = s.shuffleQuestions ? shuffle(questionIds, random) : questionIds
+    // Group names are per version: a set can mix groups from several quizzes.
+    const groups = db
+      .prepare(`SELECT id, quiz_version_id || ':' || group_key AS group_key FROM questions WHERE id IN (${questionIds.map(() => '?').join(',')})`)
+      .all(...questionIds) as { id: number; group_key: string | null }[]
+    const order = s.shuffleQuestions ? shuffleKeepingGroups(questionIds, new Map(groups.map((g) => [g.id, g.group_key])), random) : questionIds
     const marks = db
       .prepare(`SELECT COALESCE(SUM(marks), 0) FROM questions WHERE id IN (${order.map(() => '?').join(',')})`)
       .pluck()
@@ -184,16 +268,19 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
            feedback_mode, settings_json, started_at, marks_available, parent_attempt_id)
          VALUES (?, ?, NULL, 'in_progress', ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(req.quizId, versionId, isPractice ? 1 : 0, s.marking, s.feedback, JSON.stringify(s), nowIso(), marks, parentId)
+      // The column only knows the two original modes; settings_json holds the exact one.
+      .run(n.quizId, n.versionId, n.isPractice ? 1 : 0, s.marking === 'strict' ? 'strict' : 'partial', s.feedback, JSON.stringify(s), nowIso(), marks, n.parentId)
     const attemptId = Number(info.lastInsertRowid)
-    const optStmt = db.prepare('SELECT id FROM options WHERE question_id = ? ORDER BY label')
+    const optStmt = db.prepare('SELECT id, pinned FROM options WHERE question_id = ? ORDER BY length(label), label')
+    const typeStmt = db.prepare('SELECT type FROM questions WHERE id = ?').pluck()
     const insR = db.prepare(
       `INSERT INTO responses (attempt_id, question_id, display_position, option_order_json)
        VALUES (?, ?, ?, ?)`
     )
     order.forEach((qid, i) => {
-      const opts = optStmt.pluck().all(qid) as number[]
-      const optOrder = s.shuffleOptions ? shuffle(opts, random) : opts
+      const opts = optStmt.all(qid) as { id: number; pinned: number }[]
+      // Matching questions list their choices in CSV order; pinned options keep their place.
+      const optOrder = s.shuffleOptions && typeStmt.get(qid) !== 'match' ? shufflePinned(opts, random) : opts.map((o) => o.id)
       insR.run(attemptId, qid, i + 1, JSON.stringify(optOrder))
     })
     return attemptId
@@ -201,12 +288,44 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
   return tx()
 }
 
+/**
+ * Shuffle questions, keeping each group's questions together and in their CSV order: the
+ * groups and the questions outside groups are shuffled as blocks.
+ */
+export function shuffleKeepingGroups(ids: readonly number[], groupOf: ReadonlyMap<number, string | null>, random: () => number = Math.random): number[] {
+  const blocks: number[][] = []
+  const byKey = new Map<string, number[]>()
+  for (const id of ids) {
+    const key = groupOf.get(id) ?? null
+    if (key === null) {
+      blocks.push([id])
+      continue
+    }
+    const block = byKey.get(key)
+    if (block) block.push(id)
+    else {
+      const b = [id]
+      byKey.set(key, b)
+      blocks.push(b)
+    }
+  }
+  return shuffle(blocks, random).flat()
+}
+
+/** Shuffle options, leaving pinned ones where they are. */
+export function shufflePinned(opts: readonly { id: number; pinned: number | boolean }[], random: () => number = Math.random): number[] {
+  const free = shuffle(
+    opts.filter((o) => !o.pinned).map((o) => o.id),
+    random
+  )
+  let k = 0
+  return opts.map((o) => (o.pinned ? o.id : free[k++]))
+}
+
 function loadResponses(db: DB, attemptId: number): { responses: RawResponse[]; options: Map<number, RawOption[]> } {
   const responses = db
     .prepare(
-      `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json
-       FROM responses r JOIN questions q ON q.id = r.question_id
-       WHERE r.attempt_id = ? ORDER BY r.display_position`
+      `${RESPONSE_SELECT} WHERE r.attempt_id = ? ORDER BY r.display_position`
     )
     .all(attemptId) as RawResponse[]
   const options = new Map<number, RawOption[]>()
@@ -228,7 +347,7 @@ function orderedOptions(r: RawResponse, options: Map<number, RawOption[]>): RawO
   const order = parseIds(r.option_order_json)
   const list = order.map((id) => byId.get(id)).filter((o): o is RawOption => !!o)
   // Guard against a malformed order: fall back to label order.
-  return list.length === 5 ? list : [...byId.values()].sort((a, b) => a.label.localeCompare(b.label))
+  return list.length === byId.size && list.length > 0 ? list : [...byId.values()].sort((a, b) => compareLabels(a.label, b.label))
 }
 
 function schemeOf(r: RawResponse): MarkPoint[] {
@@ -238,6 +357,98 @@ function schemeOf(r: RawResponse): MarkPoint[] {
   } catch {
     return []
   }
+}
+
+function answersOf(r: RawResponse): string[] {
+  try {
+    const v = JSON.parse(r.answers_json ?? '[]') as unknown
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function jsonStrings(json: string | null): string[] {
+  try {
+    const v = JSON.parse(json ?? '[]') as unknown
+    return Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? x : '')) : []
+  } catch {
+    return []
+  }
+}
+
+/** A matching answer: one option id (or null) per item. */
+function matchAnswerOf(r: RawResponse, itemCount: number): MatchAnswer {
+  let v: unknown = []
+  try {
+    v = JSON.parse(r.match_json ?? '[]')
+  } catch {
+    v = []
+  }
+  const list = Array.isArray(v) ? v : []
+  return Array.from({ length: itemCount }, (_, i) => (Number.isInteger(list[i]) ? (list[i] as number) : null))
+}
+
+/** The right option id for each item of a matching question. */
+function correctMatchOf(r: RawResponse, opts: RawOption[]): number[] {
+  const byLabel = new Map(opts.map((o) => [o.label, o.id]))
+  return jsonStrings(r.q_match_json).map((l) => byLabel.get(l) ?? -1)
+}
+
+/** Where each response sits in its group, by display order (groups are always consecutive). */
+function groupsOf(responses: RawResponse[]): Map<number, QuestionGroup> {
+  const out = new Map<number, QuestionGroup>()
+  let i = 0
+  while (i < responses.length) {
+    const key = responses[i].group_key
+    if (!key) {
+      i++
+      continue
+    }
+    let j = i
+    while (j < responses.length && responses[j].group_key === key) j++
+    const stem = responses.slice(i, j).find((r) => r.group_stem)?.group_stem ?? null
+    for (let k = i; k < j; k++) out.set(responses[k].question_id, { key, stem, index: k - i + 1, size: j - i })
+    i = j
+  }
+  return out
+}
+
+/** The images that came with a quiz version, as data: URLs by path. */
+export function versionAssets(db: DB, versionId: number): QuizAssets {
+  const rows = db.prepare('SELECT path, mime, data FROM quiz_assets WHERE quiz_version_id = ?').all(versionId) as {
+    path: string
+    mime: string
+    data: Buffer
+  }[]
+  return Object.fromEntries(rows.map((r) => [r.path, `data:${r.mime};base64,${Buffer.from(r.data).toString('base64')}`]))
+}
+
+/**
+ * The images an attempt needs. A practice set draws on several quizzes, so each question's
+ * images are put under its version's folder (v12/diagram.png) and its text pointed there.
+ */
+function attemptAssets(db: DB, a: RawAttempt, responses: RawResponse[], options: Map<number, RawOption[]>): QuizAssets {
+  const foreign = [...new Set(responses.map((r) => r.q_version_id))].filter((v) => v !== a.quiz_version_id)
+  if (foreign.length === 0) return versionAssets(db, a.quiz_version_id)
+  const out: QuizAssets = { ...versionAssets(db, a.quiz_version_id) }
+  for (const v of foreign) for (const [path, url] of Object.entries(versionAssets(db, v))) out[`v${v}/${path}`] = url
+  const fix = (t: string | null, prefix: string): string | null => (t === null ? null : prefixImagePaths(t, prefix))
+  for (const r of responses) {
+    if (r.q_version_id === a.quiz_version_id) continue
+    const p = `v${r.q_version_id}`
+    r.prompt = prefixImagePaths(r.prompt, p)
+    r.image = r.image === null ? null : prefixImagePath(r.image, p)
+    r.explanation = fix(r.explanation, p)
+    r.group_stem = fix(r.group_stem, p)
+    r.model_answer = fix(r.model_answer, p)
+    if (r.items_json) r.items_json = JSON.stringify(jsonStrings(r.items_json).map((x) => prefixImagePaths(x, p)))
+    for (const o of options.get(r.question_id) ?? []) {
+      o.text = prefixImagePaths(o.text, p)
+      o.feedback = fix(o.feedback, p)
+    }
+  }
+  return out
 }
 
 function markingOf(r: RawResponse): WrittenMarking | null {
@@ -253,19 +464,56 @@ function writtenReview(r: RawResponse): WrittenReview {
   return { modelAnswer: r.model_answer ?? '', markScheme: schemeOf(r), marking: markingOf(r) }
 }
 
-function feedbackFor(r: RawResponse, opts: RawOption[], mode: 'strict' | 'partial'): QuestionFeedback {
+const hasOptionMarks = (opts: RawOption[]): boolean => opts.length > 0 && opts.every((o) => o.marks !== null)
+
+/** How one response is scored, given the attempt's mode. */
+function modeFor(r: RawResponse, opts: RawOption[], attempt: MarkingMode): MarkingMode {
+  return effectiveMode(r.scoring, hasOptionMarks(opts), attempt)
+}
+
+/** Mark an automatically marked (choice, matching or short-answer) response. */
+function markAuto(r: RawResponse, opts: RawOption[], attempt: MarkingMode): MarkOutcome {
+  if (r.type === 'short') return markShortAnswer(r.written_answer ?? '', answersOf(r), r.marks, r.answer_rules)
+  const mode = modeFor(r, opts, attempt)
+  if (r.type === 'match') {
+    const correct = correctMatchOf(r, opts)
+    return markMatch(correct, matchAnswerOf(r, correct.length), r.marks, mode)
+  }
+  const selected = parseIds(r.selected_option_ids_json)
+  if (mode === 'custom' && hasOptionMarks(opts)) {
+    return markOptionMarks(new Map(opts.map((o) => [o.id, o.marks ?? 0])), selected, r.marks)
+  }
+  return markQuestion(opts.filter((o) => o.is_correct === 1).map((o) => o.id), selected, r.marks, mode, opts.length)
+}
+
+function optionMarksOf(opts: RawOption[]): Record<number, number> | null {
+  return hasOptionMarks(opts) ? Object.fromEntries(opts.map((o) => [o.id, o.marks ?? 0])) : null
+}
+
+function optionFeedbackOf(opts: RawOption[]): Record<number, string> | null {
+  const withText = opts.filter((o) => o.feedback)
+  return withText.length ? Object.fromEntries(withText.map((o) => [o.id, o.feedback ?? ''])) : null
+}
+
+function feedbackFor(r: RawResponse, opts: RawOption[], mode: MarkingMode): QuestionFeedback {
   if (r.type === 'written') {
     const m = markingOf(r)
     const total = m ? markingTotal(m) : 0
     return { correctOptionIds: [], marksAwarded: total, isCorrect: total >= r.marks, explanation: r.explanation, written: writtenReview(r) }
   }
-  const correct = opts.filter((o) => o.is_correct === 1).map((o) => o.id)
-  const outcome = markQuestion(correct, parseIds(r.selected_option_ids_json), r.marks, mode)
+  const outcome = markAuto(r, opts, mode)
   return {
-    correctOptionIds: correct,
+    correctOptionIds: opts.filter((o) => o.is_correct === 1).map((o) => o.id),
     marksAwarded: outcome.marksAwarded,
     isCorrect: outcome.isCorrect,
-    explanation: r.explanation
+    explanation: r.explanation,
+    ...(r.type === 'short'
+      ? { acceptedAnswers: answersOf(r).map((x) => describeAnswer(x, r.answer_rules)) }
+      : {
+          optionMarks: modeFor(r, opts, mode) === 'custom' ? optionMarksOf(opts) : null,
+          optionFeedback: optionFeedbackOf(opts),
+          ...(r.type === 'match' ? { correctMatch: correctMatchOf(r, opts) } : {})
+        })
   }
 }
 
@@ -274,32 +522,42 @@ export function getSession(db: DB, id: number): AttemptSession {
   requireInProgress(a)
   const meta = db
     .prepare(
-      `SELECT q.title, m.name, m.colour, v.version_no FROM quizzes q JOIN modules m ON m.id = q.module_id
+      `SELECT q.title, m.id AS module_id, m.name, m.colour, v.version_no FROM quizzes q JOIN modules m ON m.id = q.module_id
        JOIN quiz_versions v ON v.id = ? WHERE q.id = ?`
     )
-    .get(a.quiz_version_id, a.quiz_id) as { title: string; name: string; colour: string; version_no: number }
+    .get(a.quiz_version_id, a.quiz_id) as { title: string; module_id: number; name: string; colour: string; version_no: number }
   const { responses, options } = loadResponses(db, id)
+  const assets = attemptAssets(db, a, responses, options)
+  const mode = attemptMode(a)
+  const groups = groupsOf(responses)
   const questions: SessionQuestion[] = responses.map((r) => {
     const opts = orderedOptions(r, options)
+    const items = r.type === 'match' ? jsonStrings(r.items_json) : []
     return {
       id: r.question_id,
       displayPosition: r.display_position,
       prompt: r.prompt,
+      image: r.image,
       type: r.type,
       marks: r.marks,
       topic: r.topic,
-      options: opts.map((o, i) => ({ id: o.id, label: OPTION_LABELS[i], text: o.text })),
+      options: opts.map((o, i) => ({ id: o.id, label: optionLabel(i), text: o.text })),
       selected: parseIds(r.selected_option_ids_json),
+      scoring: modeFor(r, opts, mode),
+      group: groups.get(r.question_id) ?? null,
+      items,
+      matchAnswer: matchAnswerOf(r, items.length),
       flagged: r.flagged === 1,
       timeSpent: Math.round(r.time_spent_seconds),
       writtenAnswer: r.written_answer ?? '',
-      feedback: r.revealed_at ? feedbackFor(r, opts, a.marking_mode) : null
+      feedback: r.revealed_at ? feedbackFor(r, opts, mode) : null
     }
   })
   return {
     id: a.id,
     quizId: a.quiz_id,
-    quizTitle: meta.title,
+    quizTitle: (JSON.parse(a.settings_json) as AttemptSettings).set?.label ?? meta.title,
+    moduleId: meta.module_id,
     moduleName: meta.name,
     moduleColour: meta.colour as ModuleColour,
     versionNo: meta.version_no,
@@ -310,16 +568,15 @@ export function getSession(db: DB, id: number): AttemptSession {
     durationSeconds: Math.round(a.duration_seconds),
     currentPosition: a.current_position,
     marksAvailable: a.marks_available,
-    questions
+    questions,
+    assets
   }
 }
 
 function loadResponse(db: DB, attemptId: number, questionId: number): RawResponse {
   const r = db
     .prepare(
-      `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json
-       FROM responses r JOIN questions q ON q.id = r.question_id
-       WHERE r.attempt_id = ? AND r.question_id = ?`
+      `${RESPONSE_SELECT} WHERE r.attempt_id = ? AND r.question_id = ?`
     )
     .get(attemptId, questionId) as RawResponse | undefined
   if (!r) throw new UserError('That question is not part of this attempt.')
@@ -346,6 +603,26 @@ export function saveAnswer(db: DB, req: AnswerRequest): void {
   ).run(JSON.stringify(selected), selected.length ? nowIso() : null, changed ? 1 : 0, selected.length, r.id)
 }
 
+export function saveMatch(db: DB, req: MatchAnswerRequest): void {
+  const a = loadAttempt(db, req.attemptId)
+  requireInProgress(a)
+  const r = loadResponse(db, req.attemptId, req.questionId)
+  if (r.type !== 'match') throw new UserError('That question is not a matching question.')
+  if (r.revealed_at) throw new UserError('You have already checked this answer.', 'LOCKED')
+  const items = jsonStrings(r.items_json).length
+  const valid = new Set(parseIds(r.option_order_json))
+  if (req.answer.length !== items) throw new UserError('Give one answer per item.')
+  if (!req.answer.every((id) => id === null || valid.has(id))) throw new UserError('That option does not belong to this question.')
+  const previous = matchAnswerOf(r, items)
+  const changed = previous.some((id, i) => id !== null && id !== req.answer[i])
+  const any = req.answer.some((id) => id !== null)
+  db.prepare(
+    `UPDATE responses SET match_json = ?, answered_at = ?, answer_changes = answer_changes + ?,
+       first_answer_seconds = COALESCE(first_answer_seconds, CASE WHEN ? > 0 THEN time_spent_seconds END)
+     WHERE id = ?`
+  ).run(JSON.stringify(req.answer), any ? nowIso() : null, changed ? 1 : 0, any ? 1 : 0, r.id)
+}
+
 export function revealAnswer(db: DB, attemptId: number, questionId: number): QuestionFeedback {
   const a = loadAttempt(db, attemptId)
   requireInProgress(a)
@@ -356,10 +633,10 @@ export function revealAnswer(db: DB, attemptId: number, questionId: number): Que
       db.prepare('UPDATE responses SET revealed_at = ? WHERE id = ?').run(nowIso(), r.id)
       if (!(r.written_answer ?? '').trim()) applyMarking(db, attemptId, questionId, blankMarking(schemeOf(r)))
     }
-    return feedbackFor(loadResponse(db, attemptId, questionId), [], a.marking_mode)
+    return feedbackFor(loadResponse(db, attemptId, questionId), [], attemptMode(a))
   }
   const { options } = loadResponses(db, attemptId)
-  const fb = feedbackFor(r, orderedOptions(r, options), a.marking_mode)
+  const fb = feedbackFor(r, orderedOptions(r, options), attemptMode(a))
   if (!r.revealed_at) {
     db.prepare('UPDATE responses SET revealed_at = ?, is_correct = ?, marks_awarded = ? WHERE id = ?').run(
       nowIso(),
@@ -417,9 +694,7 @@ export function submitAttempt(db: DB, id: number, now: string = nowIso()): void 
         upd.run(m && got >= r.marks ? 1 : 0, got, r.id)
         continue
       }
-      const opts = options.get(r.question_id) ?? []
-      const correct = opts.filter((o) => o.is_correct === 1).map((o) => o.id)
-      const out = markQuestion(correct, parseIds(r.selected_option_ids_json), r.marks, a.marking_mode)
+      const out = markAuto(r, options.get(r.question_id) ?? [], attemptMode(a))
       awarded += out.marksAwarded
       upd.run(out.isCorrect ? 1 : 0, out.marksAwarded, r.id)
     }
@@ -441,10 +716,10 @@ export function saveWritten(db: DB, attemptId: number, questionId: number, text:
   const a = loadAttempt(db, attemptId)
   requireInProgress(a)
   const r = loadResponse(db, attemptId, questionId)
-  if (r.type !== 'written') throw new UserError('That question is not a written question.')
+  if (r.type !== 'written' && r.type !== 'short') throw new UserError('That question does not take a typed answer.')
   if (r.revealed_at) throw new UserError('You have already checked this answer.', 'LOCKED')
   const previous = (r.written_answer ?? '').trim()
-  const next = text.slice(0, 8000)
+  const next = text.slice(0, r.type === 'short' ? 500 : 8000)
   const changed = previous !== '' && previous !== next.trim()
   db.prepare(
     `UPDATE responses SET written_answer = ?, answered_at = ?, answer_changes = answer_changes + ?,
@@ -466,8 +741,7 @@ export function unmarkedWritten(db: DB, attemptId: number): {
   return (
     db
       .prepare(
-        `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json
-         FROM responses r JOIN questions q ON q.id = r.question_id
+        `${RESPONSE_SELECT}
          WHERE r.attempt_id = ? AND q.type = 'written' AND r.marking_json IS NULL
            AND TRIM(COALESCE(r.written_answer, '')) <> ''
          ORDER BY r.display_position`
@@ -585,30 +859,62 @@ export function getResult(db: DB, id: number): AttemptResult {
   if (a.status !== 'submitted') throw new UserError('This attempt has not been submitted.', 'NOT_SUBMITTED')
   const row = getAttemptRow(db, id)
   const { responses, options } = loadResponses(db, id)
+  const assets = attemptAssets(db, a, responses, options)
+  const mode = attemptMode(a)
+  const groups = groupsOf(responses)
+  const moduleId = (db.prepare('SELECT module_id FROM quizzes WHERE id = ?').get(a.quiz_id) as { module_id: number }).module_id
+  const history = historyByKey(db, moduleId)
+  const settings: AttemptSettings = { ...(JSON.parse(a.settings_json) as AttemptSettings), marking: mode }
 
   const questions: ReviewQuestion[] = responses.map((r) => {
     const opts = orderedOptions(r, options)
     const selected = parseIds(r.selected_option_ids_json)
+    const items = r.type === 'match' ? jsonStrings(r.items_json) : []
+    const matchAnswer = matchAnswerOf(r, items.length)
+    const scoring = modeFor(r, opts, mode)
     return {
       id: r.question_id,
       displayPosition: r.display_position,
       prompt: r.prompt,
+      image: r.image,
       type: r.type,
       marks: r.marks,
       topic: r.topic,
       explanation: r.explanation,
-      options: opts.map((o, i) => ({ id: o.id, label: OPTION_LABELS[i], text: o.text, isCorrect: o.is_correct === 1 })),
+      options: opts.map((o, i) => ({
+        id: o.id,
+        label: optionLabel(i),
+        text: o.text,
+        isCorrect: o.is_correct === 1,
+        marks: scoring === 'custom' ? o.marks : null,
+        feedback: o.feedback
+      })),
       selected,
+      scoring,
+      group: groups.get(r.question_id) ?? null,
+      items,
+      matchAnswer,
+      correctMatch: r.type === 'match' ? correctMatchOf(r, opts) : [],
       marksAwarded: r.marks_awarded ?? 0,
       isCorrect: r.is_correct === 1,
-      answered: r.type === 'written' ? !!(r.written_answer ?? '').trim() : selected.length > 0,
+      answered:
+        r.type === 'written' || r.type === 'short'
+          ? !!(r.written_answer ?? '').trim()
+          : r.type === 'match'
+            ? matchAnswer.some((x) => x !== null)
+            : selected.length > 0,
       timeSpent: Math.round(r.time_spent_seconds),
       flagged: r.flagged === 1,
       visits: r.visit_count,
       answerChanges: r.answer_changes,
       firstAnswerSeconds: r.first_answer_seconds === null ? null : Math.round(r.first_answer_seconds),
-      writtenAnswer: r.type === 'written' ? (r.written_answer ?? '') : null,
-      written: r.type === 'written' ? writtenReview(r) : null
+      writtenAnswer: r.type === 'written' || r.type === 'short' ? (r.written_answer ?? '') : null,
+      written: r.type === 'written' ? writtenReview(r) : null,
+      acceptedAnswers: r.type === 'short' ? answersOf(r).map((x) => describeAnswer(x, r.answer_rules)) : null,
+      key: r.qkey ?? `q${r.question_id}`,
+      source: r.source,
+      traps: jsonStrings(r.traps_json),
+      ...scheduleOf(history, r.qkey ?? `q${r.question_id}`)
     }
   })
 
@@ -650,15 +956,45 @@ export function getResult(db: DB, id: number): AttemptResult {
 
   return {
     attempt: row,
-    settings: JSON.parse(a.settings_json) as AttemptSettings,
+    settings,
     previous,
     best,
     topics,
+    topicHistory: topicHistory(db, a.quiz_id, topics.map((t) => t.topic)),
     questions,
     wrongCount: questions.filter((q) => !q.isCorrect).length,
     timing: timingFor(questions),
-    needsMarking: questions.filter((q) => q.written && !q.written.marking).length
+    needsMarking: questions.filter((q) => q.written && !q.written.marking).length,
+    assets,
+    traps: trapCounts(db, id, moduleId),
+    pace: paceOf(settings, questions)
   }
+}
+
+/** Each topic's score in every finished official attempt at a quiz, oldest first. */
+export function topicHistory(db: DB, quizId: number, topics: string[]): AttemptResult['topicHistory'] {
+  if (topics.length === 0) return []
+  const rows = db
+    .prepare(
+      `SELECT a.attempt_number AS n, q.topic, SUM(COALESCE(r.marks_awarded, 0)) AS awarded, SUM(q.marks) AS available
+       FROM attempts a
+       JOIN responses r ON r.attempt_id = a.id
+       JOIN questions q ON q.id = r.question_id
+       WHERE a.quiz_id = ? AND a.status = 'submitted' AND a.attempt_number IS NOT NULL AND q.topic IS NOT NULL
+       GROUP BY a.id, q.topic
+       ORDER BY a.attempt_number`
+    )
+    .all(quizId) as { n: number; topic: string; awarded: number; available: number }[]
+  return topics.map((topic) => {
+    const mine = rows.filter((r) => r.topic === topic)
+    const awarded = mine.reduce((s, r) => s + r.awarded, 0)
+    const available = mine.reduce((s, r) => s + r.available, 0)
+    return {
+      topic,
+      attempts: mine.map((r) => ({ attemptNumber: r.n, percentage: percentage(r.awarded, r.available) })),
+      overall: percentage(awarded, available)
+    }
+  })
 }
 
 const avg = (xs: number[]): number | null => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null)

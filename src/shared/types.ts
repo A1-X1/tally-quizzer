@@ -1,14 +1,107 @@
 // Types shared by the main process, the preload bridge and the renderer.
 // Nothing in here may import Node or Electron modules.
 
-export type QuestionType = 'single' | 'multi' | 'written'
-export type MarkingMode = 'strict' | 'partial'
+
+export type QuestionType = 'single' | 'multi' | 'written' | 'short' | 'match'
+/**
+ * How a choice or matching question is scored.
+ * strict  – all or nothing: full marks only for exactly the right answer.
+ * moodle  – partial, Moodle-style: +marks/k for each of the k correct options ticked, −marks/w
+ *           for each of the w wrong ones, never below 0. (The CSV calls this "partial".)
+ * custom  – the marks in option_marks, summed, between 0 and the question's marks.
+ * partial – Tally's original partial marking, kept so earlier attempts score as before:
+ *           (right ticks − wrong ticks) ÷ correct options × marks, never below 0.
+ */
+export type MarkingMode = 'strict' | 'partial' | 'moodle' | 'custom'
+
+/** The word a CSV or quiz settings use for each scoring mode. */
+export const SCORING_WORDS: Record<MarkingMode, string> = {
+  strict: 'all_or_nothing',
+  moodle: 'partial',
+  custom: 'custom',
+  partial: 'classic_partial'
+}
+
+/** Read a scoring word from a CSV: all_or_nothing, partial, custom (and a few spellings of each). */
+export function parseScoringWord(word: string): MarkingMode | null {
+  const w = word.trim().toLowerCase().replace(/[\s-]+/g, '_')
+  if (['all_or_nothing', 'allornothing', 'strict', 'aon'].includes(w)) return 'strict'
+  if (['partial', 'moodle', 'partial_credit'].includes(w)) return 'moodle'
+  if (['custom', 'option_marks'].includes(w)) return 'custom'
+  if (['classic_partial', 'classic', 'tally_partial'].includes(w)) return 'partial'
+  return null
+}
+
+/** Defaults a quiz carries into every attempt; each can still be changed before starting. */
+export interface QuizSettings {
+  /** Scoring for questions without their own `scoring` column. Null: all or nothing. */
+  scoring: MarkingMode | null
+  /** Exam time limit in minutes, or null for none. */
+  timeLimitMinutes: number | null
+  /** Warn when 15 minutes are left in a timed attempt. */
+  timeWarning: boolean
+  /** False keeps every question's options in CSV order. */
+  shuffleOptions: boolean
+  /** Warn about unanswered questions before submitting. Null: list them without warning. */
+  warnUnanswered: boolean | null
+  /** Show whether you are on pace while taking a timed attempt. */
+  showPace: boolean
+}
+
+export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
+  scoring: null,
+  timeLimitMinutes: null,
+  timeWarning: true,
+  shuffleOptions: true,
+  warnUnanswered: null,
+  showPace: false
+}
+
+/** A module's own defaults: its topics. */
+export interface ModuleSettings {
+  /** The module's topics, in order; empty to take them from the quizzes. */
+  topics: string[]
+}
+
+export const DEFAULT_MODULE_SETTINGS: ModuleSettings = { topics: [] }
+
+/** A group of consecutive questions that share a stem (text, an image or a table). */
+export interface QuestionGroup {
+  key: string
+  stem: string | null
+  /** 1-based place of this question in its group, and the group's size. */
+  index: number
+  size: number
+}
 export type FeedbackMode = 'end' | 'each'
 export type ThemePreference = 'system' | 'light' | 'dark'
 export type AttemptStatus = 'in_progress' | 'submitted' | 'abandoned'
-export type OptionLabel = 'A' | 'B' | 'C' | 'D' | 'E'
+/** A, B, … Z, then AA, AB, … like spreadsheet columns. There is no fixed number of options. */
+export type OptionLabel = string
 
-export const OPTION_LABELS: readonly OptionLabel[] = ['A', 'B', 'C', 'D', 'E']
+/** The label of the option at a 0-based index: 0 → A, 25 → Z, 26 → AA. */
+export function optionLabel(index: number): OptionLabel {
+  let n = Math.floor(index) + 1
+  let out = ''
+  while (n > 0) {
+    const r = (n - 1) % 26
+    out = String.fromCharCode(65 + r) + out
+    n = Math.floor((n - 1) / 26)
+  }
+  return out
+}
+
+/** The 0-based index of an option label (case-insensitive), or -1 if it is not a label. */
+export function labelIndex(label: string): number {
+  const s = label.trim().toUpperCase()
+  if (!/^[A-Z]+$/.test(s)) return -1
+  let n = 0
+  for (const ch of s) n = n * 26 + (ch.charCodeAt(0) - 64)
+  return n - 1
+}
+
+/** Sort comparator for option labels: A < B < … < Z < AA. */
+export const compareLabels = (a: string, b: string): number => labelIndex(a) - labelIndex(b)
 
 /** Six hues, ordered so neighbours stay distinct for colour-blind readers. */
 export const MODULE_COLOURS = ['cobalt', 'orange', 'teal', 'ochre', 'rose', 'violet'] as const
@@ -71,6 +164,7 @@ export interface ModuleRow {
   /** Change in points between the mean of the last three and the three before. */
   trend: number | null
   lastStudied: string | null
+  settings: ModuleSettings
 }
 
 export interface QuizRow {
@@ -89,6 +183,7 @@ export interface QuizRow {
   average: number | null
   lastAttempted: string | null
   inProgressAttemptId: number | null
+  settings: QuizSettings
 }
 
 export interface QuizVersionInfo {
@@ -101,6 +196,8 @@ export interface QuizVersionInfo {
   singleCount: number
   multiCount: number
   writtenCount: number
+  shortCount: number
+  matchCount: number
   topics: string[]
 }
 
@@ -147,6 +244,12 @@ export interface ParsedOption {
   label: OptionLabel
   text: string
   isCorrect: boolean
+  /** From the option_marks column: marks gained (or lost, if negative) for ticking this option. */
+  marks?: number | null
+  /** From option_feedback: shown once the question is answered. */
+  feedback?: string | null
+  /** Stays in place when options are shuffled (the pin column, or it refers to other letters). */
+  pinned?: boolean
 }
 
 /** One creditworthy point in a written question's mark scheme. */
@@ -159,18 +262,55 @@ export interface ParsedQuestion {
   row: number
   prompt: string
   type: QuestionType
+  /** The id column, or one made from the content (keyGenerated) so history follows the question. */
+  key?: string
+  keyGenerated?: boolean
+  /** Where the question comes from (a past paper, a lecture), shown in review. */
+  source?: string | null
+  /** Mistakes the question is built to catch, as short tags. */
+  traps?: string[]
   /** Written questions only. */
   modelAnswer?: string | null
   markScheme?: MarkPoint[]
+  /** Short-answer questions only: every accepted answer. */
+  answers?: string[]
+  /** An image shown above the question: a URL, or a path relative to the CSV. */
+  image?: string | null
+  /** The scoring column: overrides the quiz's scoring mode for this question. */
+  scoring?: MarkingMode | null
+  /** The group column, and the stem shown above every question in the group. */
+  group?: string | null
+  groupStem?: string | null
+  /** Matching questions: the items, and the label of the option each one matches. */
+  items?: string[]
+  matches?: OptionLabel[]
+  /** Short answers: rules from the answer_rules column, such as "tol=1%" or "base=16". */
+  answerRules?: string | null
   marks: number
   explanation: string | null
   topic: string | null
   options: ParsedOption[]
 }
 
+/**
+ * Images that came with a quiz (from a .zip, or from beside the CSV), by their path relative to
+ * the CSV, as data: URLs. Text refers to them by that path.
+ */
+export type QuizAssets = Record<string, string>
+
+export interface AttemptPace {
+  targetSeconds: number
+  topics: { topic: string; questions: number; seconds: number; target: number }[]
+}
+
 export interface ImportPreview {
   ok: boolean
   errors: CsvIssue[]
+  /** Things worth knowing that don't stop the import, such as ids made from the content. */
+  warnings: CsvIssue[]
+  /** Settings read from a file next to the CSV, and its name. */
+  fileSettings: Partial<QuizSettings> | null
+  settingsFile: string | null
   filename: string
   sha256: string
   suggestedTitle: string
@@ -179,21 +319,45 @@ export interface ImportPreview {
   singleCount: number
   multiCount: number
   writtenCount: number
+  shortCount: number
+  matchCount: number
   topics: string[]
   sample: ParsedQuestion[]
+  /** Images the sample questions refer to. */
+  assets: QuizAssets
   /** A quiz in the chosen module already has this exact content. */
   duplicateOf: { quizId: number; title: string; versionNo: number } | null
   /** Every quiz already in the module, so the title can be checked as it is edited. */
   moduleQuizzes: { quizId: number; title: string; versionNo: number }[]
 }
 
+/** A quiz file chosen for import: the CSV, its images and any settings file beside it. */
+export interface ImportFile {
+  filename: string
+  text: string
+  assets: QuizAssets
+  settings?: { name: string; text: string } | null
+}
+
+export interface ImportPreviewRequest {
+  moduleId: number
+  filename: string
+  text: string
+  assets?: QuizAssets
+  settings?: { name: string; text: string } | null
+}
+
 export interface ImportRequest {
   moduleId: number
   filename: string
   text: string
+  /** Images bundled with the CSV, by path relative to it. */
+  assets?: QuizAssets
   title: string
   mode: 'new' | 'version'
   targetQuizId: number | null
+  /** Quiz defaults chosen at import (scoring mode, time limit, …). Kept as they were if omitted. */
+  settings?: Partial<QuizSettings>
   /** Present when the quiz was generated by AI: what it came from. */
   generation?: GenerationRecord | null
 }
@@ -225,10 +389,50 @@ export interface AttemptSettings {
   feedback: FeedbackMode
   timeLimitMinutes: number | null
   marking: MarkingMode
+  /** Warn when 15 minutes are left. */
+  timeWarning?: boolean
+  /** Practice: no timer, and the answer and explanation straight after each question. */
+  practice?: boolean
   /** Mark written answers with the AI when submitted (needs a key). Otherwise you mark them yourself. */
   aiMarking?: boolean
   /** Which questions to include when a quiz mixes formats. */
   questionTypes?: 'all' | 'choice' | 'written'
+  /** Warn about unanswered questions before submitting (null: list them, no warning). */
+  warnUnanswered?: boolean | null
+  /** A generated set: what it was made from. */
+  set?: SetInfo
+  /** Target seconds per question, from the time limit; null without one. */
+  paceSeconds?: number | null
+  /** Show the on-pace indicator. */
+  showPace?: boolean
+}
+
+export type SetKind = 'bank' | 'mistakes' | 'review'
+
+export interface SetInfo {
+  kind: SetKind
+  label: string
+  /** The quiz it was drawn from, when only one. */
+  quizId: number | null
+}
+
+/** Start a generated set from a module's quizzes (or one quiz). */
+export interface StartSetRequest {
+  moduleId: number
+  /** Limit to one quiz (redo its mistakes, review it). */
+  quizId: number | null
+  kind: SetKind
+  count: number
+  topics: string[]
+  sources: string[]
+  traps: string[]
+  /** Pick weak topics more often. */
+  weightWeak: boolean
+  /** Practice (no clock, answers after each question) or exam (the quiz's time limit sets the clock). */
+  practice: boolean
+  /** Show whether you are on pace while you answer. */
+  showPace: boolean
+  replaceInProgress: boolean
 }
 
 export interface StartAttemptRequest {
@@ -246,18 +450,28 @@ export interface SessionOption {
   text: string
 }
 
+/** Matching questions: an answer per item, as the chosen option's id (null when not chosen). */
+export type MatchAnswer = (number | null)[]
+
 export interface SessionQuestion {
   id: number
   displayPosition: number
   prompt: string
+  image: string | null
   type: QuestionType
   marks: number
   topic: string | null
   options: SessionOption[]
   selected: number[]
+  /** How this question is scored in this attempt. */
+  scoring: MarkingMode
+  group: QuestionGroup | null
+  /** Matching questions: the items to match, and the answer so far. */
+  items: string[]
+  matchAnswer: MatchAnswer
   flagged: boolean
   timeSpent: number
-  /** Written questions: the answer typed so far. */
+  /** Written and short-answer questions: the answer typed so far. */
   writtenAnswer: string
   /** Present once feedback has been revealed for this question. */
   feedback: QuestionFeedback | null
@@ -269,6 +483,14 @@ export interface QuestionFeedback {
   isCorrect: boolean
   explanation: string | null
   written?: WrittenReview
+  /** Short-answer questions: every accepted answer. */
+  acceptedAnswers?: string[]
+  /** Questions with per-option marks: what ticking each option is worth, by option id. */
+  optionMarks?: Record<number, number> | null
+  /** Feedback for each option that has some, by option id. */
+  optionFeedback?: Record<number, string> | null
+  /** Matching questions: the right option id for each item. */
+  correctMatch?: number[]
 }
 
 export interface WrittenReview {
@@ -282,6 +504,7 @@ export interface AttemptSession {
   id: number
   quizId: number
   quizTitle: string
+  moduleId: number
   moduleName: string
   moduleColour: ModuleColour
   versionNo: number
@@ -293,12 +516,20 @@ export interface AttemptSession {
   currentPosition: number
   marksAvailable: number
   questions: SessionQuestion[]
+  /** Images the questions refer to by relative path. */
+  assets: QuizAssets
 }
 
 export interface AnswerRequest {
   attemptId: number
   questionId: number
   selected: number[]
+}
+
+export interface MatchAnswerRequest {
+  attemptId: number
+  questionId: number
+  answer: MatchAnswer
 }
 
 export interface TickRequest {
@@ -329,18 +560,37 @@ export interface AttemptListRow {
   marksAvailable: number
   percentage: number | null
   questionCount: number
+  /** 'bank': a generated set (a module bank, your mistakes or a review), with a label saying which. */
+  quizKind: 'quiz' | 'bank'
+  setLabel: string | null
 }
 
 export interface ReviewQuestion {
   id: number
   displayPosition: number
   prompt: string
+  image: string | null
   type: QuestionType
   marks: number
   topic: string | null
   explanation: string | null
-  options: (SessionOption & { isCorrect: boolean })[]
+  /** The question's id across imports, where it comes from and the traps it sets. */
+  key: string
+  source: string | null
+  traps: string[]
+  /** Every finished answer to this question (by id), oldest first, this attempt included. */
+  history: QuestionHistoryEntry[]
+  /** Spaced repetition: when it is next due. */
+  review: ReviewSchedule | null
+  /** `marks` is the option's per-option mark, when the question has them. */
+  options: (SessionOption & { isCorrect: boolean; marks: number | null; feedback: string | null })[]
   selected: number[]
+  scoring: MarkingMode
+  group: QuestionGroup | null
+  /** Matching questions: the items, the answer given and the right option id for each. */
+  items: string[]
+  matchAnswer: MatchAnswer
+  correctMatch: number[]
   marksAwarded: number
   isCorrect: boolean
   answered: boolean
@@ -350,6 +600,8 @@ export interface ReviewQuestion {
   answerChanges: number
   writtenAnswer: string | null
   written: WrittenReview | null
+  /** Short-answer questions: every accepted answer. */
+  acceptedAnswers: string[] | null
   /** Active seconds on the question before the first option was chosen. */
   firstAnswerSeconds: number | null
 }
@@ -373,17 +625,64 @@ export interface AttemptTiming {
   topics: TopicTiming[]
 }
 
+export interface QuestionHistoryEntry {
+  attemptId: number
+  at: string
+  awarded: number
+  marks: number
+  isCorrect: boolean
+}
+
+export interface ReviewSchedule {
+  /** Leitner box, 0 (relearn) upwards; each box waits longer. */
+  box: number
+  lastAt: string
+  dueAt: string
+  /** Days past due (negative: not due yet). */
+  overdueDays: number
+}
+
+/** A module's study state: what is due, mistakes, topics, sources and traps. */
+export interface StudyOverview {
+  /** Questions across the module's quizzes (each once, by id), and how many you have answered. */
+  questions: number
+  seen: number
+  due: number
+  mistakes: number
+  /** The module's topic list, then any other topics its quizzes use, with your score in each. */
+  topics: { topic: string; questions: number; percentage: number | null }[]
+  sources: string[]
+  /** Traps that have caught you, most first; and every trap tag the quizzes use. */
+  traps: { trap: string; total: number }[]
+  trapTags: string[]
+}
+
+export interface TrapCount {
+  trap: string
+  /** Wrong answers to questions with this trap, in this attempt and in every finished attempt. */
+  here: number
+  total: number
+}
+
 export interface AttemptResult {
   attempt: AttemptListRow
   settings: AttemptSettings
   previous: { attemptNumber: number; percentage: number } | null
   best: { attemptNumber: number; percentage: number } | null
   topics: { topic: string; awarded: number; available: number; percentage: number; questions: number }[]
+  /** Traps fallen for: wrong or partly wrong questions carrying each trap. */
+  traps: TrapCount[]
+  /** Pace: the target per question from the time limit, and each topic against it. */
+  pace: AttemptPace | null
+  /** Each topic in this attempt, across every finished official attempt at this quiz, oldest first. */
+  topicHistory: { topic: string; attempts: { attemptNumber: number; percentage: number }[]; overall: number }[]
   questions: ReviewQuestion[]
   wrongCount: number
   timing: AttemptTiming
   /** Written answers still waiting to be marked. */
   needsMarking: number
+  /** Images the questions refer to by relative path. */
+  assets: QuizAssets
 }
 
 // ---------------------------------------------------------------------------
@@ -464,6 +763,9 @@ export interface ModuleDetail {
   topicTime: DashboardPatterns['topicTime']
 }
 
+/** Answers exported as a spreadsheet (CSV) or for scripts (JSON). */
+export type ExportFormat = 'csv' | 'json'
+
 export interface HistoryFilter {
   moduleId: number | null
   quizId: number | null
@@ -500,6 +802,17 @@ export interface UpdateInfo {
   publishedAt: string | null
   pageUrl: string | null
   download: { name: string; url: string; bytes: number } | null
+  /** True when this computer can download and install the release from inside Tally. */
+  inApp: boolean
+}
+
+export interface UpdateProgress {
+  state: 'idle' | 'downloading' | 'ready' | 'error'
+  /** 0 to 100 while downloading. */
+  percent: number
+  version: string | null
+  /** Why the last attempt stopped, or a note such as "already the latest". */
+  error: string | null
 }
 
 export interface RestoreCheck {
@@ -623,6 +936,10 @@ export interface QuizDraftRow {
   singleCount: number
   multiCount: number
   writtenCount: number
+  shortCount: number
+  matchCount: number
+  /** Questions' pictures that came with the draft. */
+  imageCount: number
   topics: string[]
   /** Who wrote it, e.g. "Claude". */
   source: string

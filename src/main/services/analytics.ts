@@ -154,7 +154,7 @@ export function dashboard(db: DB, moduleId: number | null, range: DateRange, now
     .pluck()
     .get() as number
 
-  const hasAnyQuiz = ((db.prepare('SELECT COUNT(*) FROM quizzes WHERE archived_at IS NULL').pluck().get() as number) ?? 0) > 0
+  const hasAnyQuiz = ((db.prepare(`SELECT COUNT(*) FROM quizzes WHERE archived_at IS NULL AND kind = 'quiz'`).pluck().get() as number) ?? 0) > 0
   const hasAnyModule =
     ((db.prepare('SELECT COUNT(*) FROM modules WHERE archived_at IS NULL').pluck().get() as number) ?? 0) > 0
 

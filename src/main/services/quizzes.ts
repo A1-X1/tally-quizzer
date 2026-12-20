@@ -1,23 +1,49 @@
 import { createHash } from 'node:crypto'
 import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
-import { normaliseForHash, suggestTitle, validateQuizCsv } from '../csv/validate'
+import { normaliseForHash, suggestTitle, validateQuizCsv, type QuizValidation } from '../csv/validate'
+import { decodeAsset } from '../csv/bundle'
 import { MAX_CSV_BYTES } from '../../shared/api'
 import type {
+  ImportPreviewRequest,
+  QuizSettings,
   ImportPreview,
   ImportRequest,
   ImportResult,
   ModuleColour,
+  QuizAssets,
   QuizDetail,
   QuizVersionInfo
 } from '../../shared/types'
 import { getModule, getQuizRow } from './modules'
+import { normaliseQuizSettings, readModuleSettings, readQuizSettings } from './quizSettings'
+import { parseSettingsFile } from '../csv/settingsFile'
 import { quizTiming } from './analytics'
 import { generationInfo, recordGeneration } from './materials'
 import { ATTEMPT_SELECT, mapAttempt, type RawAttemptRow, UserError } from './rows'
 
-export function sha256(text: string): string {
-  return createHash('sha256').update(normaliseForHash(text), 'utf8').digest('hex')
+/**
+ * The content hash of an import. A CSV without images hashes exactly as it always has; one
+ * with images also hashes each image it uses, so changing an image makes a new version.
+ */
+export function sha256(text: string, images: { path: string; url: string }[] = []): string {
+  const h = createHash('sha256').update(normaliseForHash(text), 'utf8')
+  for (const im of [...images].sort((a, b) => (a.path < b.path ? -1 : 1))) h.update(`\u0000${im.path}\u0000${im.url}`, 'utf8')
+  return h.digest('hex')
+}
+
+/** Validate an import, checking relative images against the ones that came with it. */
+function validateImport(
+  text: string,
+  assets: QuizAssets | undefined,
+  topics: readonly string[] = []
+): { v: QuizValidation; used: { path: string; url: string }[] } {
+  const v = validateQuizCsv(text, { images: assets ? new Set(Object.keys(assets)) : undefined, topics })
+  const used = v.imagePaths.filter((p) => assets?.[p]).map((p) => ({ path: p, url: assets![p] }))
+  for (const u of used) {
+    if (!decodeAsset(u.url)) throw new UserError(`The image “${u.path}” could not be read. Save it again as PNG or JPEG under 5 MB.`)
+  }
+  return { v, used }
 }
 
 export function assertCsvSize(text: string): void {
@@ -33,7 +59,7 @@ function moduleQuizzes(db: DB, moduleId: number): ImportPreview['moduleQuizzes']
     .prepare(
       `SELECT q.id AS quizId, q.title, MAX(v.version_no) AS versionNo
        FROM quizzes q JOIN quiz_versions v ON v.quiz_id = q.id
-       WHERE q.module_id = ? GROUP BY q.id ORDER BY q.title COLLATE NOCASE`
+       WHERE q.module_id = ? AND q.kind = 'quiz' GROUP BY q.id ORDER BY q.title COLLATE NOCASE`
     )
     .all(moduleId) as ImportPreview['moduleQuizzes']
 }
@@ -49,23 +75,43 @@ function findDuplicate(db: DB, moduleId: number, hash: string): ImportPreview['d
   return dup ?? null
 }
 
-export function previewImport(db: DB, moduleId: number, filename: string, text: string): ImportPreview {
+export function previewImport(
+  db: DB,
+  moduleId: number,
+  filename: string,
+  text: string,
+  assets?: QuizAssets,
+  extra: Pick<ImportPreviewRequest, 'settings'> = {}
+): ImportPreview {
   getModule(db, moduleId)
   assertCsvSize(text)
-  const v = validateQuizCsv(text)
-  const hash = sha256(text)
+  const moduleSettings = readModuleSettings(db, moduleId)
+  const file = extra.settings ? parseSettingsFile(extra.settings.text, extra.settings.name) : null
+  const { v, used } = validateImport(text, assets, moduleSettings.topics)
+  if (file?.errors.length) {
+    v.errors.unshift(...file.errors)
+    v.ok = false
+    v.questions = []
+  }
+  const hash = sha256(text, used)
   const qs = v.questions
   const topics = [...new Set(qs.map((q) => q.topic).filter((t): t is string => !!t))]
-  // Prefer a varied sample: the first single and the first multi question, then the rest.
+  // Prefer a varied sample: the first question with a picture, the first single and the first
+  // multi question, then the rest.
+  const firstImage = qs.find((q) => q.image)
   const firstSingle = qs.find((q) => q.type === 'single')
   const firstMulti = qs.find((q) => q.type === 'multi')
   const firstWritten = qs.find((q) => q.type === 'written')
-  const sample = [firstSingle, firstMulti, firstWritten, ...qs]
+  const firstMatch = qs.find((q) => q.type === 'match')
+  const sample = [firstImage, firstSingle, firstMulti, firstWritten, firstMatch, ...qs]
     .filter((q, i, arr): q is NonNullable<typeof q> => !!q && arr.indexOf(q) === i)
     .slice(0, 4)
   return {
     ok: v.ok,
     errors: v.errors,
+    warnings: v.warnings,
+    fileSettings: file && !file.errors.length ? file.settings : null,
+    settingsFile: extra.settings?.name ?? null,
     filename,
     sha256: hash,
     suggestedTitle: suggestTitle(filename),
@@ -74,8 +120,11 @@ export function previewImport(db: DB, moduleId: number, filename: string, text: 
     singleCount: qs.filter((q) => q.type === 'single').length,
     multiCount: qs.filter((q) => q.type === 'multi').length,
     writtenCount: qs.filter((q) => q.type === 'written').length,
+    shortCount: qs.filter((q) => q.type === 'short').length,
+    matchCount: qs.filter((q) => q.type === 'match').length,
     topics,
     sample,
+    assets: Object.fromEntries(used.map((u) => [u.path, u.url])),
     duplicateOf: v.ok ? findDuplicate(db, moduleId, hash) : null,
     moduleQuizzes: moduleQuizzes(db, moduleId)
   }
@@ -84,9 +133,11 @@ export function previewImport(db: DB, moduleId: number, filename: string, text: 
 export function commitImport(db: DB, req: ImportRequest): ImportResult {
   getModule(db, req.moduleId)
   assertCsvSize(req.text)
-  const v = validateQuizCsv(req.text)
+  const moduleSettings = readModuleSettings(db, req.moduleId)
+  const explicit = req.settings ?? {}
+  const { v, used } = validateImport(req.text, req.assets, moduleSettings.topics)
   if (!v.ok) throw new UserError('The file has errors. Fix them and import it again.', 'INVALID_CSV')
-  const hash = sha256(req.text)
+  const hash = sha256(req.text, used)
   const dup = findDuplicate(db, req.moduleId, hash)
   if (dup) {
     throw new UserError(
@@ -125,6 +176,11 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
       quizId = Number(info.lastInsertRowid)
       versionNo = 1
     }
+    const current = readQuizSettings(db, quizId)
+    if (req.settings) {
+      const next: Partial<QuizSettings> = { ...current, ...explicit }
+      db.prepare('UPDATE quizzes SET settings_json = ? WHERE id = ?').run(JSON.stringify(normaliseQuizSettings(next)), quizId)
+    }
     const vInfo = db
       .prepare(
         `INSERT INTO quiz_versions (quiz_id, version_no, content_sha256, source_filename, csv_text,
@@ -134,11 +190,18 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
       .run(quizId, versionNo, hash, req.filename.slice(0, 255), req.text, v.questions.length, totalMarks, now)
     const versionId = Number(vInfo.lastInsertRowid)
     const insQ = db.prepare(
-      `INSERT INTO questions (quiz_version_id, position, prompt, type, marks, explanation, topic, model_answer, mark_scheme_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO questions (quiz_version_id, position, prompt, type, marks, explanation, topic, model_answer,
+         mark_scheme_json, answers_json, image, scoring, group_key, group_stem, items_json, match_json, answer_rules,
+         qkey, source, traps_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    const insO = db.prepare('INSERT INTO options (question_id, label, text, is_correct) VALUES (?, ?, ?, ?)')
+    const insO = db.prepare('INSERT INTO options (question_id, label, text, is_correct, marks, feedback, pinned) VALUES (?, ?, ?, ?, ?, ?, ?)')
     if (req.generation) recordGeneration(db, versionId, req.generation)
+    const insA = db.prepare('INSERT INTO quiz_assets (quiz_version_id, path, mime, data) VALUES (?, ?, ?, ?)')
+    for (const u of used) {
+      const a = decodeAsset(u.url)!
+      insA.run(versionId, u.path, a.mime, a.data)
+    }
     v.questions.forEach((q, i) => {
       const qInfo = insQ.run(
         versionId,
@@ -149,10 +212,21 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
         q.explanation,
         q.topic,
         q.type === 'written' ? (q.modelAnswer ?? null) : null,
-        q.type === 'written' ? JSON.stringify(q.markScheme ?? []) : null
+        q.type === 'written' ? JSON.stringify(q.markScheme ?? []) : null,
+        q.type === 'short' ? JSON.stringify(q.answers ?? []) : null,
+        q.image ?? null,
+        q.scoring ?? null,
+        q.group ?? null,
+        q.groupStem ?? null,
+        q.type === 'match' ? JSON.stringify(q.items ?? []) : null,
+        q.type === 'match' ? JSON.stringify(q.matches ?? []) : null,
+        q.type === 'short' ? (q.answerRules ?? null) : null,
+        q.key ?? null,
+        q.source ?? null,
+        q.traps?.length ? JSON.stringify(q.traps) : null
       )
       const qid = Number(qInfo.lastInsertRowid)
-      for (const o of q.options) insO.run(qid, o.label, o.text, o.isCorrect ? 1 : 0)
+      for (const o of q.options) insO.run(qid, o.label, o.text, o.isCorrect ? 1 : 0, o.marks ?? null, o.feedback ?? null, o.pinned ? 1 : 0)
     })
     return { quizId, versionNo, title }
   })
@@ -169,10 +243,11 @@ function versionInfo(db: DB, row: {
 }): QuizVersionInfo {
   const counts = db
     .prepare(
-      `SELECT SUM(type = 'single') AS s, SUM(type = 'multi') AS m, SUM(type = 'written') AS w
+      `SELECT SUM(type = 'single') AS s, SUM(type = 'multi') AS m, SUM(type = 'written') AS w, SUM(type = 'short') AS sh,
+         SUM(type = 'match') AS mt
        FROM questions WHERE quiz_version_id = ?`
     )
-    .get(row.id) as { s: number | null; m: number | null; w: number | null }
+    .get(row.id) as { s: number | null; m: number | null; w: number | null; sh: number | null; mt: number | null }
   const topics = db
     .prepare(
       `SELECT topic FROM questions WHERE quiz_version_id = ? AND topic IS NOT NULL
@@ -190,6 +265,8 @@ function versionInfo(db: DB, row: {
     singleCount: counts.s ?? 0,
     multiCount: counts.m ?? 0,
     writtenCount: counts.w ?? 0,
+    shortCount: counts.sh ?? 0,
+    matchCount: counts.mt ?? 0,
     topics
   }
 }

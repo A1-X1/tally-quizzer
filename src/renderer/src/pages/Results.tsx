@@ -4,11 +4,11 @@ import { MarkEditor, MarkingTable } from '../components/Marking'
 import { MarkWithClaude } from '../components/Claude'
 import { api, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
-import { TypeBadge } from '../components/QuestionView'
-import { RichText } from '../components/RichText'
+import { GroupStem, MatchChoices, OptionMarks, SCORING_LABEL, TypeBadge } from '../components/QuestionView'
+import { QuestionImage, QuizAssetsProvider, RichText } from '../components/RichText'
 import { ErrorNote, Loading, Segmented, Swatch, useLoad, useToast } from '../components/ui'
 import { Bars, Donut, HBars } from '../components/Charts'
-import { band, fmtDateTime, fmtDuration, fmtMarks, plural, signed } from '../lib/format'
+import { band, fmtDateTime, fmtDue, fmtDuration, fmtMarks, fmtRelativeInline, plural, signed } from '../lib/format'
 import { go, href } from '../lib/router'
 
 type Filter = 'all' | 'wrong' | 'flagged'
@@ -56,13 +56,20 @@ export function ResultsPage({ id }: { id: number }) {
   )
 
   return (
+    <QuizAssetsProvider assets={data.assets}>
     <div className="page results">
       <nav className="crumbs" aria-label="Breadcrumb">
         <Swatch colour={a.moduleColour} size={10} />
         <a href={href({ name: 'module', id: a.moduleId })}>{a.moduleName}</a>
         <span className="crumb-sep" aria-hidden="true">/</span>
-        <a href={href({ name: 'quiz', id: a.quizId })}>{a.quizTitle}</a>
-        <span className="faint num">v{a.versionNo}</span>
+        {a.quizKind === 'bank' ? (
+          <span>{a.quizTitle}</span>
+        ) : (
+          <>
+            <a href={href({ name: 'quiz', id: a.quizId })}>{a.quizTitle}</a>
+            <span className="faint num">v{a.versionNo}</span>
+          </>
+        )}
       </nav>
 
       {data.needsMarking > 0 ? (
@@ -161,9 +168,15 @@ export function ResultsPage({ id }: { id: number }) {
                 Retry the {data.wrongCount === 1 ? 'one' : data.wrongCount} you got wrong
               </button>
             ) : null}
-            <a className={data.wrongCount > 0 ? 'btn btn-secondary' : 'btn btn-primary'} href={href({ name: 'quiz', id: a.quizId })}>
-              Retry quiz
-            </a>
+            {a.quizKind === 'bank' ? (
+              <a className={data.wrongCount > 0 ? 'btn btn-secondary' : 'btn btn-primary'} href={href({ name: 'module', id: a.moduleId })}>
+                Back to {a.moduleName}
+              </a>
+            ) : (
+              <a className={data.wrongCount > 0 ? 'btn btn-secondary' : 'btn btn-primary'} href={href({ name: 'quiz', id: a.quizId })}>
+                Retry quiz
+              </a>
+            )}
           </div>
         </section>
 
@@ -190,20 +203,29 @@ export function ResultsPage({ id }: { id: number }) {
               })}
             </ul>
             <p className="small muted">Marks, then the average time per question on that topic.</p>
+            <TopicHistory rows={data.topicHistory} />
+            <TrapsFallen traps={data.traps} />
+          </section>
+        ) : data.traps.length > 0 ? (
+          <section className="card result-topics" aria-labelledby="traps-h">
+            <TrapsFallen traps={data.traps} />
           </section>
         ) : (
           <AttemptDetails a={a} s={s} />
         )}
       </div>
 
-      {data.topics.length > 0 ? <AttemptDetails a={a} s={s} section /> : null}
+      {data.topics.length > 0 || data.traps.length > 0 ? <AttemptDetails a={a} s={s} section /> : null}
 
       <TimeBreakdown data={data} />
+
+      {data.pace ? <PaceReport data={data} /> : null}
 
       <section className="section" aria-labelledby="review-h">
         <div className="section-head">
           <h2 id="review-h">Review</h2>
           <div className="section-tools">
+            <ExportButtons attemptId={a.id} />
             <Segmented
               label="Show"
               value={filter}
@@ -220,13 +242,21 @@ export function ResultsPage({ id }: { id: number }) {
           <p className="muted">{filter === 'wrong' ? 'Nothing wrong. Every answer was right.' : 'You didn’t flag any questions.'}</p>
         ) : (
           <ol className="review-list">
-            {questions.map((q) => (
-              <ReviewItem key={q.id} q={q} attemptId={a.id} onUpdated={setOverride} />
+            {questions.map((q, i) => (
+              <ReviewItem
+                key={q.id}
+                q={q}
+                attemptId={a.id}
+                onUpdated={setOverride}
+                // A group's stem is shown above its first question in the list being shown.
+                showStem={!!q.group && (i === 0 || questions[i - 1].group?.key !== q.group.key)}
+              />
             ))}
           </ol>
         )}
       </section>
     </div>
+    </QuizAssetsProvider>
   )
 }
 
@@ -246,8 +276,12 @@ function AttemptDetails({ a, s, section }: { a: AttemptResult['attempt']; s: Att
           <dd>{fmtDateTime(a.submittedAt)}</dd>
         </div>
         <div>
-          <dt>Marking</dt>
-          <dd>{s.marking === 'strict' ? 'Strict' : 'Partial'}</dd>
+          <dt>Scoring</dt>
+          <dd>{SCORING_LABEL[s.marking] ?? s.marking}</dd>
+        </div>
+        <div>
+          <dt>Mode</dt>
+          <dd>{s.practice ? 'Practice' : 'Exam'}</dd>
         </div>
         <div>
           <dt>Feedback</dt>
@@ -292,7 +326,17 @@ function AnswerSheet({ questions }: { questions: ReviewQuestion[] }) {
   )
 }
 
-function ReviewItem({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId: number; onUpdated: (r: AttemptResult) => void }) {
+function ReviewItem({
+  q,
+  attemptId,
+  onUpdated,
+  showStem
+}: {
+  q: ReviewQuestion
+  attemptId: number
+  onUpdated: (r: AttemptResult) => void
+  showStem: boolean
+}) {
   const unmarked = !!q.written && !q.written.marking
   const verdict = unmarked ? 'pending' : q.isCorrect ? 'right' : q.marksAwarded > 0 ? 'part' : 'wrong'
   return (
@@ -305,6 +349,12 @@ function ReviewItem({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId:
         </span>
         <TypeBadge type={q.type} />
         {q.topic ? <span className="tag">{q.topic}</span> : null}
+        {q.type === 'multi' || q.type === 'match' ? <span className="tag">{SCORING_LABEL[q.scoring]}</span> : null}
+        {q.group ? (
+          <span className="tag" title="Shares a stem with the questions next to it">
+            Part {q.group.index} of {q.group.size}
+          </span>
+        ) : null}
         <span className="review-score num">
           {fmtMarks(q.marksAwarded)}/{fmtMarks(q.marks)}
         </span>
@@ -319,10 +369,50 @@ function ReviewItem({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId:
           </span>
         ) : null}
       </header>
-      <p className="review-prompt">
+      {q.group && showStem ? <GroupStem group={q.group} first={q.displayPosition - q.group.index + 1} /> : null}
+      {q.source || q.traps.length ? (
+        <p className="review-source small" data-testid="review-source">
+          {q.source ? (
+            <span>
+              <span className="mini-h">Source</span> {q.source}
+            </span>
+          ) : null}
+          {q.traps.length ? (
+            <span>
+              <span className="mini-h">Traps</span>{' '}
+              {q.traps.map((t) => (
+                <span key={t} className={!q.isCorrect ? 'tag tag-trap' : 'tag'}>
+                  {t}
+                </span>
+              ))}
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+      <QuestionImage src={q.image} />
+      <div className="review-prompt">
         <RichText text={q.prompt} large />
-      </p>
+      </div>
       {q.written ? <WrittenReviewBlock q={q} attemptId={attemptId} onUpdated={onUpdated} /> : null}
+      {q.acceptedAnswers ? (
+        <div className="short-review">
+          <p>
+            <span className="mini-h">Your answer</span>{' '}
+            {q.writtenAnswer?.trim() ? <span className="mono">{q.writtenAnswer.trim()}</span> : <span className="faint">No answer given.</span>}
+          </p>
+          <p>
+            <span className="mini-h">{q.acceptedAnswers.length === 1 ? 'Accepted answer' : 'Accepted answers'}</span>{' '}
+            {q.acceptedAnswers.map((x, i) => (
+              <span key={i}>
+                {i ? ', ' : ''}
+                <RichText text={x} />
+              </span>
+            ))}
+          </p>
+        </div>
+      ) : null}
+      {q.type === 'match' ? <MatchReview q={q} /> : null}
+      {q.options.length && q.type !== 'match' ? (
       <ul className="review-options">
         {q.options.map((o) => {
           const chosen = q.selected.includes(o.id)
@@ -332,8 +422,14 @@ function ReviewItem({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId:
               <span className={`opt-key opt-key-${q.type}`}>{o.label}</span>
               <span className="ro-text">
                 <RichText text={o.text} large />
+                {o.feedback ? (
+                  <span className="opt-feedback">
+                    <RichText text={o.feedback} />
+                  </span>
+                ) : null}
               </span>
               <span className="ro-notes">
+                {o.marks !== null ? <OptionMarks marks={o.marks} ticked={chosen} /> : null}
                 {chosen ? <span className="ro-note">Your answer</span> : null}
                 {o.isCorrect ? <span className="ro-note ro-note-correct">Correct</span> : null}
               </span>
@@ -341,6 +437,8 @@ function ReviewItem({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId:
           )
         })}
       </ul>
+      ) : null}
+      {q.options.some((o) => o.marks !== null) ? <TickSummary q={q} /> : null}
       {q.explanation ? (
         <div className="review-expl">
           <span className="mini-h">Why</span>
@@ -349,7 +447,217 @@ function ReviewItem({ q, attemptId, onUpdated }: { q: ReviewQuestion; attemptId:
           </p>
         </div>
       ) : null}
+      <QuestionHistory q={q} />
     </li>
+  )
+}
+
+/** Every answer to this question so far (by its id, across quizzes and imports), and the next review. */
+function QuestionHistory({ q }: { q: ReviewQuestion }) {
+  if (q.history.length === 0) return null
+  const right = q.history.filter((h) => h.isCorrect).length
+  return (
+    <div className="q-history small" data-testid="question-history">
+      <span className="mini-h">History</span>
+      <span className="q-history-marks" aria-label={`Right ${right} of ${q.history.length} times`}>
+        {q.history.map((h, i) => (
+          <span
+            key={i}
+            className={`sheet-mark sheet-${h.isCorrect ? 'right' : h.awarded > 0 ? 'part' : 'wrong'}`}
+            title={`${fmtRelativeInline(h.at)}: ${fmtMarks(h.awarded)}/${fmtMarks(h.marks)}`}
+          >
+            {h.isCorrect ? <Icon name="check" size={12} weight={2.8} /> : h.awarded > 0 ? null : <Icon name="cross" size={11} weight={2.8} />}
+          </span>
+        ))}
+      </span>
+      <span className="muted">
+        Right {right} of {plural(q.history.length, 'time')}
+        {q.review ? ` · next review ${fmtDue(q.review.dueAt)}` : ''}
+      </span>
+    </div>
+  )
+}
+
+/** Traps fallen for: on questions answered wrong or partly wrong here, with the running total. */
+function TrapsFallen({ traps }: { traps: AttemptResult['traps'] }) {
+  if (traps.length === 0) return null
+  return (
+    <div className="traps-fallen" data-testid="traps-fallen">
+      <h3 id="traps-h" className="mini-h">
+        Traps fallen for
+      </h3>
+      <ul className="trap-rows">
+        {traps.map((t) => (
+          <li key={t.trap}>
+            <span>{t.trap}</span>
+            <span className="num bad">{t.here}×</span>
+            <span className="num faint small">{t.total} in all</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** Time against the exam pace: per question, and per topic. */
+function PaceReport({ data }: { data: AttemptResult }) {
+  const p = data.pace!
+  const answered = data.questions.length
+  const used = data.questions.reduce((n, q) => n + q.timeSpent, 0)
+  const per = answered ? used / answered : 0
+  const over = data.questions.filter((q) => q.timeSpent > p.targetSeconds).length
+  const status = (seconds: number, target: number): 'good' | 'bad' => (seconds <= target ? 'good' : 'bad')
+  return (
+    <section className="section" aria-labelledby="pace-h" data-testid="pace">
+      <div className="section-head">
+        <h2 id="pace-h">Pace</h2>
+      </div>
+      <p className="muted small">
+        Target {fmtDuration(p.targetSeconds)} a question
+        {', the time limit spread over the questions'}.
+      </p>
+      <dl className="stat-strip time-strip">
+        <div>
+          <dt>Per question</dt>
+          <dd className={`num ${status(per, p.targetSeconds)}`}>{fmtDuration(per)}</dd>
+        </div>
+        <div>
+          <dt>Target</dt>
+          <dd className="num">{fmtDuration(p.targetSeconds)}</dd>
+        </div>
+        <div>
+          <dt>Over target</dt>
+          <dd className="num">{plural(over, 'question')}</dd>
+        </div>
+        <div>
+          <dt>Overall</dt>
+          <dd className={`num ${status(used, p.targetSeconds * answered)}`}>{used <= p.targetSeconds * answered ? 'On pace' : 'Behind'}</dd>
+        </div>
+      </dl>
+      {p.topics.length > 0 ? (
+        <table className="table pace-table">
+          <caption className="sr-only">Time per topic against the target</caption>
+          <thead>
+            <tr>
+              <th scope="col">Topic</th>
+              <th scope="col" className="num-col">Questions</th>
+              <th scope="col" className="num-col">Time</th>
+              <th scope="col" className="num-col">Target</th>
+              <th scope="col" className="num-col">Per question</th>
+              <th scope="col">Pace</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.topics.map((t) => (
+              <tr key={t.topic}>
+                <th scope="row">{t.topic}</th>
+                <td className="num-col num">{t.questions}</td>
+                <td className="num-col num">{fmtDuration(t.seconds)}</td>
+                <td className="num-col num">{fmtDuration(t.target)}</td>
+                <td className="num-col num">{fmtDuration(t.seconds / Math.max(1, t.questions))}</td>
+                <td className={status(t.seconds, t.target)}>{t.seconds <= t.target ? 'On pace' : `${fmtDuration(t.seconds - t.target)} over`}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+    </section>
+  )
+}
+
+function ExportButtons({ attemptId }: { attemptId: number }) {
+  const toast = useToast()
+  const run = async (format: 'csv' | 'json'): Promise<void> => {
+    try {
+      const r = await api('export:attempt', { id: attemptId, format })
+      if (r.saved) toast(`Saved ${plural(r.rows ?? 0, 'answer')} to ${r.path}.`, 'good')
+    } catch (e) {
+      toast(errorMessage(e), 'bad')
+    }
+  }
+  return (
+    <span className="export-buttons">
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => void run('csv')} data-testid="export-attempt-csv">
+        <Icon name="download" size={15} /> CSV
+      </button>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={() => void run('json')} data-testid="export-attempt-json">
+        JSON
+      </button>
+    </span>
+  )
+}
+
+/** A matching question in review: each item, the choice given and the right one. */
+function MatchReview({ q }: { q: ReviewQuestion }) {
+  const label = (id: number | null | undefined): string | null => (id == null ? null : (q.options.find((o) => o.id === id)?.label ?? null))
+  return (
+    <div className="match">
+      <MatchChoices options={q.options} />
+      <ol className="match-items">
+        {q.items.map((item, i) => {
+          const given = q.matchAnswer[i] ?? null
+          const right = q.correctMatch[i]
+          const ok = given !== null && given === right
+          return (
+            <li key={i} className={`match-item match-${ok ? 'right' : 'wrong'}`}>
+              <span className="match-n num" aria-hidden="true">
+                {i + 1}
+              </span>
+              <span className="match-text">
+                <RichText text={item} />
+              </span>
+              <span className="match-verdict small">
+                <Icon name={ok ? 'check' : 'cross'} size={14} weight={2.4} />
+                {given === null ? 'No answer' : `You: ${label(given)}`}
+                {ok ? '' : ` · Answer: ${label(right) ?? '—'}`}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
+
+/** Each topic's score in every attempt at this quiz, so a trend shows at a glance. */
+function TopicHistory({ rows }: { rows: AttemptResult['topicHistory'] }) {
+  if (!rows.some((r) => r.attempts.length > 1)) return null
+  return (
+    <div className="topic-history" data-testid="topic-history">
+      <h3 className="mini-h">Across your attempts</h3>
+      <ul>
+        {rows.map((r) => (
+          <li key={r.topic}>
+            <span className="topic-name">{r.topic}</span>
+            <span className="num small topic-trend" aria-label={`Attempts: ${r.attempts.map((x) => `${Math.round(x.percentage)}%`).join(', ')}`}>
+              {r.attempts.slice(-6).map((x, i) => (
+                <span key={x.attemptNumber} className={`trend-step result-${band(x.percentage)}`} title={`Attempt ${x.attemptNumber}`}>
+                  {i ? '→ ' : ''}
+                  {Math.round(x.percentage)}%{' '}
+                </span>
+              ))}
+            </span>
+            <span className="num faint small">{Math.round(r.overall)}% overall</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/** For per-option marks: how the ticks added up to the question's score. */
+function TickSummary({ q }: { q: ReviewQuestion }) {
+  const ticked = q.options.filter((o) => q.selected.includes(o.id) && o.marks !== null)
+  if (ticked.length === 0) return <p className="faint small tick-summary">No options ticked, so no marks gained or lost.</p>
+  const sum = ticked.reduce((n, o) => n + (o.marks ?? 0), 0)
+  const parts = ticked.map((o) => `${o.label} ${(o.marks ?? 0) < 0 ? '−' : '+'}${fmtMarks(Math.abs(o.marks ?? 0))}`)
+  const note = sum < 0 ? ', floored at 0' : sum > q.marks ? `, capped at ${fmtMarks(q.marks)}` : ''
+  return (
+    <p className="small tick-summary num">
+      Ticks: {parts.join(', ')} = {sum < 0 ? '−' : ''}
+      {fmtMarks(Math.abs(sum))}
+      {note} → {fmtMarks(q.marksAwarded)}/{fmtMarks(q.marks)}
+    </p>
   )
 }
 

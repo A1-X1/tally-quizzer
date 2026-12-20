@@ -1,9 +1,10 @@
 import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
 import { validateQuizCsv } from '../csv/validate'
-import type { GenerateFormat, ImportResult, QuizDraftRow } from '../../shared/types'
+import type { GenerateFormat, ImportResult, QuizAssets, QuizDraftRow } from '../../shared/types'
 import { getModule } from './modules'
 import { commitImport } from './quizzes'
+import { readModuleSettings } from './quizSettings'
 import { UserError } from './rows'
 
 /**
@@ -22,6 +23,8 @@ interface RawDraft {
   material_ids_json: string
   note: string | null
   created_at: string
+  /** Images by path, as data: URLs. */
+  assets_json: string
 }
 
 const MAX_DRAFTS_PER_MODULE = 20
@@ -35,8 +38,25 @@ function materialIds(json: string): number[] {
   }
 }
 
+function assetsOf(json: string): QuizAssets {
+  try {
+    const v = JSON.parse(json) as unknown
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return {}
+    return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string'))
+  } catch {
+    return {}
+  }
+}
+
+/** Check a draft as it will be added, with its images. */
+export function validateDraft(db: DB, moduleId: number, csv: string, assets: QuizAssets) {
+  const settings = readModuleSettings(db, moduleId)
+  return validateQuizCsv(csv, { images: new Set(Object.keys(assets)), topics: settings.topics })
+}
+
 function mapDraft(db: DB, r: RawDraft): QuizDraftRow {
-  const v = validateQuizCsv(r.csv_text)
+  const assets = assetsOf(r.assets_json)
+  const v = validateDraft(db, r.module_id, r.csv_text, assets)
   const ids = materialIds(r.material_ids_json)
   const labels = ids.length
     ? (db
@@ -52,6 +72,9 @@ function mapDraft(db: DB, r: RawDraft): QuizDraftRow {
     singleCount: v.questions.filter((q) => q.type === 'single').length,
     multiCount: v.questions.filter((q) => q.type === 'multi').length,
     writtenCount: v.questions.filter((q) => q.type === 'written').length,
+    shortCount: v.questions.filter((q) => q.type === 'short').length,
+    matchCount: v.questions.filter((q) => q.type === 'match').length,
+    imageCount: v.imagePaths.filter((p) => p in assets).length,
     topics: [...new Set(v.questions.map((q) => q.topic).filter((t): t is string => !!t))],
     source: r.source,
     note: r.note,
@@ -63,11 +86,23 @@ function mapDraft(db: DB, r: RawDraft): QuizDraftRow {
 
 export function createDraft(
   db: DB,
-  input: { moduleId: number; title: string; csv: string; source: string; materialIds: number[]; note: string | null }
+  input: {
+    moduleId: number
+    title: string
+    csv: string
+    source: string
+    materialIds: number[]
+    note: string | null
+    /** Images the questions refer to, by path. */
+    assets?: QuizAssets
+  }
 ): QuizDraftRow {
   getModule(db, input.moduleId)
-  const v = validateQuizCsv(input.csv)
+  const assets = input.assets ?? {}
+  const v = validateDraft(db, input.moduleId, input.csv, assets)
   if (!v.ok) throw new UserError('The quiz has errors.', 'INVALID_CSV')
+  // Keep only the images the questions use.
+  const used = Object.fromEntries(v.imagePaths.filter((p) => p in assets).map((p) => [p, assets[p]]))
   const count = db.prepare('SELECT COUNT(*) FROM quiz_drafts WHERE module_id = ?').pluck().get(input.moduleId) as number
   if (count >= MAX_DRAFTS_PER_MODULE) {
     throw new UserError(`This module already has ${MAX_DRAFTS_PER_MODULE} drafts waiting. Review or discard some in Tally first.`)
@@ -83,10 +118,20 @@ export function createDraft(
   const title = input.title.trim().replace(/\s+/g, ' ').slice(0, 200) || 'Untitled quiz'
   const info = db
     .prepare(
-      `INSERT INTO quiz_drafts (module_id, title, csv_text, question_count, source, material_ids_json, note, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO quiz_drafts (module_id, title, csv_text, question_count, source, material_ids_json, note, created_at, assets_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(input.moduleId, title, input.csv, v.questions.length, input.source.slice(0, 60), JSON.stringify(ids), input.note?.slice(0, 500) ?? null, nowIso())
+    .run(
+      input.moduleId,
+      title,
+      input.csv,
+      v.questions.length,
+      input.source.slice(0, 60),
+      JSON.stringify(ids),
+      input.note?.slice(0, 500) ?? null,
+      nowIso(),
+      JSON.stringify(used)
+    )
   return getDraft(db, Number(info.lastInsertRowid))
 }
 
@@ -100,9 +145,9 @@ export function getDraft(db: DB, id: number): QuizDraftRow {
   return mapDraft(db, rawDraft(db, id))
 }
 
-export function draftCsv(db: DB, id: number): { title: string; moduleId: number; csv: string } {
+export function draftCsv(db: DB, id: number): { title: string; moduleId: number; csv: string; assets: QuizAssets } {
   const r = rawDraft(db, id)
-  return { title: r.title, moduleId: r.module_id, csv: r.csv_text }
+  return { title: r.title, moduleId: r.module_id, csv: r.csv_text, assets: assetsOf(r.assets_json) }
 }
 
 /** Drafts in one module, or in every module when moduleId is null. Newest first. */
@@ -119,9 +164,9 @@ export function discardDraft(db: DB, id: number): void {
   db.prepare('DELETE FROM quiz_drafts WHERE id = ?').run(id)
 }
 
-function formatOf(single: number, multi: number, written: number): GenerateFormat {
-  if (written === 0) return 'choice'
-  if (single + multi === 0) return 'written'
+function formatOf(d: QuizDraftRow): GenerateFormat {
+  if (d.writtenCount === 0) return 'choice'
+  if (d.writtenCount === d.questionCount) return 'written'
   return 'mixed'
 }
 
@@ -134,6 +179,7 @@ export function approveDraft(db: DB, id: number, title: string): ImportResult {
       moduleId: r.module_id,
       filename: `${r.title}.csv`,
       text: r.csv_text,
+      assets: assetsOf(r.assets_json),
       title: title.trim() || r.title,
       mode: 'new',
       targetQuizId: null,
@@ -141,7 +187,7 @@ export function approveDraft(db: DB, id: number, title: string): ImportResult {
         topic: r.title,
         count: r.question_count,
         difficulty: 'mixed',
-        format: formatOf(d.singleCount, d.multiCount, d.writtenCount),
+        format: formatOf(d),
         instructions: r.note,
         model: r.source,
         extended: false,

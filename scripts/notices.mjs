@@ -8,7 +8,7 @@ const nm = (p) => path.join(root, 'node_modules', p)
 const read = (p) => fs.readFileSync(p, 'utf8').trim()
 const pkg = (p) => JSON.parse(fs.readFileSync(nm(`${p}/package.json`), 'utf8'))
 const licenceFile = (p) => {
-  const f = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'license'].map((x) => nm(`${p}/${x}`)).find((x) => fs.existsSync(x))
+  const f = ['LICENSE', 'LICENSE.md', 'LICENSE.txt', 'license', 'license.md'].map((x) => nm(`${p}/${x}`)).find((x) => fs.existsSync(x))
   return f ? read(f) : null
 }
 
@@ -18,11 +18,34 @@ const code = [
   ['react-dom', 'User interface library.'],
   ['scheduler', 'Dependency of React.'],
   ['katex', 'Maths typesetting, including the KaTeX fonts.'],
+  ['@fontsource/stix-two-math', 'STIX Two Math, the font for logic, set and arrow symbols the interface fonts lack. SIL Open Font License 1.1.'],
   ['better-sqlite3', 'SQLite bindings. SQLite itself is in the public domain.'],
   ['zod', 'Input validation.'],
   ['unpdf', 'Reading text from PDF study material. Bundles PDF.js by Mozilla (Apache License 2.0).'],
   ['mammoth', 'Reading text from Word (.docx) study material.'],
-  ['jszip', 'Reading PowerPoint (.pptx) files. Used under the MIT licence option.']
+  ['jszip', 'Reading PowerPoint (.pptx) files and quiz .zip bundles. Used under the MIT licence option.'],
+  ['markdown-it', 'Markdown in quiz text: tables, lists, code and images.'],
+  ['mdurl', 'Dependency of markdown-it.'],
+  ['uc.micro', 'Dependency of markdown-it.'],
+  ['entities', 'Dependency of markdown-it.'],
+  ['linkify-it', 'Dependency of markdown-it.'],
+  ['punycode.js', 'Dependency of markdown-it.'],
+  ['argparse', 'Dependency of markdown-it and js-yaml (its command-line tool, not used by Tally).'],
+  ['electron-updater', 'Downloading and installing updates from inside Tally on Windows.'],
+  ['builder-util-runtime', 'Dependency of electron-updater.'],
+  ['fs-extra', 'Dependency of electron-updater.'],
+  ['graceful-fs', 'Dependency of electron-updater.'],
+  ['jsonfile', 'Dependency of electron-updater.'],
+  ['universalify', 'Dependency of electron-updater.'],
+  ['js-yaml', 'Dependency of electron-updater.'],
+  ['lazy-val', 'Dependency of electron-updater.'],
+  ['lodash.escaperegexp', 'Dependency of electron-updater.'],
+  ['lodash.isequal', 'Dependency of electron-updater.'],
+  ['electron-updater/node_modules/semver', 'Dependency of electron-updater.'],
+  ['tiny-typed-emitter', 'Dependency of electron-updater.'],
+  ['debug', 'Dependency of electron-updater.'],
+  ['ms', 'Dependency of electron-updater.'],
+  ['sax', 'Dependency of electron-updater.']
 ]
 const fonts = [
   ['@fontsource-variable/bricolage-grotesque', 'Bricolage Grotesque', 'Display type'],
@@ -50,7 +73,7 @@ const ofl = licenceFile(fonts[0][0]) ?? ''
 out += `\n<details><summary>SIL Open Font License 1.1</summary>\n\n\`\`\`text\n${ofl.slice(ofl.indexOf('This Font Software'))}\n\`\`\`\n\n</details>\n\n## Software\n\n`
 for (const [p, note] of code) {
   const info = pkg(p)
-  out += `### ${p} ${info.version}\n\n${note} Licence: ${info.license}.\n\n\`\`\`text\n${licenceFile(p) ?? `${info.license} licence`}\n\`\`\`\n\n`
+  out += `### ${p.split('/node_modules/').pop()} ${info.version}\n\n${note} Licence: ${info.license}.\n\n\`\`\`text\n${licenceFile(p) ?? `${info.license} licence`}\n\`\`\`\n\n`
 }
 out += `### SQLite
 

@@ -1,4 +1,10 @@
 import type {
+  ExportFormat,
+  ModuleSettings,
+  StartSetRequest,
+  StudyOverview,
+  ImportFile,
+  ImportPreviewRequest,
   AiModel,
   ClaudeStatus,
   McpPermissions,
@@ -33,7 +39,10 @@ import type {
   SyncStatus,
   ThemePreference,
   TickRequest,
-  UpdateInfo
+  UpdateInfo,
+  MatchAnswerRequest,
+  QuizSettings,
+  UpdateProgress
 } from './types'
 
 /**
@@ -60,21 +69,28 @@ export interface IpcContract {
   'modules:archive': [{ id: number; archived: boolean }, void]
   'modules:delete': [{ id: number; confirmName: string }, void]
   'modules:detail': [{ id: number }, ModuleDetail]
+  'modules:settings': [{ id: number; settings: ModuleSettings }, ModuleSettings]
+  'modules:study': [{ id: number }, StudyOverview]
 
   'quizzes:detail': [{ id: number }, QuizDetail]
   'quizzes:rename': [{ id: number; title: string; description: string | null }, void]
+  'quizzes:settings': [{ id: number; settings: QuizSettings }, void]
   'quizzes:archive': [{ id: number; archived: boolean }, void]
   'quizzes:delete': [{ id: number }, void]
   'quizzes:all': [void, { id: number; title: string; moduleId: number }[]]
 
-  'import:pickFile': [void, { filename: string; text: string } | null]
-  'import:preview': [{ moduleId: number; filename: string; text: string }, ImportPreview]
+  /** A CSV (with any images beside it that it refers to) or a .zip of a CSV and its images. */
+  'import:pickFile': [void, ImportFile | null]
+  /** Unpack a .zip dropped on the import page. */
+  'import:openZip': [{ filename: string; bytes: Uint8Array }, ImportFile]
+  'import:preview': [ImportPreviewRequest, ImportPreview]
   'import:commit': [ImportRequest, ImportResult]
   'import:sample': [void, ImportResult & { moduleId: number }]
 
   'attempts:start': [StartAttemptRequest, AttemptSession]
   'attempts:session': [{ id: number }, AttemptSession]
   'attempts:answer': [AnswerRequest, void]
+  'attempts:answerMatch': [MatchAnswerRequest, void]
   'attempts:reveal': [{ attemptId: number; questionId: number }, QuestionFeedback]
   'attempts:flag': [{ attemptId: number; questionId: number; flagged: boolean }, void]
   'attempts:tick': [TickRequest, void]
@@ -82,13 +98,19 @@ export interface IpcContract {
   'attempts:abandon': [{ id: number }, void]
   'attempts:result': [{ id: number }, AttemptResult]
   'attempts:inProgress': [void, AttemptListRow[]]
+  'attempts:startSet': [StartSetRequest, AttemptSession]
 
   'stats:dashboard': [{ moduleId: number | null; range: DateRange }, Dashboard]
   'history:list': [HistoryFilter, AttemptListRow[]]
   'history:export': [HistoryFilter, { saved: boolean; path?: string; rows?: number }]
+  'export:attempt': [{ id: number; format: ExportFormat }, { saved: boolean; path?: string; rows?: number }]
+  'export:answers': [{ filter: HistoryFilter; format: ExportFormat }, { saved: boolean; path?: string; rows?: number }]
 
   'updates:check': [void, UpdateInfo]
   'updates:open': [{ url: string }, void]
+  'updates:download': [void, UpdateProgress]
+  'updates:progress': [void, UpdateProgress]
+  'updates:install': [void, void]
   'updates:getAutoCheck': [void, boolean]
   'updates:setAutoCheck': [{ enabled: boolean }, void]
   'ai:status': [void, AiStatus]
@@ -122,6 +144,8 @@ export interface IpcContract {
   'data:info': [void, DataInfo]
   'data:showInFolder': [void, void]
   'data:move': [void, { moved: boolean; dataDir?: string }]
+  'data:pickSwitch': [void, FolderInspection | null]
+  'data:switch': [{ token: string }, { dataDir: string }]
   'data:export': [void, { saved: boolean; path?: string }]
   'data:pickRestore': [void, RestoreCheck | null]
   'data:restore': [{ token: string }, { restored: boolean; backup: string }]
@@ -180,18 +204,23 @@ export const CHANNELS = [
   'modules:archive',
   'modules:delete',
   'modules:detail',
+  'modules:settings',
+  'modules:study',
   'quizzes:detail',
   'quizzes:rename',
+  'quizzes:settings',
   'quizzes:archive',
   'quizzes:delete',
   'quizzes:all',
   'import:pickFile',
+  'import:openZip',
   'import:preview',
   'import:commit',
   'import:sample',
   'attempts:start',
   'attempts:session',
   'attempts:answer',
+  'attempts:answerMatch',
   'attempts:reveal',
   'attempts:flag',
   'attempts:tick',
@@ -199,11 +228,17 @@ export const CHANNELS = [
   'attempts:abandon',
   'attempts:result',
   'attempts:inProgress',
+  'attempts:startSet',
   'stats:dashboard',
   'history:list',
   'history:export',
+  'export:attempt',
+  'export:answers',
   'updates:check',
   'updates:open',
+  'updates:download',
+  'updates:progress',
+  'updates:install',
   'updates:getAutoCheck',
   'updates:setAutoCheck',
   'ai:status',
@@ -236,6 +271,8 @@ export const CHANNELS = [
   'data:info',
   'data:showInFolder',
   'data:move',
+  'data:pickSwitch',
+  'data:switch',
   'data:export',
   'data:pickRestore',
   'data:restore',
@@ -287,6 +324,10 @@ export interface TallyBridge {
 export const THEME_EVENT = 'tally:system-theme'
 export const SYNC_EVENT = 'tally:sync'
 
-export const RELEASES_URL = 'https://github.com/A1-X1/tally-quizzer/releases'
+/** The GitHub repository Tally checks for updates and links to. */
+export const REPO_OWNER = 'A1-X1'
+export const REPO_NAME = 'tally-quizzer'
+export const REPO_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}`
+export const RELEASES_URL = `${REPO_URL}/releases`
 export const MAX_CSV_BYTES = 2 * 1024 * 1024
 export const MAX_QUESTIONS = 500

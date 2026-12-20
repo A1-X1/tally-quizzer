@@ -1,8 +1,13 @@
 // Prompts for people who generate quizzes in their own AI chat (Claude, ChatGPT,
 // Gemini) and import the CSV. The multiple-choice prompt is the original from the brief.
 
-import templateCsv from '../../samples/template.csv?raw'
 import { LATEX_RULE } from './latex'
+
+// The classic five-option format, which every AI chat handles well. (The template in samples/
+// shows the newer optional columns too.)
+const CHOICE_EXAMPLE = `question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic
+"Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication P → Q fails only when P is true and Q is false.",Propositional logic
+"Which of these are tautologies?",$P \\lor \\neg P$,$P \\land \\neg P$,$P \\to P$,$P \\to Q$,$\\neg(P \\land \\neg P)$,multi,A;C;E,2,"A, C and E are true under every assignment; B is a contradiction and D is contingent.",Propositional logic`
 
 export const CHOICE_PROMPT = `Create a multiple-choice quiz as raw CSV from the material I provide.
 
@@ -32,7 +37,7 @@ Rules:
 - Check every row against these rules before responding.
 
 Follow the structure of this example:
-${templateCsv.trim()}`
+${CHOICE_EXAMPLE}`
 
 const WRITTEN_EXAMPLE = `question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,model_answer,mark_scheme
 "Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication $P \\to Q$ fails only when $P$ is true and $Q$ is false.",Propositional logic,,
@@ -73,3 +78,94 @@ Check every row against these rules before responding.
 
 Follow the structure of this example:
 ${WRITTEN_EXAMPLE}`
+
+// Every question type and images. The AI returns a .zip (or the CSV and each
+// SVG in its own code block), which Tally imports with its images.
+export const FULL_EXAMPLE = `id,question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,option_marks,explanation,topic,source,traps,image,group,group_stem,items
+graphs-01,"How many edges does the graph shown have?",3,4,5,6,,single,B,1,,"Count each line once: there are 4.",Graphs,Lecture 4,counting vertices instead of edges,images/graph.svg,,,
+logic-01,"Which of these are tautologies?",$P \\lor \\neg P$,$P \\land \\neg P$,$P \\to P$,$P \\to Q$,,multi,A;C,2,,"A and C are true under every assignment; B is a contradiction and D is false when $P$ is true and $Q$ false.",Propositional logic,Lecture 2,contradiction vs tautology,,,,
+phys-01,"A pulse travels 22 m in 73.5 ns. How long does it take to travel 44 m? Give your answer in ns.",,,,,,short,147 ns tol=0.5,1,,"Twice the distance at the same speed takes twice the time: $2 \\times 73.5 = 147$ ns.",Waves,Problem sheet 3,forgetting to double,,,,
+bio-01,"Match each organelle to its job.",Energy,Proteins,DNA storage,,,match,1:A;2:B;3:C,3,,"Mitochondria make ATP, ribosomes build proteins and the nucleus stores DNA.",Cells,Lecture 1,,,,,Mitochondrion;Ribosome;Nucleus
+code-01,What does \`f(3)\` return?,6,9,12,27,,single,B,1,,"\`f\` squares its argument: $3^2 = 9$.",Functions,Past paper 2023 Q5,adding instead of multiplying,,f,"\`\`\`python
+def f(x):
+    return x * x
+\`\`\`",
+code-02,What does \`f(-2)\` return?,-4,4,0,-2,,single,B,1,,"$(-2)^2 = 4$: a negative times a negative is positive.",Functions,Past paper 2023 Q5,sign error,,f,,`
+
+export const FULL_EXAMPLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 140" width="220" height="140">
+  <rect width="220" height="140" fill="white"/>
+  <g stroke="black" stroke-width="2">
+    <line x1="40" y1="30" x2="110" y2="30"/><line x1="110" y1="30" x2="180" y2="30"/>
+    <line x1="110" y1="30" x2="110" y2="110"/><line x1="40" y1="30" x2="40" y2="110"/>
+  </g>
+  <g fill="white" stroke="black" stroke-width="2">
+    <circle cx="40" cy="30" r="9"/><circle cx="110" cy="30" r="9"/><circle cx="180" cy="30" r="9"/>
+    <circle cx="110" cy="110" r="9"/><circle cx="40" cy="110" r="9"/>
+  </g>
+</svg>`
+
+/** The header line of a quiz CSV that uses every column the prompts and Claude use. */
+export const FULL_HEADER = FULL_EXAMPLE.split('\n')[0]
+
+/** What goes in each column of FULL_HEADER. */
+export const FULL_COLUMNS = `- id: a short unique name for the question that never changes, such as graphs-03. Letters, digits, - _ . and : only.
+- question: the question. It can use Markdown: **bold**, lists, tables, \`code\` and fenced code blocks.
+- option_a to option_e: the options. A single or multi question has 2 to 5 options, filled from option_a with no gaps; leave the rest empty. Leave all five empty for short questions.
+- type: single (exactly one right option), multi (one or more right options), short (the student types a short answer) or match (the student matches each item to an option).
+- correct: single and multi: the right letters separated by semicolons, such as C or A;C. short: every accepted answer separated by semicolons, each optionally followed by rules: tol=0.5 or tol=1% for a numeric tolerance, a unit after the number (147 ns), base=16 for a number in another base, logic for a logic formula. match: item number and letter pairs, such as 1:B;2:A;3:C.
+- marks: a positive number. Leave it empty for 1.
+- option_marks: usually empty. To give each option its own marks (negative for a wrong tick), one number per filled option separated by semicolons, such as 5;-5;5;-5.
+- explanation: why the right answer is right, and what the tempting wrong answer gets wrong.
+- topic: a short subtopic name, used consistently.
+- source: where the question comes from, such as Lecture 4 or Past paper 2023 Q5.
+- traps: the mistakes the question is designed to catch, separated by semicolons, such as sign error;off-by-one. Leave empty if none.
+- image: one picture shown above the question: images/name.svg (or .png, .jpg), or a web address I gave you. Leave empty for none.
+- group and group_stem: for questions that share a passage, table, code or picture, give them the same group name and put the shared part in group_stem on the first of them only. Their rows must be next to each other.
+- items: match questions only: the items to match, separated by semicolons.`
+
+/** How an SVG drawing for a quiz must be made. */
+export const SVG_RULE = `An SVG must be self-contained: an xmlns and a viewBox, a white background, black or dark lines thick enough to read, text as <text> in a common font such as Arial, and no scripts, links, external images or fonts. Keep each under 50 KB.`
+
+export const CSV_QUOTING_RULE = `Wrap any field containing a comma, a quote or a line break in double quotes. Write a double quote inside one as "".`
+
+export const FULL_PROMPT = `Create a quiz for the Tally revision app from the material I provide. It can use every question type and images.
+
+Topic: [TOPIC]
+Number of questions: [NUMBER]
+Difficulty: [EASY / MEDIUM / HARD / MIXED]
+Images I am attaching for the quiz: [THEIR FILE NAMES, OR NONE]
+Source material: [PASTE NOTES OR ATTACH FILES]
+
+What to give back:
+- Name the CSV after the topic, in lowercase with hyphens, such as graph-theory.csv: Tally uses the name as the quiz's title.
+- If you can make files, give one .zip that holds the CSV, an images folder with every image the quiz uses. Put them at the top of the .zip, not inside another folder.
+- If you cannot make files, give the CSV in one code block headed by its file name, then each image as its own code block headed by its file name (images/name.svg) I will save them into one folder with the images in an images subfolder.
+- Do not add any other commentary.
+
+Use exactly this header:
+${FULL_HEADER}
+
+Columns:
+${FULL_COLUMNS}
+
+Images:
+- When a picture makes a question clearer or is needed (a graph, tree, circuit, automaton, plot, geometry figure or diagram), draw it yourself as an SVG file and put its path in image.
+- ${SVG_RULE}
+- Use images I attached by their exact file names, as images/<file name>.
+- A picture can also go inside question, option or group_stem text as ![short description](images/name.svg), for example when the options are pictures.
+- Never use a web address for an image unless I gave it to you. Every image path you use must be a file you include.
+- The question text must not depend on colour alone, and must say what the picture shows ("the graph shown").
+
+General rules:
+- ${CSV_QUOTING_RULE}
+- ${LATEX_RULE}
+- Base every question on the source material. Make wrong options plausible, and vary the position of the right answer.
+- Use a mix of types where the material allows: mostly single and multi, with some short, match and grouped questions.
+
+Check every row against these rules before responding.
+
+Follow the structure of this example CSV:
+${FULL_EXAMPLE}
+
+and this example images/graph.svg:
+${FULL_EXAMPLE_SVG}`

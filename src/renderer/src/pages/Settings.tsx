@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { RestoreCheck, UpdateInfo } from '../../../shared/types'
+import type { FolderInspection, RestoreCheck, UpdateInfo, UpdateProgress } from '../../../shared/types'
 import { Toggle } from '../components/ui'
 import { AiConnection } from '../components/AiSetup'
 import { ClaudeSettings } from '../components/Claude'
@@ -30,6 +30,7 @@ export function SettingsPage({ onDataChanged, section = null }: { onDataChanged:
   const [restore, setRestore] = useState<RestoreCheck | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [moveOpen, setMoveOpen] = useState(false)
+  const [switchTo, setSwitchTo] = useState<FolderInspection | null>(null)
   const toast = useToast()
 
   const run = async (key: string, fn: () => Promise<void>): Promise<void> => {
@@ -127,6 +128,30 @@ export function SettingsPage({ onDataChanged, section = null }: { onDataChanged:
                   <strong>Run Tally on one computer at a time.</strong> If this folder is synced (Dropbox, OneDrive,
                   iCloud Drive), close Tally here and let syncing finish before opening it on another device.
                 </p>
+              </div>
+
+              <div className="setting">
+                <div>
+                  <p className="setting-name">Change data folder</p>
+                  <p className="muted small">
+                    Switch to another Tally data folder, such as one synced from your other computer, or start a new one.
+                    Your current data stays where it is.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  data-testid="change-folder"
+                  disabled={!!busy}
+                  onClick={() =>
+                    run('switch-pick', async () => {
+                      const picked = await api('data:pickSwitch')
+                      if (picked) setSwitchTo(picked)
+                    })
+                  }
+                >
+                  Change…
+                </button>
               </div>
 
               <div className="setting">
@@ -285,6 +310,74 @@ export function SettingsPage({ onDataChanged, section = null }: { onDataChanged:
       </Dialog>
 
       <Dialog
+        open={switchTo !== null}
+        onClose={() => setSwitchTo(null)}
+        title={
+          switchTo?.status === 'existing'
+            ? 'Use the data in this folder?'
+            : switchTo?.status === 'new'
+              ? 'Start with new, empty data here?'
+              : 'Tally can’t use this folder'
+        }
+        footer={
+          <>
+            <button type="button" className="btn btn-ghost" onClick={() => setSwitchTo(null)}>
+              Cancel
+            </button>
+            {switchTo && (switchTo.status === 'existing' || switchTo.status === 'new') && switchTo.dataDir !== info?.dataDir ? (
+              <button
+                type="button"
+                className="btn btn-primary"
+                data-testid="confirm-switch"
+                disabled={!!busy}
+                onClick={() =>
+                  run('switch', async () => {
+                    const r = await api('data:switch', { token: switchTo.token })
+                    setSwitchTo(null)
+                    toast(`Tally now uses ${r.dataDir}.`, 'good')
+                    onDataChanged()
+                    location.hash = '#/'
+                  })
+                }
+              >
+                {switchTo.status === 'existing' ? 'Use this data' : 'Start new data here'}
+              </button>
+            ) : null}
+          </>
+        }
+      >
+        {switchTo ? (
+          <div className="switch-folder" data-testid="switch-folder">
+            <p className="mono path">{switchTo.dataDir}</p>
+            {switchTo.dataDir === info?.dataDir ? (
+              <p>This is the data folder Tally is using now.</p>
+            ) : switchTo.status === 'existing' ? (
+              <>
+                {switchTo.summary ? (
+                  <p>
+                    It has {plural(switchTo.summary.modules, 'module')},{' '}
+                    {plural(switchTo.summary.quizzes, 'quiz', 'quizzes')} and {plural(switchTo.summary.attempts, 'attempt')}.
+                  </p>
+                ) : null}
+                <p className="muted">
+                  Tally switches to it. Your current data stays in <span className="mono">{info?.dataDir}</span>, untouched,
+                  and you can switch back with <strong>Change…</strong> at any time.
+                </p>
+              </>
+            ) : switchTo.status === 'new' ? (
+              <p className="muted">
+                This folder has no Tally data. Tally creates a new, empty data folder here and switches to it. Your current
+                data stays in <span className="mono">{info?.dataDir}</span>. To take your data with you instead, use{' '}
+                <strong>Move…</strong>.
+              </p>
+            ) : (
+              <ErrorNote>{switchTo.detail ?? 'Tally cannot use this folder.'}</ErrorNote>
+            )}
+          </div>
+        ) : null}
+      </Dialog>
+
+      <Dialog
         open={restore !== null}
         onClose={() => setRestore(null)}
         title="Restore from this file?"
@@ -332,12 +425,86 @@ export function SettingsPage({ onDataChanged, section = null }: { onDataChanged:
   )
 }
 
+function InAppUpdate({
+  progress,
+  onStart,
+  onInstall
+}: {
+  progress: UpdateProgress | null
+  onStart: () => void
+  onInstall: () => void
+}) {
+  const state = progress?.state ?? 'idle'
+  if (state === 'ready') {
+    return (
+      <div className="update-inapp" role="status">
+        <p>
+          Tally <span className="num">{progress?.version}</span> is downloaded and checked. Restart to finish: Tally closes, installs it
+          and opens again. Your data is backed up first. If you just close Tally, it installs then instead.
+        </p>
+        <button type="button" className="btn btn-primary" onClick={onInstall} data-testid="install-update">
+          <Icon name="retry" size={16} /> Restart and update
+        </button>
+      </div>
+    )
+  }
+  if (state === 'downloading') {
+    const pct = Math.round(progress?.percent ?? 0)
+    return (
+      <div className="update-inapp" role="status" aria-live="polite">
+        <p>Downloading the update{progress?.version ? <> (<span className="num">{progress.version}</span>)</> : null}…</p>
+        <div className="update-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+          <span style={{ width: `${pct}%` }} />
+        </div>
+        <p className="faint small num">{pct}%</p>
+      </div>
+    )
+  }
+  return (
+    <div className="update-inapp">
+      {state === 'error' && progress?.error ? <ErrorNote>{progress.error}</ErrorNote> : null}
+      {state === 'idle' && progress?.error ? <p className="muted small">{progress.error}</p> : null}
+      <p className="muted small">Tally downloads the update, checks it, and installs it when you restart. No installer to run.</p>
+      <button type="button" className="btn btn-primary" onClick={onStart} data-testid="update-now">
+        <Icon name="download" size={16} /> {state === 'error' ? 'Try again' : 'Update now'}
+      </button>
+    </div>
+  )
+}
+
 export function UpdatePanel({ version }: { version: string }) {
   const [info, setInfo] = useState<UpdateInfo | null>(null)
   const [checking, setChecking] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const { data: auto, reload } = useLoad(() => api('updates:getAutoCheck'), [])
+  const [progress, setProgress] = useState<UpdateProgress | null>(null)
   const toast = useToast()
+
+  // While an update downloads, ask the main process how far it has got.
+  useEffect(() => {
+    if (progress?.state !== 'downloading') return
+    const t = window.setInterval(() => {
+      api('updates:progress')
+        .then(setProgress)
+        .catch(() => undefined)
+    }, 400)
+    return () => window.clearInterval(t)
+  }, [progress?.state])
+
+  // Coming back to Settings mid-download picks up where it was.
+  useEffect(() => {
+    api('updates:progress')
+      .then((p) => (p.state === 'idle' ? null : setProgress(p)))
+      .catch(() => undefined)
+  }, [])
+
+  const updateNow = async (): Promise<void> => {
+    try {
+      setProgress(await api('updates:download'))
+    } catch (e) {
+      toast(errorMessage(e), 'bad')
+    }
+  }
 
   const check = async (): Promise<void> => {
     setChecking(true)
@@ -373,16 +540,21 @@ export function UpdatePanel({ version }: { version: string }) {
               {info.publishedAt ? <span className="faint small"> · released {fmtDate(info.publishedAt)}</span> : null}
             </p>
             {info.notes ? <pre className="update-notes">{info.notes}</pre> : null}
+            {info.inApp ? (
+              <InAppUpdate progress={progress} onStart={updateNow} onInstall={() => void api('updates:install').catch((e: unknown) => toast(errorMessage(e), 'bad'))} />
+            ) : null}
+            {info.inApp && progress?.state !== 'error' ? null : (
             <ol className="update-steps">
               <li>Download the new version and close Tally.</li>
-              <li>Install it over this one: run the installer on Windows, replace the app in Applications on a Mac, or swap the AppImage on Linux.</li>
+              <li>Install it over this one: run the installer on Windows, or replace the app in Applications on a Mac.</li>
               <li>Open Tally. It backs up your data, updates it for the new version if needed, and carries on where you left off.</li>
             </ol>
+            )}
             <div className="row-actions">
               {info.download ? (
                 <button
                   type="button"
-                  className="btn btn-primary"
+                  className={info.inApp ? 'btn btn-ghost' : 'btn btn-primary'}
                   onClick={() => void api('updates:open', { url: info.download!.url }).catch((e: unknown) => toast(errorMessage(e), 'bad'))}
                 >
                   <Icon name="download" size={16} /> Download {info.download.name}{' '}

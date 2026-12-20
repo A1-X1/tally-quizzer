@@ -1,18 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MAX_CSV_BYTES } from '../../../shared/api'
-import type { GenerateResult, ImportPreview, ModuleRow } from '../../../shared/types'
+import type { CsvIssue, GenerateResult, ImportPreview, MarkingMode, ModuleRow, QuizAssets, QuizSettings } from '../../../shared/types'
 import { GenerateForm, type GenerateBase } from '../components/GenerateForm'
 import { ClaudeLogo } from '../components/Brand'
 import { MakeWithClaude } from '../components/Claude'
 import { api, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
 import { ModuleDialog, nextColour } from '../components/ModuleForm'
-import { QuestionPreview } from '../components/QuestionView'
-import { Empty, ErrorNote, Field, Loading, Swatch, useLoad, useToast } from '../components/ui'
+import { QuestionPreview, SCORING_HINT, SCORING_LABEL } from '../components/QuestionView'
+import { QuizAssetsProvider } from '../components/RichText'
+import { Empty, ErrorNote, Field, Loading, Swatch, Toggle, useLoad, useToast } from '../components/ui'
 import { fmtMarks, plural } from '../lib/format'
 import { go, href } from '../lib/router'
 
-type Loaded = { filename: string; text: string }
+type Loaded = { filename: string; text: string; assets?: QuizAssets; settings?: { name: string; text: string } | null }
 
 export function UploadPage({
   initialModule,
@@ -44,6 +45,8 @@ export function UploadPage({
   const [creating, setCreating] = useState(false)
   const [method, setMethod] = useState<'ai' | 'file' | 'claude' | null>(materialIds.length || quizId ? 'ai' : null)
   const [aiInfo, setAiInfo] = useState<GenerateResult | null>(null)
+  // Quiz settings chosen at import; only the ones touched are sent, so a new version keeps the rest.
+  const [importSettings, setImportSettings] = useState<Partial<QuizSettings>>({})
   const toast = useToast()
   const dropRef = useRef<HTMLDivElement>(null)
 
@@ -60,7 +63,7 @@ export function UploadPage({
     let live = true
     setBusy(true)
     setError(null)
-    api('import:preview', { moduleId, filename: file.filename, text: file.text })
+    api('import:preview', { moduleId, filename: file.filename, text: file.text, assets: file.assets, settings: file.settings ?? null })
       .then((p) => {
         if (!live) return
         setPreview(p)
@@ -82,8 +85,16 @@ export function UploadPage({
 
   const accept = async (f: File): Promise<void> => {
     setError(null)
+    if (/\.zip$/i.test(f.name)) {
+      try {
+        setFile(await api('import:openZip', { filename: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }))
+      } catch (e) {
+        setError(errorMessage(e))
+      }
+      return
+    }
     if (!/\.(csv|txt)$/i.test(f.name)) {
-      setError(`“${f.name}” is not a CSV file. Export your spreadsheet as CSV (UTF-8) and try again.`)
+      setError(`“${f.name}” is not a CSV or .zip file. Export your spreadsheet as CSV (UTF-8) and try again.`)
       return
     }
     if (f.size > MAX_CSV_BYTES) {
@@ -113,9 +124,12 @@ export function UploadPage({
         moduleId,
         filename: file.filename,
         text: file.text,
+        assets: file.assets,
         title,
         mode: asVersion ? 'version' : 'new',
         targetQuizId: asVersion ? titleMatch.quizId : null,
+        // The settings file's choices, then anything set here.
+        settings: { ...(preview.fileSettings ?? {}), ...importSettings },
         generation: aiInfo && file.filename === aiInfo.filename && file.text === aiInfo.csv ? aiInfo.generation : null
       })
       toast(
@@ -256,10 +270,16 @@ export function UploadPage({
                 {file ? (
                   <>
                     <span className="mono">{file.filename}</span>
-                    <span className="faint"> · {(new Blob([file.text]).size / 1024).toFixed(1)} KB</span>
+                    <span className="faint">
+                      {' '}
+                      · {(new Blob([file.text]).size / 1024).toFixed(1)} KB
+                      {file.assets && Object.keys(file.assets).length
+                        ? ` · ${Object.keys(file.assets).length} ${Object.keys(file.assets).length === 1 ? 'image' : 'images'}`
+                        : ''}
+                    </span>
                   </>
                 ) : (
-                  'Drag a CSV file here, or'
+                  'Drag a CSV file (or a .zip of a CSV and its images) here, or'
                 )}
               </p>
               <button type="button" className="btn btn-secondary" onClick={choose} disabled={!moduleId || busy} data-testid="choose-csv">
@@ -290,7 +310,9 @@ export function UploadPage({
               </div>
             ) : null}
             {busy && !preview ? <Loading label="Checking the file" /> : null}
+            {preview ? <SettingsFileNote preview={preview} /> : null}
             {preview && !preview.ok ? <ImportErrors preview={preview} /> : null}
+            {preview && preview.warnings.length ? <ImportWarnings warnings={preview.warnings} /> : null}
             {preview && preview.ok ? (
               <div className="import-ok">
                 <dl className="stat-strip">
@@ -310,6 +332,18 @@ export function UploadPage({
                     <dt>Select all that apply</dt>
                     <dd className="num">{preview.multiCount}</dd>
                   </div>
+                  {preview.shortCount ? (
+                    <div>
+                      <dt>Short answer</dt>
+                      <dd className="num">{preview.shortCount}</dd>
+                    </div>
+                  ) : null}
+                  {preview.matchCount ? (
+                    <div>
+                      <dt>Matching</dt>
+                      <dd className="num">{preview.matchCount}</dd>
+                    </div>
+                  ) : null}
                   {preview.writtenCount ? (
                     <div>
                       <dt>Written</dt>
@@ -374,6 +408,7 @@ export function UploadPage({
                         </label>
                       </fieldset>
                     ) : null}
+                    <ImportSettings value={importSettings} onChange={setImportSettings} newVersion={!!titleMatch && mode === 'version'} />
                     <div className="import-actions">
                       <button
                         type="button"
@@ -393,9 +428,11 @@ export function UploadPage({
 
                 <h3 className="mini-h">Sample questions</h3>
                 <div className="sample-list">
-                  {preview.sample.map((q) => (
-                    <QuestionPreview key={q.row} q={q} />
-                  ))}
+                  <QuizAssetsProvider assets={preview.assets}>
+                    {preview.sample.map((q) => (
+                      <QuestionPreview key={q.row} q={q} />
+                    ))}
+                  </QuizAssetsProvider>
                 </div>
               </div>
             ) : null}
@@ -417,6 +454,61 @@ export function UploadPage({
         />
       ) : null}
     </div>
+  )
+}
+
+/** The settings read from a file beside the CSV, if there was one. */
+function SettingsFileNote({ preview }: { preview: ImportPreview }) {
+  const file = preview.fileSettings
+  if (!preview.settingsFile) return null
+  const fileBits = file
+    ? [
+        file.scoring ? `scoring ${file.scoring}` : null,
+        file.timeLimitMinutes !== undefined ? (file.timeLimitMinutes ? `${file.timeLimitMinutes} minutes` : 'no time limit') : null,
+        file.warnUnanswered !== undefined ? (file.warnUnanswered ? 'warn about blanks' : 'no blank warning') : null,
+        file.showPace ? 'show pace' : null,
+        file.shuffleOptions === false ? 'answers in order' : null
+      ].filter(Boolean)
+    : []
+  return (
+    <p className="small muted" data-testid="settings-file">
+      <Icon name="file" size={14} /> Settings from <span className="mono">{preview.settingsFile}</span>
+      {fileBits.length ? `: ${fileBits.join(', ')}.` : '.'}
+    </p>
+  )
+}
+
+/** Worth knowing before saving, but no reason to refuse the file. */
+function ImportWarnings({ warnings }: { warnings: CsvIssue[] }) {
+  return (
+    <details className="import-warnings" data-testid="import-warnings" open={warnings.length <= 3}>
+      <summary>
+        <Icon name="warning" size={16} /> {plural(warnings.length, 'warning')}: the file can still be saved.
+      </summary>
+      <div className="table-wrap">
+        <table className="table table-dense">
+          <caption className="sr-only">Warnings</caption>
+          <thead>
+            <tr>
+              <th scope="col" className="num-col">Row</th>
+              <th scope="col">Column</th>
+              <th scope="col">Note</th>
+              <th scope="col">What to do</th>
+            </tr>
+          </thead>
+          <tbody>
+            {warnings.map((e, i) => (
+              <tr key={i}>
+                <td className="num-col num">{e.row ?? '—'}</td>
+                <td className="mono">{e.column ?? '—'}</td>
+                <td>{e.message}</td>
+                <td className="muted">{e.fix}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </details>
   )
 }
 
@@ -454,5 +546,67 @@ function ImportErrors({ preview }: { preview: ImportPreview }) {
         Row numbers match your spreadsheet: the header is row 1. Fix the file, save it as CSV, and choose it again.
       </p>
     </div>
+  )
+}
+
+/** Optional quiz settings at import: scoring, an exam time limit and whether answers may move. */
+function ImportSettings({
+  value,
+  onChange,
+  newVersion
+}: {
+  value: Partial<QuizSettings>
+  onChange: (v: Partial<QuizSettings>) => void
+  newVersion: boolean
+}) {
+  const scoring = value.scoring ?? null
+  return (
+    <details className="import-settings" data-testid="import-settings">
+      <summary>Quiz settings (optional)</summary>
+      <p className="muted small">
+        {newVersion ? 'Leave these alone to keep the quiz’s current settings. ' : ''}You can change them later in Quiz settings.
+      </p>
+      <div className="import-settings-grid">
+        <Field label="Scoring" hint={scoring ? SCORING_HINT[scoring] : 'All or nothing unless a question says otherwise.'} htmlFor="imp-scoring">
+          <select
+            id="imp-scoring"
+            className="input"
+            value={scoring ?? ''}
+            onChange={(e) => {
+              const { scoring: _drop, ...rest } = value
+              onChange(e.target.value === '' ? rest : { ...rest, scoring: e.target.value as MarkingMode })
+            }}
+          >
+            <option value="">{newVersion ? 'Keep as it is' : 'All or nothing (default)'}</option>
+            {(['strict', 'moodle', 'custom', 'partial'] as const).map((m) => (
+              <option key={m} value={m}>
+                {SCORING_LABEL[m]}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Exam time limit" hint="Minutes; leave empty for none." htmlFor="imp-limit">
+          <input
+            id="imp-limit"
+            type="number"
+            className="input input-num mono"
+            min={1}
+            max={600}
+            placeholder="None"
+            value={value.timeLimitMinutes ?? ''}
+            onChange={(e) => {
+              const n = Math.round(Number(e.target.value))
+              onChange({ ...value, timeLimitMinutes: e.target.value === '' || !n ? null : Math.max(1, Math.min(600, n)) })
+            }}
+          />
+        </Field>
+      </div>
+      <Toggle
+        checked={value.shuffleOptions === false}
+        onChange={(x) => onChange({ ...value, shuffleOptions: !x })}
+        label="Keep answers in the CSV’s order"
+        description="Never shuffle this quiz’s answers. Pinned answers stay put either way."
+      />
+    </details>
   )
 }

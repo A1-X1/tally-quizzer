@@ -13,6 +13,7 @@ import { ClaudeLogo } from "./Brand";
 import { Icon } from "./Icon";
 import { markingPrompt } from "../../../shared/claudeMarking";
 import { QuestionPreview } from "./QuestionView";
+import { QuizAssetsProvider } from "./RichText";
 import { Dialog, ErrorNote, Toggle, useToast } from "./ui";
 
 /** Claude connection status, optionally re-checked every few seconds (while waiting for a connection). */
@@ -705,6 +706,7 @@ export function DraftsBanner({
             <p className="small muted">
               {plural(d.questionCount, "question")}
               {d.writtenCount ? `, ${d.writtenCount} written` : ""}
+              {d.imageCount ? `, ${plural(d.imageCount, "picture")}` : ""}
               {d.materials.length ? `, from ${d.materials.join(", ")}` : ""}.
               Added {inSentence(d.createdAt)}.
             </p>
@@ -835,8 +837,17 @@ function DraftReviewDialog({
             />
           </label>
           <p className="small muted">
-            {plural(p.questionCount, "question")}: {p.singleCount} choose one,{" "}
-            {p.multiCount} select all, {p.writtenCount} written.
+            {plural(p.questionCount, "question")}:{" "}
+            {[
+              `${p.singleCount} choose one`,
+              `${p.multiCount} select all`,
+              p.shortCount ? `${p.shortCount} short answer` : "",
+              p.matchCount ? `${p.matchCount} match` : "",
+              `${p.writtenCount} written`,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+            .{d.imageCount ? ` ${plural(d.imageCount, "picture")} drawn by ${d.source}.` : ""}
             {p.topics.length ? ` Topics: ${p.topics.join(", ")}.` : ""}
             {d.note ? ` Claude's note: ${d.note}` : ""}
           </p>
@@ -848,9 +859,11 @@ function DraftReviewDialog({
           ) : null}
           <h3 className="settings-sub">A few of the questions</h3>
           <div className="draft-sample">
-            {p.sample.map((q) => (
-              <QuestionPreview key={q.row} q={q} />
-            ))}
+            <QuizAssetsProvider assets={p.assets}>
+              {p.sample.map((q) => (
+                <QuestionPreview key={q.row} q={q} />
+              ))}
+            </QuizAssetsProvider>
           </div>
         </div>
       ) : null}

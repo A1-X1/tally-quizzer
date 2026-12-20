@@ -6,10 +6,14 @@ import { history, missedQuestions, topicStats, topicTime } from '../services/ana
 import { applyMarking, attemptsNeedingMarking, getResult, unmarkedWritten } from '../services/attempts'
 import { MARKING_POINT_RULES } from '../ai/mark'
 import { addMaterial, getMaterial, listMaterials } from '../services/materials'
-import { createDraft, listDrafts } from '../services/drafts'
+import { createDraft, listDrafts, validateDraft } from '../services/drafts'
 import { UserError } from '../services/rows'
 import { generatedToCsv } from '../ai/generate'
+import { MAX_SVG_BYTES, MAX_SVG_IMAGES, svgAssets } from '../csv/svg'
+import { MAX_CSV_BYTES } from '../../shared/api'
+import type { CsvIssue } from '../../shared/types'
 import { readPermissions } from './permissions'
+import { QUIZ_CSV_GUIDE } from './guides'
 
 /**
  * The tools Claude can call. Every tool reads or writes through the same services the app
@@ -82,7 +86,7 @@ function latestVersionId(db: DB, quizId: number): number {
 function quizQuestions(db: DB, quizId: number, withAnswers: boolean): unknown[] {
   const vid = latestVersionId(db, quizId)
   const qs = db
-    .prepare('SELECT id, position, prompt, type, marks, explanation, topic, model_answer, mark_scheme_json FROM questions WHERE quiz_version_id = ? ORDER BY position')
+    .prepare('SELECT id, position, prompt, type, marks, explanation, topic, model_answer, mark_scheme_json, answers_json, answer_rules, items_json, match_json, group_stem FROM questions WHERE quiz_version_id = ? ORDER BY position')
     .all(vid) as {
     id: number
     position: number
@@ -93,12 +97,27 @@ function quizQuestions(db: DB, quizId: number, withAnswers: boolean): unknown[] 
     topic: string | null
     model_answer: string | null
     mark_scheme_json: string | null
+    answers_json?: string | null
+    answer_rules?: string | null
+    items_json?: string | null
+    match_json?: string | null
+    group_stem?: string | null
   }[]
-  const opts = db.prepare('SELECT label, text, is_correct FROM options WHERE question_id = ? ORDER BY label')
+  const opts = db.prepare('SELECT label, text, is_correct FROM options WHERE question_id = ? ORDER BY length(label), label')
   return qs.map((q) => {
     const options = opts.all(q.id) as { label: string; text: string; is_correct: number }[]
     const base: Record<string, unknown> = { number: q.position, type: q.type, question: q.prompt, marks: q.marks, topic: q.topic }
-    if (q.type !== 'written') base.options = Object.fromEntries(options.map((o) => [o.label, o.text]))
+    const list = (json: string | null | undefined): unknown[] => {
+      try {
+        const v = JSON.parse(json ?? '[]') as unknown
+        return Array.isArray(v) ? v : []
+      } catch {
+        return []
+      }
+    }
+    if (q.group_stem) base.shared_stem = q.group_stem
+    if (q.type !== 'written' && q.type !== 'short') base.options = Object.fromEntries(options.map((o) => [o.label, o.text]))
+    if (q.type === 'match') base.items = list(q.items_json)
     if (withAnswers) {
       if (q.type === 'written') {
         base.model_answer = q.model_answer
@@ -107,6 +126,11 @@ function quizQuestions(db: DB, quizId: number, withAnswers: boolean): unknown[] 
         } catch {
           base.mark_scheme = []
         }
+      } else if (q.type === 'short') {
+        base.accepted_answers = list(q.answers_json)
+        if (q.answer_rules) base.answer_rules = q.answer_rules
+      } else if (q.type === 'match') {
+        base.matches = Object.fromEntries(list(q.match_json).map((l, i) => [String(i + 1), l]))
       } else {
         base.correct = options.filter((o) => o.is_correct).map((o) => o.label)
       }
@@ -220,7 +244,7 @@ export const TOOLS: ToolDef[] = [
       const quizzes = db
         .prepare(
           `SELECT q.id, q.title, m.name AS module FROM quizzes q JOIN modules m ON m.id = q.module_id
-           WHERE q.title LIKE @like ESCAPE '\\' AND (@moduleId IS NULL OR m.id = @moduleId) LIMIT 20`
+           WHERE q.kind = 'quiz' AND q.title LIKE @like ESCAPE '\\' AND (@moduleId IS NULL OR m.id = @moduleId) LIMIT 20`
         )
         .all({ like, moduleId })
       const questions = db
@@ -424,7 +448,7 @@ export const TOOLS: ToolDef[] = [
     name: 'create_quiz',
     title: 'Create a quiz (as a draft)',
     description:
-      "Save a quiz you wrote into a module. It arrives as a draft that the student reviews in Tally before it can be taken. Read the tally://guide/quiz-format resource first. Multiple-choice questions have exactly five options. Base questions on the student's materials when you were given them, and pass their ids in source_material_ids. If the quiz breaks a rule, nothing is saved and the problems are listed so you can fix them and call again.",
+      "Save a quiz you wrote into a module. It arrives as a draft that the student reviews in Tally before it can be taken. Read the tally://guide/quiz-format resource first. Multiple-choice questions have exactly five options. Base questions on the student's materials when you were given them, and pass their ids in source_material_ids. If the quiz breaks a rule, nothing is saved and the problems are listed so you can fix them and call again. For pictures, short answers, matching, questions that share a passage or code, or a different number of options, use create_quiz_from_csv instead.",
     input: z.object({
       module: moduleRef,
       title: z.string().min(1).max(200),
@@ -454,6 +478,76 @@ export const TOOLS: ToolDef[] = [
         module: m.name,
         title: d.title,
         questions: d.questionCount,
+        next_step: `Tell the student the draft is waiting in ${m.name} in Tally, where they can review and add it.`
+      }
+    }
+  },
+  {
+    name: 'get_quiz_csv_guide',
+    title: 'How to write a quiz as CSV, with pictures',
+    description: 'The rules and an example for create_quiz_from_csv: the CSV columns, every question type, and drawing pictures as SVG. Read it before calling create_quiz_from_csv.',
+    input: z.object({}),
+    needs: null,
+    readOnly: true,
+    run: () => QUIZ_CSV_GUIDE
+  },
+  {
+    name: 'create_quiz_from_csv',
+    title: 'Create a quiz from CSV, with pictures (as a draft)',
+    description:
+      "Save a quiz written as Tally CSV into a module, with the SVG drawings its questions show. It can use every question type (single, multi, short, match, written), groups of questions sharing a passage, code or picture, and two or more options. Call get_quiz_csv_guide first. It arrives as a draft that the student reviews in Tally before it can be taken. If anything breaks a rule, nothing is saved and every problem is listed so you can fix them and call again.",
+    input: z.object({
+      module: moduleRef,
+      title: z.string().min(1).max(200),
+      csv: z.string().min(1).max(MAX_CSV_BYTES).describe('The whole quiz as CSV: the header row, then one row per question.'),
+      images: z
+        .array(
+          z.object({
+            path: z.string().min(1).max(200).describe('The path the CSV uses for this picture, e.g. images/graph.svg.'),
+            svg: z.string().min(1).max(MAX_SVG_BYTES).describe('The complete, self-contained SVG drawing, from <svg to </svg>.')
+          })
+        )
+        .max(MAX_SVG_IMAGES)
+        .optional()
+        .describe('Every picture the CSV refers to by path, drawn as SVG.'),
+      source_material_ids: z.array(z.number().int().positive()).max(30).optional().describe('Ids of the module materials the questions were written from.'),
+      note: z.string().max(500).optional().describe('A short note for the student, e.g. what the quiz covers.')
+    }),
+    needs: 'createQuiz',
+    readOnly: false,
+    run: ({ db, client }, a) => {
+      const m = resolveModule(db, a.module)
+      const images = (a.images as { path: string; svg: string }[] | undefined) ?? []
+      const { assets, problems } = svgAssets(images)
+      const csv = String(a.csv)
+      const v = validateDraft(db, m.id, csv, assets)
+      const issue = (e: CsvIssue): string => `${e.row ? `CSV row ${e.row}` : 'The CSV'}${e.column ? ` (${e.column})` : ''}: ${e.message} ${e.fix}`.trim()
+      const all = [...problems, ...v.errors.map(issue)]
+      if (all.length) {
+        const shown = all.slice(0, 40)
+        throw new ToolError(
+          `Nothing was saved. Fix these problems and call create_quiz_from_csv again:\n${shown.map((n) => `- ${n}`).join('\n')}${all.length > shown.length ? `\n…and ${all.length - shown.length} more.` : ''}`
+        )
+      }
+      const d = createDraft(db, {
+        moduleId: m.id,
+        title: String(a.title),
+        csv,
+        source: client,
+        materialIds: (a.source_material_ids as number[] | undefined) ?? [],
+        note: (a.note as string | undefined) ?? null,
+        assets
+      })
+      const unused = Object.keys(assets).filter((p) => !v.imagePaths.includes(p))
+      return {
+        saved_as_draft: true,
+        draft_id: d.id,
+        module: m.name,
+        title: d.title,
+        questions: d.questionCount,
+        pictures: d.imageCount,
+        ...(v.warnings.length ? { warnings: v.warnings.slice(0, 10).map(issue) } : {}),
+        ...(unused.length ? { unused_images: unused } : {}),
         next_step: `Tell the student the draft is waiting in ${m.name} in Tally, where they can review and add it.`
       }
     }
@@ -604,7 +698,8 @@ export async function callTool(ctx: ToolContext, name: string, rawArgs: unknown)
   }
   try {
     const out = await tool.run(ctx, parsed.data as Record<string, unknown>)
-    return { text: JSON.stringify(out, null, 1), isError: false }
+    // Plain text (a guide) is sent as it is; everything else as JSON.
+    return { text: typeof out === 'string' ? out : JSON.stringify(out, null, 1), isError: false }
   } catch (e) {
     if (e instanceof ToolError || e instanceof UserError) return { text: e.message, isError: true }
     return { text: `Tally could not do that: ${e instanceof Error ? e.message : String(e)}`, isError: true }

@@ -12,6 +12,8 @@ const SECTIONS = [
   { id: 'csv', label: 'CSV columns' },
   { id: 'files', label: 'Template and sample' },
   { id: 'errors', label: 'Import errors' },
+  { id: 'settings', label: 'Quiz settings files' },
+  { id: 'study', label: 'Sets, review and export' },
   { id: 'ai', label: 'Create quizzes with AI' },
   { id: 'data', label: 'Data and devices' }
 ]
@@ -48,14 +50,91 @@ const MULTI_EXAMPLE: ParsedQuestion = {
   ]
 }
 
+const MARKS_EXAMPLE: ParsedQuestion = {
+  row: 4,
+  prompt: 'Which of these are prime? Each right tick earns 5 marks and each wrong tick loses 5.',
+  type: 'multi',
+  marks: 10,
+  topic: 'Number theory',
+  explanation: '2 and 11 are prime; $9 = 3^2$ and $15 = 3 \\times 5$.',
+  options: [
+    { label: 'A', text: '2', isCorrect: true, marks: 5 },
+    { label: 'B', text: '9', isCorrect: false, marks: -5 },
+    { label: 'C', text: '11', isCorrect: true, marks: 5 },
+    { label: 'D', text: '15', isCorrect: false, marks: -5 }
+  ]
+}
+
+const SHORT_EXAMPLE: ParsedQuestion = {
+  row: 5,
+  prompt: 'How many subsets does a set with 4 elements have?',
+  type: 'short',
+  marks: 1,
+  topic: 'Sets',
+  explanation: 'Each element is in or out: $2^4 = 16$.',
+  answers: ['16'],
+  options: []
+}
+
 const COLUMNS: { name: string; required: boolean; rule: string }[] = [
-  { name: 'question', required: true, rule: 'The question text. Maths in $…$, code in backticks.' },
-  { name: 'option_a … option_e', required: true, rule: 'Five options. All must be filled in and different from each other.' },
-  { name: 'type', required: true, rule: 'single (one correct answer, radio buttons), multi (one or more, tick boxes) or written (a typed answer).' },
-  { name: 'correct', required: true, rule: 'The correct letters, separated by semicolons: C, or A;C;E. Case does not matter.' },
-  { name: 'marks', required: false, rule: 'A positive number such as 1, 2 or 0.5. Empty means 1.' },
+  {
+    name: 'id',
+    required: false,
+    rule: 'A name for the question that stays the same when you edit it, such as logic-2023-q7; unique in the file. History follows a question by its id across versions and quizzes. Without one, Tally makes one from the text and warns.'
+  },
+  { name: 'question', required: true, rule: 'The question text, in Markdown: tables, lists, code, images and line breaks. Maths in $…$.' },
+  {
+    name: 'option_a, option_b, …',
+    required: false,
+    rule: 'The options: at least two for single and multi. Add option_f, option_g, … for more than five. Empty options at the end are fine; an empty option before a filled one is not. Options must differ.'
+  },
+  {
+    name: 'type',
+    required: true,
+    rule: 'single (one correct answer), multi (one or more), short (a short typed answer, marked automatically), match (match each item to an option) or written (a typed answer marked against a mark scheme).'
+  },
+  {
+    name: 'correct',
+    required: true,
+    rule: 'single and multi: the correct letters, separated by semicolons: C, or A;C;E. short: every accepted answer, separated by semicolons: 0.5;1/2, each with optional rules such as 73.5 ns tol=0.05 or B2 base=16. match: item:letter pairs, 1:B;2:A. written: empty.'
+  },
+  { name: 'marks', required: false, rule: 'A positive number such as 1, 2 or 0.5. Empty means 1, or with option_marks the most the question can score.' },
   { name: 'explanation', required: false, rule: 'Shown after the question is marked. Say why the answer is right.' },
-  { name: 'topic', required: false, rule: 'A short subtopic name, used for the per-topic breakdown.' },
+  { name: 'topic', required: false, rule: 'A short subtopic name, used for the per-topic breakdown and for picking practice sets.' },
+  { name: 'source', required: false, rule: 'Where the question comes from, such as 2023 paper Q4. Shown in review; sets can be drawn from chosen sources.' },
+  { name: 'traps', required: false, rule: 'The mistakes the question is built to catch, separated by semicolons: off-by-one;sign error. Wrong answers list them under Traps fallen for.' },
+  { name: 'image', required: false, rule: 'An image above the question: a web address, or a path relative to the CSV such as images/fig1.png (import a .zip of the CSV and its images).' },
+  {
+    name: 'option_marks',
+    required: false,
+    rule: 'Marks per option, in order, separated by semicolons: 5;5;-5;-5. The score is the sum for the ticked options, never below 0 or above marks.'
+  },
+  {
+    name: 'scoring',
+    required: false,
+    rule: 'This question’s scoring, overriding the quiz’s: all_or_nothing (exactly right or 0), partial (Moodle-style: + marks ÷ right options per right tick, − marks ÷ wrong options per wrong tick, never below 0) or custom (option_marks).'
+  },
+  {
+    name: 'group, group_stem',
+    required: false,
+    rule: 'Rows with the same group share a stem (text, a table or an image), given in group_stem on the first row. A group’s rows must be next to each other; shuffling keeps them together.'
+  },
+  {
+    name: 'option_feedback',
+    required: false,
+    rule: 'One comment per option, separated by semicolons, shown after answering: Yes;;No. Write \\; for a semicolon inside a comment.'
+  },
+  {
+    name: 'pin',
+    required: false,
+    rule: 'Options that never move when answers are shuffled: E or D;E. “None of the other answers” and options that name other options are pinned automatically.'
+  },
+  {
+    name: 'answer_rules',
+    required: false,
+    rule: 'Short answers: rules for all accepted answers: tol=0.05, tol=1%, unit=ns, base=16, zeros=keep, logic.'
+  },
+  { name: 'items', required: false, rule: 'Matching questions: the items to match, separated by semicolons. Each is matched to one of the options.' },
   { name: 'model_answer', required: false, rule: 'Written questions only: a full-mark answer, shown after marking.' },
   {
     name: 'mark_scheme',
@@ -78,7 +157,17 @@ const ERRORS: { problem: string; fix: string }[] = [
     fix: 'Use semicolons between letters: A;C.'
   },
   { problem: 'Option D is the same as option B.', fix: 'Every option in a question must be different. Replace one.' },
-  { problem: 'Option E is empty.', fix: 'All five options are required. Add a plausible wrong answer.' },
+  { problem: 'Option C is empty, but option D after it is filled in.', fix: 'Fill in option C, or move the later options up so there are no gaps.' },
+  { problem: '"D" points to option D, which is empty.', fix: 'Point correct at a filled-in option, or fill in option D.' },
+  { problem: '"5;5;-5" gives 3 marks, but the question has 4 options.', fix: 'Give one number per option in option_marks, in order A to D.' },
+  { problem: 'The image "images/fig1.png" is a file next to the CSV, but this import has no images with it.', fix: 'Import a .zip of the CSV and its images folder, or use Choose a file on the CSV.' },
+  { problem: '"0.5;1;2" gives 3 entries, but the question has 4 options.', fix: 'In option_feedback, give one entry per option; leave one empty as ;; and write \\; for a semicolon inside an entry.' },
+  { problem: 'Custom scoring needs per-option marks.', fix: 'Fill in option_marks, or set scoring to all_or_nothing or partial.' },
+  { problem: 'No match is given for item 3.', fix: 'In a match question, correct needs one item:letter pair for every item: 1:B;2:A;3:C.' },
+  { problem: 'Group "trace1" continues here, but its earlier rows end at row 4.', fix: 'Keep a group’s rows next to each other, or give the later rows another group name.' },
+  { problem: '"tol=five" needs a number such as tol=0.05, or a percentage such as tol=1%.', fix: 'Write the tolerance as a number or a percentage after tol=.' },
+  { problem: 'The id "q7" is already used on row 4.', fix: 'Give every question its own id, or leave the id empty to have one made from the text.' },
+  { problem: 'exam.json: "time_limit" must be a number of minutes from 1 to 600.', fix: 'Fix the settings file next to the CSV; its problems are listed by key.' },
   {
     problem: 'The required column "correct" is missing.',
     fix: 'Check the header row is exactly the one in the template, spelled the same way.'
@@ -168,8 +257,8 @@ export function HelpPage({ section }: { section: string | null }) {
           <section id="help-csv" className="help-section" aria-labelledby="h-csv">
             <h2 id="h-csv">CSV columns</h2>
             <p className="muted">
-              One question per row, below a header row. Every question has exactly five options. Columns can be in any
-              order.
+              One question per row, below a header row. Multiple-choice questions have two or more options; short
+              answers have none. Columns can be in any order, and CSVs from earlier versions still work.
             </p>
             <table className="table col-table">
               <caption className="sr-only">CSV columns</caption>
@@ -205,7 +294,29 @@ export function HelpPage({ section }: { section: string | null }) {
                 </pre>
                 <QuestionPreview q={MULTI_EXAMPLE} />
               </div>
+              <div>
+                <h3 className="mini-h">Marks per option (option_marks)</h3>
+                <pre className="csv-raw">
+                  <code>{`...,2,9,11,15,,multi,A;C,10,...,5;-5;5;-5`}</code>
+                </pre>
+                <QuestionPreview q={MARKS_EXAMPLE} />
+              </div>
+              <div>
+                <h3 className="mini-h">Short answer</h3>
+                <pre className="csv-raw">
+                  <code>{`"How many subsets does a set with 4 elements have?",,,,,,short,16,1,...`}</code>
+                </pre>
+                <QuestionPreview q={SHORT_EXAMPLE} />
+                <p className="muted small">
+                  Case and surrounding spaces are ignored; numbers are compared as numbers, so 0.50 matches 0.5.
+                  Separate several accepted answers with semicolons.
+                </p>
+              </div>
             </div>
+            <p className="muted small">
+              Images: write a web address, or a path relative to the CSV and import a .zip that holds the CSV and its
+              images folder. Markdown images such as <code>![tree](images/tree.png)</code> work in questions and options.
+            </p>
           </section>
 
           <section id="help-files" className="help-section" aria-labelledby="h-files">
@@ -214,7 +325,7 @@ export function HelpPage({ section }: { section: string | null }) {
               <div className="file-row">
                 <div>
                   <p className="file-name mono">tally-template.csv</p>
-                  <p className="muted small">The header and the two example questions above. Replace them with your own.</p>
+                  <p className="muted small">The header and the example questions above. Replace them with your own; delete any optional columns you do not need.</p>
                 </div>
                 <button type="button" className="btn btn-secondary" onClick={() => save('template')}>
                   <Icon name="download" size={16} /> Save template
@@ -257,6 +368,41 @@ export function HelpPage({ section }: { section: string | null }) {
             </table>
           </section>
 
+          <section id="help-settings" className="help-section" aria-labelledby="h-settings">
+            <h2 id="h-settings">Quiz settings files</h2>
+            <p>
+              A quiz can bring its own settings in a JSON file named <span className="mono">&lt;name&gt;.tally.json</span>,{' '}
+              <span className="mono">&lt;name&gt;.json</span> or <span className="mono">tally.json</span>, beside the CSV or in the same .zip, e.g.{' '}
+              <span className="mono">{'{ "scoring": "partial", "time_limit": 120, "show_pace": true }'}</span>. Keys: scoring, time_limit, time_warning,
+              shuffle_options, warn_unanswered, show_pace. You can change any of them later in the quiz’s settings.
+            </p>
+          </section>
+
+          <section id="help-study" className="help-section" aria-labelledby="h-study">
+            <h2 id="h-study">Practice sets, review and export</h2>
+            <ul className="help-list">
+              <li>
+                <strong>Generate a set</strong> on a module page draws N questions from all its quizzes, optionally by topic, source or trap and weighted to
+                your weak topics. Questions sharing a stem stay together.
+              </li>
+              <li>
+                <strong>Redo my mistakes</strong> asks every question whose latest answer was wrong or partly wrong.
+              </li>
+              <li>
+                <strong>Review due</strong> is spaced repetition: right answers come back after 1, 3, 7, 14, 30 and 60 days; a wrong answer brings the
+                question back at once.
+              </li>
+              <li>
+                <strong>Pace</strong>: with a time limit, results compare your time per question and per topic with the target: the time limit spread
+                over the questions (2 h for 10 questions is 12 minutes each). Turn on “Show whether I’m on pace” for a note by the clock.
+              </li>
+              <li>
+                <strong>Export</strong> an attempt from its results, or every answer from History, as CSV or JSON: question id, topic, traps, source, your
+                answer, the right answer, score, time and date.
+              </li>
+            </ul>
+          </section>
+
           <section id="help-ai" className="help-section help-ai" aria-labelledby="h-ai">
             <div className="ai-head">
               <div>
@@ -270,7 +416,8 @@ export function HelpPage({ section }: { section: string | null }) {
                 <p className="muted">
                   Connect Claude Desktop or Claude Code once in <a href={href({ name: 'settings' })}>Settings → Claude</a>. It
                   uses your Claude plan, with no key. Ask Claude to make a quiz from a module’s materials and it arrives in
-                  the module as a draft for you to review. On a result, <strong>Mark with Claude</strong> marks written
+                  the module as a draft for you to review. It can draw diagrams for questions and use every question
+                  type. On a result, <strong>Mark with Claude</strong> marks written
                   answers against their mark schemes. Claude can also find your weak topics and go through questions you
                   missed.
                 </p>
@@ -323,8 +470,11 @@ export function HelpPage({ section }: { section: string | null }) {
               </dd>
               <dt>Updating Tally</dt>
               <dd>
-                Use <em>Check for updates</em> in <a href={href({ name: 'settings' })}>Settings</a>, then install the new
-                version over this one. Installing never touches your data folder. The first time the new version opens
+                Use <em>Check for updates</em> in <a href={href({ name: 'settings' })}>Settings</a>, then choose{' '}
+                <em>Update now</em> and <em>Restart and update</em>: Tally installs the new version itself, on Windows and
+                on a Mac. If it can&apos;t (say, on a Mac where Tally isn&apos;t in Applications), download the new version
+                and install it over this one. Updating never touches your
+                data folder. The first time the new version opens
                 your data it saves a pre-upgrade backup, then updates the data if needed; if anything goes wrong, the
                 backup is put back.
               </dd>

@@ -18,7 +18,13 @@ const gunzip = promisify(zlib.gunzip)
  * The sync engine. Each computer keeps its own live database and never shares it. Syncing
  * moves complete, verified copies ("snapshots") through a shared folder:
  *
- *   state.json                 which snapshot is current, and the line of snapshots before it
+ *   state-<device id>.json     the snapshot each computer last saved, and the line of snapshots
+ *                              before it. Each computer writes only its own, so two computers
+ *                              saving at once (or a sync app slow to pass a file on) can never
+ *                              hide one's save from the other. The current snapshot is the
+ *                              newest that no other one follows on from.
+ *   state.json                 the same, as written by Tally 1.7.0 and earlier, still read and
+ *                              written so those versions keep syncing
  *   snapshot-<rev>.sqlite.gz   a copy of the data, without this computer's settings
  *   device-<id>.json           each computer and when it last synced
  *   material-<sha256>          study files, when the person chooses to sync them
@@ -137,8 +143,51 @@ function parseHead(buf: Buffer | null): Head | null {
   }
 }
 
+const STATE_NAME = /^state(-[A-Za-z0-9-]+)?\.json$/
+export const deviceStateName = (id: string): string => `state-${id}.json`
+
+/** Every saved state in the folder: one per computer, and the shared one older versions write. */
+export async function readHeads(store: RemoteStore): Promise<Head[]> {
+  const names = new Set([STATE_FILE, ...(await store.list()).map((f) => f.name).filter((n) => STATE_NAME.test(n))])
+  const out = new Map<string, Head>()
+  for (const name of names) {
+    const h = parseHead(await store.read(name))
+    if (h && !out.has(h.rev)) out.set(h.rev, h)
+  }
+  return [...out.values()]
+}
+
+/** No modules and no attempts: nothing anyone would want to keep. */
+export const isBlank = (c: { modules: number; attempts: number } | null | undefined): boolean => !!c && c.modules === 0 && c.attempts === 0
+
+/**
+ * The current snapshot: of the saves that no other save follows on from, the newest one with
+ * something in it. An empty save (from a computer that saved before it had any data) never
+ * hides one with data, whatever their times. A save that diverged from the current one is
+ * found by the computer that made it, which then fills in, saves after it, or asks.
+ */
+export function pickHead(heads: Head[]): Head | null {
+  const tips = heads.filter((h) => !heads.some((o) => o.rev !== h.rev && o.lineage.includes(h.rev)))
+  return (
+    tips.sort(
+      (a, b) => Number(isBlank(a.counts)) - Number(isBlank(b.counts)) || b.savedAt.localeCompare(a.savedAt) || b.rev.localeCompare(a.rev)
+    )[0] ?? null
+  )
+}
+
+/**
+ * When this computer and the folder disagree, what can be done without asking: fill an empty
+ * computer from the folder (unless something was deleted here, which the person may mean),
+ * or save over an empty copy in the folder. Null means ask.
+ */
+export function settleWithoutAsking(kind: 'join' | 'diverged', here: DataSummary, deletedHere: boolean, there: Head): 'pull' | 'push' | null {
+  if (isBlank(here) && (kind === 'join' || !deletedHere)) return 'pull'
+  if (isBlank(there.counts)) return 'push'
+  return null
+}
+
 export async function readHead(store: RemoteStore): Promise<Head | null> {
-  return parseHead(await store.read(STATE_FILE))
+  return pickHead(await readHeads(store))
 }
 
 export function assess(head: Head | null, base: Base, clock: number): Assessment {
@@ -224,8 +273,15 @@ export class SyncEngine {
   }
 
   async check(base: Base): Promise<Assessment> {
-    const head = await readHead(this.o.store)
-    return assess(head, base, readClock(this.o.db()))
+    const heads = await readHeads(this.o.store)
+    // Saved by Tally 1.7.0 or earlier on this computer: give it this computer's own state file,
+    // so the other computers see it even if the shared file reaches them as someone else's.
+    const mine = deviceStateName(this.o.device.id)
+    if (!(await this.o.store.read(mine))) {
+      const legacy = parseHead(await this.o.store.read(STATE_FILE))
+      if (legacy && legacy.device.id === this.o.device.id) await this.o.store.write(mine, Buffer.from(JSON.stringify(legacy, null, 2)))
+    }
+    return assess(pickHead(heads), base, readClock(this.o.db()))
   }
 
   /**
@@ -274,7 +330,9 @@ export class SyncEngine {
       lineage: [...(parent?.lineage ?? []), rev].slice(-LINEAGE_LIMIT),
       history: [entry, ...(parent?.history ?? [])].slice(0, HISTORY_LIMIT)
     }
-    await store.write(STATE_FILE, Buffer.from(JSON.stringify(head, null, 2)))
+    const json = Buffer.from(JSON.stringify(head, null, 2))
+    await store.write(deviceStateName(device.id), json)
+    await store.write(STATE_FILE, json)
     await this.recordDevice()
     await this.prune(head).catch(() => undefined)
     return { head, base: { rev, clock } }
@@ -390,7 +448,12 @@ export class SyncEngine {
 
   /** Remove snapshots beyond the kept copies, and study files nothing uses. */
   async prune(head: Head): Promise<void> {
-    const keep = new Set([head.snapshot, ...head.history.slice(0, Math.max(1, this.o.keepCopies + 1)).map((h) => h.snapshot)])
+    // Keep what any computer's saved state still points at, not only the current one.
+    const keep = new Set<string>()
+    for (const h of [head, ...(await readHeads(this.o.store))]) {
+      keep.add(h.snapshot)
+      for (const e of h.history.slice(0, Math.max(1, this.o.keepCopies + 1))) keep.add(e.snapshot)
+    }
     const files = await this.o.store.list()
     const hourAgo = Date.now() - 60 * 60_000
     const old = (f: RemoteFile): boolean => Date.parse(f.modifiedAt) < hourAgo

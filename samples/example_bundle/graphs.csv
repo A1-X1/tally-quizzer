@@ -1,0 +1,3 @@
+question,option_a,option_b,option_c,type,correct,marks,explanation,topic,image
+"The graph above has 5 vertices and 4 edges. Is it a tree?",Yes,No,,single,A,1,"It is connected and has $n - 1 = 4$ edges, so it is a tree.",Graphs,images/graph.svg
+"Which drawing is a tree?",![a tree](images/tree.svg),![a 5-cycle](images/cycle.svg),Neither,single,A,1,"A tree has no cycles; drawing B is the cycle $C_5$.",Graphs,

@@ -13,8 +13,8 @@ export class UserError extends Error {
 export const ATTEMPT_SELECT = `
   SELECT a.id, a.quiz_id, q.title AS quiz_title, m.id AS module_id, m.name AS module_name,
          m.colour AS module_colour, v.version_no, a.attempt_number, a.is_practice, a.status,
-         a.marking_mode, a.started_at, a.submitted_at, a.duration_seconds, a.marks_awarded,
-         a.marks_available, a.percentage,
+         COALESCE(json_extract(a.settings_json, '$.marking'), a.marking_mode) AS marking_mode, a.started_at, a.submitted_at, a.duration_seconds, a.marks_awarded,
+         a.marks_available, a.percentage, q.kind AS quiz_kind, json_extract(a.settings_json, '$.set.label') AS set_label,
          (SELECT COUNT(*) FROM responses r WHERE r.attempt_id = a.id) AS question_count
   FROM attempts a
   JOIN quizzes q ON q.id = a.quiz_id
@@ -41,13 +41,16 @@ export interface RawAttemptRow {
   marks_available: number
   percentage: number | null
   question_count: number
+  quiz_kind: string
+  set_label: string | null
 }
 
 export function mapAttempt(r: RawAttemptRow): AttemptListRow {
   return {
     id: r.id,
     quizId: r.quiz_id,
-    quizTitle: r.quiz_title,
+    // A practice set is named for what it holds, not the hidden quiz that keeps sets.
+    quizTitle: r.quiz_kind === 'bank' ? (r.set_label ?? 'Practice set') : r.quiz_title,
     moduleId: r.module_id,
     moduleName: r.module_name,
     moduleColour: r.module_colour as ModuleColour,
@@ -62,7 +65,9 @@ export function mapAttempt(r: RawAttemptRow): AttemptListRow {
     marksAwarded: r.marks_awarded,
     marksAvailable: r.marks_available,
     percentage: r.percentage,
-    questionCount: r.question_count
+    questionCount: r.question_count,
+    quizKind: r.quiz_kind === 'bank' ? 'bank' : 'quiz',
+    setLabel: r.set_label ?? null
   }
 }
 

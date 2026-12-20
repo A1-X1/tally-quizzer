@@ -5,6 +5,8 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { Channel, IpcEnvelope, Req, Res } from '../shared/api'
 import { MAX_CSV_BYTES, RELEASES_URL } from '../shared/api'
+import { MAX_ASSET_BYTES, MAX_IMAGE_BYTES } from '../shared/assets'
+import { MAX_ZIP_BYTES, readCsvWithImages, unpackQuizZip } from './csv/bundle'
 import { MODULE_COLOURS, type HistoryFilter, type ImportResult, type MaterialRow } from '../shared/types'
 import {
   adopt,
@@ -34,6 +36,9 @@ import {
 } from './storage'
 import * as modules from './services/modules'
 import * as quizzes from './services/quizzes'
+import { setModuleSettings, setQuizSettings } from './services/quizSettings'
+import * as study from './services/study'
+import { answerRows, formatAnswers, historyAttemptIds } from './services/exportData'
 import * as attempts from './services/attempts'
 import * as analytics from './services/analytics'
 import * as materials from './services/materials'
@@ -48,7 +53,7 @@ import { toCsv } from './csv/parse'
 import templateCsv from '../../samples/template.csv?raw'
 import exampleCsv from '../../samples/example_quiz.csv?raw'
 import { applyTitleBarTheme, isTrustedUrl } from './window'
-import { checkForUpdates, isOfferedDownload } from './updates'
+import { checkForUpdates, installUpdate, isOfferedDownload, startInAppUpdate, updateProgress } from './updates'
 import * as ai from './ai/service'
 import { aiSettings, forgetKey, loadKey, saveKey, setAiMarking, setModel } from './ai/keystore'
 import { verifyKey } from './ai/openrouter'
@@ -88,11 +93,39 @@ const settingsSchema = z
     shuffleOptions: z.boolean(),
     feedback: z.enum(['end', 'each']),
     timeLimitMinutes: z.number().int().min(1).max(600).nullable(),
-    marking: z.enum(['strict', 'partial']),
+    marking: z.enum(['strict', 'partial', 'moodle', 'custom']),
     aiMarking: z.boolean().optional(),
-    questionTypes: z.enum(['all', 'choice', 'written']).optional()
+    questionTypes: z.enum(['all', 'choice', 'written']).optional(),
+    timeWarning: z.boolean().optional(),
+    practice: z.boolean().optional(),
+    warnUnanswered: z.boolean().nullable().optional(),
+    showPace: z.boolean().optional(),
+    // Sent back when retrying the questions missed in an attempt; the pace is worked out again.
+    paceSeconds: z.number().nullable().optional(),
+    set: z
+      .object({ kind: z.enum(['bank', 'mistakes', 'review']), label: z.string().max(500), quizId: z.number().int().positive().nullable() })
+      .strict()
+      .optional()
   })
   .strict()
+
+const quizSettingsSchema = z
+  .object({
+    scoring: z.enum(['strict', 'partial', 'moodle', 'custom']).nullable(),
+    timeLimitMinutes: z.number().int().min(1).max(600).nullable(),
+    timeWarning: z.boolean(),
+    shuffleOptions: z.boolean(),
+    warnUnanswered: z.boolean().nullable(),
+    showPace: z.boolean()
+  })
+  .strict()
+
+/** A settings file found next to a CSV, sent back with it for the preview. */
+const settingsFileSchema = z
+  .object({ name: z.string().max(255), text: z.string().max(16 * 1024) })
+  .strict()
+  .nullable()
+  .optional()
 
 const isoDate = z.string().max(40).refine((s) => !Number.isNaN(Date.parse(s)), 'Invalid date')
 
@@ -110,6 +143,13 @@ const historyFilter = z
 
 const csvText = z.string().max(MAX_CSV_BYTES)
 const filename = z.string().min(1).max(255)
+/** Bundled images as data: URLs by relative path; the import checks each one again. */
+const assetsSchema = z
+  .record(z.string().min(1).max(500), z.string().max(Math.ceil(MAX_IMAGE_BYTES * 1.4) + 100))
+  .refine((a) => Object.keys(a).length <= 500 && Object.values(a).reduce((n, v) => n + v.length, 0) <= MAX_ASSET_BYTES * 1.4, {
+    message: 'Too many or too large images.'
+  })
+  .optional()
 
 // ---------------------------------------------------------------------------
 
@@ -156,16 +196,6 @@ async function saveDialog(e: IpcMainInvokeEvent, opts: Electron.SaveDialogOption
   const res = w ? await dialog.showSaveDialog(w, opts) : await dialog.showSaveDialog(opts)
   if (res.canceled || !res.filePath) return null
   return res.filePath
-}
-
-function readCsvFile(file: string): { filename: string; text: string } {
-  const stat = fs.statSync(file)
-  if (stat.size > MAX_CSV_BYTES) {
-    throw new UserError(`This file is larger than ${MAX_CSV_BYTES / 1024 / 1024} MB. Split it into smaller quizzes.`)
-  }
-  const buf = fs.readFileSync(file)
-  const text = new TextDecoder('utf-8', { fatal: false }).decode(buf)
-  return { filename: path.basename(file), text }
 }
 
 function mirrorQuiz(result: ImportResult, moduleId: number, csv: string): void {
@@ -280,11 +310,20 @@ export function registerIpc(): void {
     fs.rmSync(path.dirname(materials.copyPath(dataDir, m.name, 'x')), { recursive: true, force: true })
   })
   handle('modules:detail', z.object({ id }).strict(), (req) => analytics.moduleDetail(requireDb().db, req.id))
+  handle(
+    'modules:settings',
+    z.object({ id, settings: z.object({ topics: z.array(z.string().max(80)).max(100) }).strict() }).strict(),
+    (req) => setModuleSettings(requireDb().db, req.id, req.settings)
+  )
+  handle('modules:study', z.object({ id }).strict(), (req) => study.studyOverview(requireDb().db, req.id))
 
   // ----- Quizzes -----
   handle('quizzes:detail', z.object({ id }).strict(), (req) => quizzes.quizDetail(requireDb().db, req.id))
   handle('quizzes:rename', z.object({ id, title: text(200), description: nullableText(2000) }).strict(), (req) =>
     quizzes.renameQuiz(requireDb().db, req.id, req.title, req.description)
+  )
+  handle('quizzes:settings', z.object({ id, settings: quizSettingsSchema }).strict(), (req) =>
+    setQuizSettings(requireDb().db, req.id, req.settings)
   )
   handle('quizzes:archive', z.object({ id, archived: z.boolean() }).strict(), (req) =>
     quizzes.archiveQuiz(requireDb().db, req.id, req.archived)
@@ -300,16 +339,34 @@ export function registerIpc(): void {
   handle('import:pickFile', null, async (_r, e) => {
     const w = win(e)
     const opts: Electron.OpenDialogOptions = {
-      title: 'Choose a quiz CSV',
+      title: 'Choose a quiz CSV, or a .zip of a CSV and its images',
       properties: ['openFile'],
-      filters: [{ name: 'CSV files', extensions: ['csv', 'txt'] }]
+      filters: [{ name: 'Quiz files', extensions: ['csv', 'txt', 'zip'] }]
     }
     const res = w ? await dialog.showOpenDialog(w, opts) : await dialog.showOpenDialog(opts)
     if (res.canceled || res.filePaths.length === 0) return null
-    return readCsvFile(res.filePaths[0])
+    const file = res.filePaths[0]
+    if (/\.zip$/i.test(file)) {
+      if (fs.statSync(file).size > MAX_ZIP_BYTES) throw new UserError(`This .zip is larger than ${MAX_ZIP_BYTES / 1024 / 1024} MB.`)
+      return unpackQuizZip(fs.readFileSync(file), path.basename(file))
+    }
+    return readCsvWithImages(file)
   })
-  handle('import:preview', z.object({ moduleId: id, filename, text: csvText }).strict(), (req) =>
-    quizzes.previewImport(requireDb().db, req.moduleId, req.filename, req.text)
+  handle('import:openZip', z.object({ filename, bytes: z.instanceof(Uint8Array).refine((b) => b.byteLength <= MAX_ZIP_BYTES) }).strict(), (req) =>
+    unpackQuizZip(req.bytes, req.filename)
+  )
+  handle(
+    'import:preview',
+    z
+      .object({
+        moduleId: id,
+        filename,
+        text: csvText,
+        assets: assetsSchema,
+        settings: settingsFileSchema
+      })
+      .strict(),
+    (req) => quizzes.previewImport(requireDb().db, req.moduleId, req.filename, req.text, req.assets, { settings: req.settings })
   )
   handle(
     'import:commit',
@@ -318,9 +375,11 @@ export function registerIpc(): void {
         moduleId: id,
         filename,
         text: csvText,
+        assets: assetsSchema,
         title: text(200),
         mode: z.enum(['new', 'version']),
         targetQuizId: id.nullable(),
+        settings: quizSettingsSchema.partial().optional(),
         generation: z
           .object({
             topic: z.string().max(2000),
@@ -406,8 +465,13 @@ export function registerIpc(): void {
   handle('attempts:session', z.object({ id }).strict(), (req) => attempts.getSession(requireDb().db, req.id))
   handle(
     'attempts:answer',
-    z.object({ attemptId: id, questionId: id, selected: z.array(id).max(5) }).strict(),
+    z.object({ attemptId: id, questionId: id, selected: z.array(id).max(702) }).strict(),
     (req) => attempts.saveAnswer(requireDb().db, req)
+  )
+  handle(
+    'attempts:answerMatch',
+    z.object({ attemptId: id, questionId: id, answer: z.array(id.nullable()).max(200) }).strict(),
+    (req) => attempts.saveMatch(requireDb().db, req)
   )
   handle('attempts:reveal', z.object({ attemptId: id, questionId: id }).strict(), async (req) => {
     const { db } = requireDb()
@@ -480,6 +544,31 @@ export function registerIpc(): void {
   })
   handle('attempts:result', z.object({ id }).strict(), (req) => attempts.getResult(requireDb().db, req.id))
   handle('attempts:inProgress', null, () => attempts.inProgress(requireDb().db))
+  handle(
+    'attempts:startSet',
+    z
+      .object({
+        moduleId: id,
+        quizId: id.nullable(),
+        kind: z.enum(['bank', 'mistakes', 'review']),
+        count: z.number().int().min(1).max(200),
+        topics: z.array(z.string().max(200)).max(100),
+        sources: z.array(z.string().max(500)).max(100),
+        traps: z.array(z.string().max(200)).max(100),
+        weightWeak: z.boolean(),
+        practice: z.boolean(),
+        showPace: z.boolean(),
+        replaceInProgress: z.boolean()
+      })
+      .strict(),
+    async (req) => {
+      await sync.beforeQuiz()
+      const { db } = requireDb()
+      const attemptId = study.startSet(db, req)
+      sync.noteQuizActivity()
+      return attempts.getSession(db, attemptId)
+    }
+  )
 
   // ----- Analytics and history -----
   handle(
@@ -537,6 +626,27 @@ export function registerIpc(): void {
     fs.writeFileSync(file, '﻿' + toCsv([header, ...safe]), 'utf8')
     return { saved: true, path: file, rows: rows.length }
   })
+
+  const saveAnswers = async (e: IpcMainInvokeEvent, ids: number[], format: 'csv' | 'json', name: string) => {
+    const rows = answerRows(requireDb().db, ids)
+    const file = await saveDialog(e, {
+      title: 'Export answers',
+      defaultPath: path.join(app.getPath('downloads'), `${name} ${localStamp()}.${format}`),
+      filters: [format === 'csv' ? { name: 'CSV', extensions: ['csv'] } : { name: 'JSON', extensions: ['json'] }]
+    })
+    if (!file) return { saved: false }
+    fs.writeFileSync(file, formatAnswers(rows, format), 'utf8')
+    return { saved: true, path: file, rows: rows.length }
+  }
+  const exportFormat = z.enum(['csv', 'json'])
+  handle('export:attempt', z.object({ id, format: exportFormat }).strict(), (req, e) => {
+    const row = attempts.getResult(requireDb().db, req.id).attempt
+    const name = `Tally ${(row.setLabel ? 'practice set' : row.quizTitle).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 80)} attempt`
+    return saveAnswers(e, [req.id], req.format, name)
+  })
+  handle('export:answers', z.object({ filter: historyFilter, format: exportFormat }).strict(), (req, e) =>
+    saveAnswers(e, historyAttemptIds(requireDb().db, req.filter as HistoryFilter), req.format, 'Tally answers')
+  )
 
   // ----- AI (OpenRouter) -----
   handle('ai:status', null, () => aiSettings())
@@ -758,7 +868,10 @@ export function registerIpc(): void {
   handle('drafts:preview', z.object({ id }).strict(), (req) => {
     const { db } = requireDb()
     const d = drafts.draftCsv(db, req.id)
-    return { draft: drafts.getDraft(db, req.id), preview: quizzes.previewImport(db, d.moduleId, `${d.title}.csv`, d.csv) }
+    return {
+      draft: drafts.getDraft(db, req.id),
+      preview: quizzes.previewImport(db, d.moduleId, `${d.title}.csv`, d.csv, d.assets)
+    }
   })
   handle('drafts:approve', z.object({ id, title: text(200) }).strict(), (req) => {
     const { db } = requireDb()
@@ -786,6 +899,9 @@ export function registerIpc(): void {
     if (!isOfferedDownload(req.url)) throw new UserError('That link was not offered by the update check.')
     await shell.openExternal(req.url)
   })
+  handle('updates:download', null, () => startInAppUpdate())
+  handle('updates:progress', null, () => updateProgress())
+  handle('updates:install', null, () => installUpdate())
   handle('updates:getAutoCheck', null, () => {
     if (!ctx.db) return false
     return ctx.db.prepare(`SELECT value FROM settings WHERE key = 'update_check_on_start'`).pluck().get() === '1'
@@ -849,6 +965,42 @@ export function registerIpc(): void {
     removeOldData(oldDir)
     sync.dataMoved(target)
     return { moved: true, dataDir: target }
+  })
+  // Switch to another data folder, leaving this one as it is: one with Tally data in it (a
+  // copy synced from another computer, say), or a new, empty one.
+  handle('data:pickSwitch', null, async (_r, e) => {
+    requireDb()
+    const dir = await pickFolder(e, 'Choose the data folder Tally should use')
+    return dir ? rememberInspection(inspectLocation(dir)) : null
+  })
+  handle('data:switch', z.object({ token: z.string().max(64) }).strict(), async (req) => {
+    const { dataDir } = requireDb()
+    const now = inspectLocation(takeInspection(req.token).location)
+    const real = (p: string): string => {
+      try {
+        return fs.realpathSync(p)
+      } catch {
+        return path.resolve(p)
+      }
+    }
+    if (real(now.dataDir) === real(dataDir)) throw new UserError('Tally is already using this data folder.')
+    if (sync.getStatus().state === 'syncing') throw new UserError('Tally is syncing. Try again when it has finished.')
+    if (now.status === 'existing') {
+      const res = openDataFolder(now.dataDir, app.getVersion())
+      if (!res.ok) throw new UserError(res.reason)
+      adopt(res.db, now.dataDir, true)
+      ctx.upgrade = res.upgrade
+        ? { fromVersion: res.upgrade.fromVersion, toVersion: res.upgrade.toVersion, backup: res.upgrade.backup }
+        : null
+    } else if (now.status === 'new') {
+      adopt(createDataFolder(now.dataDir, app.getVersion()), now.dataDir, true)
+      ctx.upgrade = null
+    } else {
+      throw new UserError(now.detail ?? 'Tally cannot use this folder.')
+    }
+    await afterOpen()
+    sync.start()
+    return { dataDir: now.dataDir }
   })
   handle('data:pickRestore', null, async (_r, e) => {
     const w = win(e)

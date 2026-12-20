@@ -1,0 +1,41 @@
+name: Wiki
+
+# Publishes the wiki, made from README.md and docs/wiki/ by scripts/build-wiki.mjs, whenever they change on main.
+on:
+  push:
+    branches: [main]
+    paths: [README.md, 'docs/wiki/**', scripts/build-wiki.mjs, .github/workflows/wiki.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish the wiki
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node scripts/build-wiki.mjs "$RUNNER_TEMP/wiki-pages"
+      - name: Push the pages to the wiki
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          if ! git clone --depth 1 "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git" "$RUNNER_TEMP/wiki"; then
+            echo "::error::The wiki has no pages yet, so GitHub hasn't made its repository. Open the Wiki tab, click Create the first page, then Save page, and run this workflow again."
+            exit 1
+          fi
+          cd "$RUNNER_TEMP/wiki"
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp "$RUNNER_TEMP"/wiki-pages/* .
+          git add -A
+          if git diff --cached --quiet; then echo "The wiki is already up to date."; exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "Update from ${GITHUB_SHA::7}"
+          git push origin HEAD

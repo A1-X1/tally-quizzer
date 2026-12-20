@@ -1,0 +1,36 @@
+question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,scoring,option_marks,option_feedback,pin,items,answer_rules,group,group_stem,explanation,topic
+What is x after step 1?,,,,,,short,1,1,,,,,,,trace,"Trace this loop and fill in the table.
+
+```python lines
+x = 0
+for i in range(1, 4):
+    x = x + i * i
+```
+
+| step | i | x after the step |
+|---|---|---|
+| 1 | 1 | ? |
+| 2 | 2 | ? |
+| 3 | 3 | ? |",$x = 0 + 1 \times 1 = 1$.,Tracing
+What is x after step 2?,,,,,,short,5,1,,,,,,,trace,,$x = 1 + 2 \times 2 = 5$.,Tracing
+What is the loop computing?,$1 + 2 + 3$,$1^2 + 2^2 + 3^2$,$3^2$,$3!$,,single,B,1,,,"That would be x = x + i.;Right: 1 + 4 + 9 = 14.;Only the last step squares 3.;3! = 6, a product.",,,,trace,,"Each step adds $i^2$, so after step 3 $x = 14$.",Tracing
+"Which rule and lines justify line 4 of this proof?
+
+```proof
+1 | $p \to q$ | premise
+2 | $q \to r$ | premise
+  3 | $p$ | assumption
+  4 | $q$ | ?
+  5 | $r$ | $\to$E 2, 4
+6 | $p \to r$ | $\to$I 3–5
+```","$\to$E 1, 3","$\to$I 1, 3",$\land$E 1,"$\neg$E 1, 3",None of the other answers,single,A,2,,,"Yes: from $p \to q$ (1) and $p$ (3) we get $q$.;→I discharges an assumption, and nothing is discharged here.;Line 1 is not a conjunction.;There is no negation in lines 1 or 3.;A is right.",E,,,,,Modus ponens ($\to$E) on lines 1 and 3 gives $q$.,Natural deduction
+Match each symbol to what it means.,proves (a derivation exists),semantically entails,is logically equivalent to,the empty set,is an element of,match,1:A;2:B;3:C;4:D,4,partial,,,,$\vdash$;$\models$;$\equiv$;$\emptyset$,,,,"$\vdash$ is syntactic, $\models$ semantic; $\equiv$ is equivalence, $\emptyset$ the empty set. E is a distractor.",Notation
+Convert $178_{10}$ to hexadecimal.,,,,,,short,B2,1,,,,,,base=16,,,"$178 = 11 \times 16 + 2$, so B2. Also accepted: b2, 0xB2, B2h, B2₁₆.",Number bases
+Write 44 as an 8-bit binary number.,,,,,,short,00101100 base=2 zeros=keep,1,,,,,,,,,"$44 = 32 + 8 + 4$. The leading zeros count here, so 101100 is not enough.",Number bases
+A read takes 70 ns in memory plus 3.5 ns on the bus. How long does it take in total?,,,,,,short,73.5 ns tol=0.05,1,,,,,,,,,"$70 + 3.5 = 73.5$ ns. Accepted: 73.5, 73.5 ns, 73.5ns, and anything within ±0.05.",Architecture
+Give $e^3$ to within 1 %.,,,,,,short,20.09 tol=1%,1,,,,,,,,,$e^3 \approx 20.0855$; anything from about 19.89 to 20.29 counts.,Calculus
+Write the contrapositive of $p \to q$.,,,,,,short,¬q → ¬p,1,,,,,,logic,,,"Accepted however it is typed: ~q -> ~p, !q→!p, ¬q→¬p. Use the symbol buttons under the box.",Propositional logic
+All or nothing: which of these are tautologies?,$P \lor \neg P$,$P \land \neg P$,$P \to P$,$P \to Q$,,multi,A;C,2,all_or_nothing,,,,,,,,Only exactly A and C scores; anything else scores 0.,Propositional logic
+Partial credit: which of these are tautologies?,$P \lor \neg P$,$P \land \neg P$,$P \to P$,$P \to Q$,$\neg(P \land \neg P)$,multi,A;C;E,3,partial,,,,,,,,"Each right tick earns 3/3 = 1 mark and each wrong tick loses 3/2 = 1.5, never below 0. Ticking A, C and D scores $2 - 1.5 = 0.5$.",Propositional logic
+Marks per option: which of these are prime?,2,9,11,15,,multi,A;C,10,custom,5;-5;5;-5,,,,,,,"Ticks add up: 2 and 11 earn 5 each, 9 and 15 lose 5 each. Between 0 and 10.",Number theory
+"Which is equivalent to $\neg \forall x\, P(x)$?","$\exists x\, \neg P(x)$","$\forall x\, \neg P(x)$","$\neg \exists x\, P(x)$",It depends on the domain,None of the other answers,single,A,1,,,"Right: not every x has P, so some x lacks it.;That says no x has P, which is stronger.;Same as B.;The equivalence holds in every domain.;A is right.",D;E,,,,,"$\neg \forall x\, P(x) \equiv \exists x\, \neg P(x)$.",Predicate logic

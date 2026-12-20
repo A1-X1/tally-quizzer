@@ -3,7 +3,8 @@ import { app, BrowserWindow, nativeTheme, net, protocol, screen, session, shell 
 import fs from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { isAllowedUpdateRequest } from './updates'
+import { hardenUpdaterSession, isAllowedUpdateRequest } from './updates'
+import { REPO_URL } from '../shared/api'
 import { isAllowedAiRequest } from './ai/openrouter'
 
 export const APP_SCHEME = 'app'
@@ -19,6 +20,11 @@ export function isTrustedUrl(url: string): boolean {
   if (url.startsWith(`${APP_ORIGIN}/`)) return true
   const dev = devServer()
   return !!dev && url.startsWith(dev)
+}
+
+/** A quiz image from the web: an <img> load over http(s), and nothing else. */
+export function isAllowedImageRequest(details: { url: string; resourceType?: string; method?: string }): boolean {
+  return details.resourceType === 'image' && (details.method ?? 'GET') === 'GET' && /^https?:\/\//i.test(details.url)
 }
 
 /** Every network request the app refused, for diagnostics and tests. */
@@ -60,9 +66,16 @@ export function hardenSession(): void {
       if (new URL(details.url).host === origin) return cb({})
     }
     if (isAllowedUpdateRequest(details.url) || isAllowedAiRequest(details.url) || isAllowedSyncRequest(details.url)) return cb({})
+    // A quiz may show an image from a web address. Only image loads, never pages or scripts.
+    if (isAllowedImageRequest(details)) return cb({})
     blockedRequests.push(details.url)
     console.warn('[net] blocked', details.url)
     cb({ cancel: true })
+  })
+  // electron-updater uses its own session; it may only reach this project's releases during an update.
+  hardenUpdaterSession((url) => {
+    blockedRequests.push(url)
+    console.warn('[net] blocked', url)
   })
 
   app.on('web-contents-created', (_e, contents) => {
@@ -189,7 +202,7 @@ export function createMainWindow(): BrowserWindow {
   // External links: only http(s) and only through an explicit user click in the
   // renderer, which calls app:openReleases. Anything else that tries to open is denied.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\/github\.com\/A1-X1\/tally-quizzer(\/|$)/.test(url)) void shell.openExternal(url)
+    if (url === REPO_URL || url.startsWith(`${REPO_URL}/`)) void shell.openExternal(url)
     return { action: 'deny' }
   })
 

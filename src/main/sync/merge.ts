@@ -135,6 +135,12 @@ export function mergeInto(local: DB, other: DB): MergeReport {
       const moduleId = moduleMap.get(Number(q.module_id))
       if (!alive(q) || moduleId === undefined) continue
       let id = localIdByUid('quizzes', q.uid)
+      // Each computer makes its own hidden holder for a module's practice sets: keep one.
+      if (id === undefined && q.kind === 'bank') {
+        id = local.prepare(`SELECT id FROM quizzes WHERE module_id = ? AND kind = 'bank' ORDER BY id LIMIT 1`).pluck().get(moduleId) as
+          | number
+          | undefined
+      }
       if (id === undefined) {
         id = insert(local, 'quizzes', q, { module_id: moduleId })
         report.quizzes++
@@ -150,6 +156,10 @@ export function mergeInto(local: DB, other: DB): MergeReport {
       const quizId = quizMap.get(Number(v.quiz_id))
       if (!alive(v) || quizId === undefined) continue
       let id = localIdByUid('quiz_versions', v.uid)
+      // A practice-set holder has one empty version; the other computer's is the same thing.
+      if (id === undefined && local.prepare('SELECT kind FROM quizzes WHERE id = ?').pluck().get(quizId) === 'bank') {
+        id = local.prepare('SELECT id FROM quiz_versions WHERE quiz_id = ? ORDER BY version_no LIMIT 1').pluck().get(quizId) as number | undefined
+      }
       const isNew = id === undefined
       if (id === undefined) {
         const taken = local.prepare('SELECT 1 FROM quiz_versions WHERE quiz_id = ? AND version_no = ?').get(quizId, v.version_no)
@@ -180,6 +190,9 @@ export function mergeInto(local: DB, other: DB): MergeReport {
         }
       }
       if (isNew) {
+        for (const a of all(other, 'SELECT * FROM quiz_assets WHERE quiz_version_id = ?', v.id)) {
+          insert(local, 'quiz_assets', a, { quiz_version_id: id })
+        }
         for (const s of all(other, 'SELECT * FROM quiz_version_materials WHERE quiz_version_id = ?', v.id)) {
           const mid = s.material_id === null ? null : (materialMap.get(Number(s.material_id)) ?? null)
           insert(local, 'quiz_version_materials', s, {

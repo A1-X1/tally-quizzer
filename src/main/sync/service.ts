@@ -9,7 +9,7 @@ import { createBackup } from '../storage'
 import { UserError } from '../services/rows'
 import { SYNC_EVENT } from '../../shared/api'
 import type { SyncCopy, SyncDevice, SyncSide, SyncStatus } from '../../shared/types'
-import { NewerVersionError, SyncEngine, readClock, readHead, recentAttempts, type Assessment, type Base, type Head } from './engine'
+import { NewerVersionError, SyncEngine, readClock, readHead, recentAttempts, settleWithoutAsking, type Assessment, type Base, type Head } from './engine'
 import { DriveStore, GoogleAuth, driveFolderUrl, googleConfig, signIn, type Fetch } from './google'
 import { replaceLiveDatabase } from './replace'
 import { AuthError, FolderStore, OfflineError, SYNC_FOLDER_NAME, folderSyncApp, type RemoteStore } from './store'
@@ -144,6 +144,8 @@ export function isAllowedSyncRequest(url: string): boolean {
     return false
   }
 }
+
+const deletedAnything = (db: DB): boolean => db.prepare('SELECT 1 FROM sync_tombstones LIMIT 1').get() !== undefined
 
 class SyncService {
   // Read on first use: the settings folder is only final once the app has started.
@@ -436,16 +438,28 @@ class SyncService {
         this.synced(a.head, true)
         return
       case 'join':
-        // Nothing here yet: take what is there without asking.
-        if (ctx.db && summarise(ctx.db).modules === 0 && summarise(ctx.db).attempts === 0) {
+      case 'diverged': {
+        const db = ctx.db as DB
+        const settle = settleWithoutAsking(a.kind, summarise(db), deletedAnything(db), a.head)
+        // Nothing here yet (and nothing was deleted here): take what is there without asking.
+        if (settle === 'pull') {
           this.set({ activity: 'getting' })
           this.cfg.base = await engine.pull(a.head)
           this.synced(a.head, true)
           return
         }
-        return this.ask('join', a.head)
-      case 'diverged':
-        return this.ask('conflict', a.head)
+        // Nothing there (a computer that saved before it had any data): save this computer's
+        // data after it, so nothing is lost and nobody is asked.
+        if (settle === 'push') {
+          this.set({ activity: 'saving' })
+          const r = await engine.push(a.head)
+          if (!r) return this.act(engine, await engine.check(this.cfg.base), pull)
+          this.cfg.base = r.base
+          this.synced(r.head)
+          return
+        }
+        return this.ask(a.kind === 'join' ? 'join' : 'conflict', a.head)
+      }
     }
   }
 

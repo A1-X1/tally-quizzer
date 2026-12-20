@@ -899,6 +899,31 @@
   padding: 24px var(--gutter) 64px;
 }
 
+.take-body[hidden] {
+  display: none;
+}
+
+/* Paused: the questions are hidden and the clock stops until the student carries on. */
+.take-paused {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: 440px;
+  margin: 96px auto 64px;
+  padding: 0 var(--gutter);
+  text-align: center;
+  color: var(--ink-2);
+}
+.take-paused-title {
+  margin: 4px 0 0;
+  font-size: 28px;
+  color: var(--ink);
+}
+.take-paused p {
+  margin: 0 0 12px;
+}
+
 .navigator ol {
   list-style: none;
   margin: 0;
@@ -1009,6 +1034,16 @@
   outline: none;
 }
 
+/* A question with a table, code or several paragraphs: wider, at reading size. */
+.question-prompt:has(.rich-block) {
+  max-width: none;
+  font-family: var(--font-text);
+  font-size: clamp(18px, 1.6vw, 21px);
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.45;
+}
+
 .options {
   display: flex;
   flex-direction: column;
@@ -1019,6 +1054,8 @@
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  width: 100%;
+  min-width: 0;
   gap: 16px;
   min-height: 60px;
   padding: 10px 18px;
@@ -1884,6 +1921,31 @@
   font-size: 13.5px;
   white-space: pre-wrap;
   color: var(--ink-2);
+}
+
+.update-inapp {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 12px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.update-bar {
+  width: min(320px, 100%);
+  height: 6px;
+  border-radius: 6px;
+  background: var(--rule);
+  overflow: hidden;
+}
+
+.update-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 300ms var(--ease);
 }
 
 .update-steps {
@@ -3572,6 +3634,7 @@
   display: inline-block;
   margin: 0.08em 0;
   vertical-align: middle;
+}
 
 /* ------------------------------------------------------------------ */
 /* Sync                                                                */
@@ -3871,4 +3934,571 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
+}
+
+/* Long, multi-line or Markdown options: wrap, align to the top, and let tables scroll. */
+.opt-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.opt:has(.rich-block),
+.opt:has(.rich-img) {
+  align-items: start;
+}
+
+.opt:has(.rich-block) .opt-key {
+  margin-top: 2px;
+}
+
+.opt-marks {
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.opt-marks.is-gain {
+  color: var(--good-text);
+}
+
+.opt-marks.is-loss {
+  color: var(--bad-text);
+}
+
+.short-answer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  max-width: 560px;
+}
+
+.short-answer .input {
+  flex: 1 1 240px;
+  font-size: 18px;
+}
+
+.accepted {
+  margin-top: 6px;
+}
+
+@media (max-width: 640px) {
+  .opt {
+    gap: 10px;
+    padding: 10px 12px;
+    min-height: 52px;
+  }
+
+  .opt-key {
+    width: 30px;
+    height: 30px;
+  }
+
+  .opt-hint {
+    display: none;
+  }
+
+  .question-prompt {
+    font-size: 21px;
+    max-width: none;
+  }
+
+  .rich pre,
+  .rich-table table {
+    font-size: 13px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Groups, matching, option feedback, the symbol palette               */
+/* ------------------------------------------------------------------ */
+
+.group-stem {
+  margin: 0 0 20px;
+  border: 1px solid var(--rule-card);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.group-stem > summary {
+  cursor: pointer;
+  padding: 10px 14px;
+  list-style-position: inside;
+}
+
+.group-stem-body,
+.group-stem-static {
+  padding: 4px 16px 14px;
+  font-size: 16px;
+  line-height: 1.55;
+  max-height: 55vh;
+  overflow: auto;
+}
+
+.group-stem-static {
+  padding: 10px 14px;
+  margin-bottom: 10px;
+}
+
+@media (max-width: 640px) {
+  /* Folded by default on phones; when open it scrolls within itself. */
+  .group-stem-body {
+    max-height: 40vh;
+  }
+}
+
+.opt-feedback {
+  display: block;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--rule-card);
+  font-family: var(--font-text);
+  font-size: 14px;
+  font-weight: 450;
+  color: var(--ink-2);
+}
+
+.match {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.match-choices {
+  list-style: none;
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-m);
+  background: var(--bg-sunk);
+  display: grid;
+  gap: 8px;
+}
+
+.match-choices li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.match-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.match-item {
+  display: grid;
+  grid-template-columns: 2em minmax(0, 1fr) minmax(9em, 16em) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 2px solid var(--rule-2);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.match-item.match-on {
+  border-color: var(--ink-3);
+}
+
+.match-item.match-right {
+  border-color: var(--good);
+  background: var(--good-soft);
+}
+
+.match-item.match-wrong {
+  border-color: var(--bad);
+  background: var(--bad-soft);
+}
+
+.match-n {
+  font-weight: 640;
+  color: var(--ink-3);
+  text-align: right;
+}
+
+.match-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.match-select {
+  width: 100%;
+  min-width: 0;
+}
+
+.match-verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .match-item {
+    grid-template-columns: 1.6em minmax(0, 1fr);
+  }
+
+  .match-select,
+  .match-verdict {
+    grid-column: 2;
+  }
+}
+
+.qpreview-items {
+  margin: 0 0 10px;
+  padding-left: 1.4em;
+  list-style: decimal;
+}
+
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 2px 0 4px;
+}
+
+.palette-key {
+  min-width: 34px;
+  height: 32px;
+  padding: 0 6px;
+  border: 1px solid var(--rule-card);
+  border-radius: 6px;
+  background: var(--surface);
+  font-family: var(--font-text);
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.palette-key:hover {
+  border-color: var(--ink-3);
+}
+
+.palette-key:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Long quizzes: a compact answer sheet with filters. */
+.nav-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.nav-filter .chip {
+  padding: 4px 10px;
+  border: 1px solid var(--rule-card);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.nav-filter .chip.is-on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+.navigator.is-compact ol {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(30px, 1fr));
+  gap: 4px;
+  max-height: 168px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.navigator.is-compact .nav-q {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 11.5px;
+}
+
+/* Questions that share a stem are joined by a line under their numbers. */
+.nav-q.in-group::after {
+  content: '';
+  position: absolute;
+  left: -5px;
+  right: -5px;
+  bottom: -5px;
+  height: 2px;
+  background: var(--accent);
+  opacity: 0.5;
+}
+
+.nav-q.is-group-start::after {
+  left: 6px;
+}
+
+.nav-q.is-group-end::after {
+  right: 6px;
+}
+
+.take-timer.is-warn {
+  color: var(--flag);
+  font-weight: 600;
+}
+
+/* Four scoring modes: let the switch wrap to rows of two on narrow panes. */
+.setup-row-wrap .segmented {
+  flex-wrap: wrap;
+  max-width: 100%;
+}
+.setup-row-wrap .segmented button {
+  flex: 1 1 auto;
+}
+
+/* Results: each topic's score over the attempts at this quiz. */
+.topic-history {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.topic-history ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.topic-history li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 12px;
+  align-items: baseline;
+}
+.topic-trend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 2px;
+}
+
+/* Upload: optional quiz settings, folded away until wanted. */
+.import-settings {
+  margin: 12px 0 4px;
+  padding: 10px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
+}
+.import-settings > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.import-settings[open] > summary {
+  margin-bottom: 8px;
+}
+.import-settings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 0 16px;
+}
+
+/* ----- Study: practice sets, review, mistakes, traps (module page) ----- */
+.study-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 10px;
+}
+.study-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--rule-card);
+  border-radius: 8px;
+  background: var(--surface);
+}
+.study-num {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 1;
+  color: var(--ink);
+}
+.study-what {
+  color: var(--ink-2);
+  font-size: 13.5px;
+  margin-bottom: 4px;
+}
+.study-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.study .split {
+  margin-top: 18px;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 0;
+  padding: 0;
+  margin: 0 0 14px;
+}
+.chips legend {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 14px;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+  user-select: none;
+}
+.chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.chip.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+.chip:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.input-narrow {
+  width: 110px;
+}
+
+/* ----- Results: source, traps, question history, pace ----- */
+.review-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 2px 0 10px;
+  color: var(--ink-2);
+}
+.review-source .mini-h {
+  margin-right: 6px;
+}
+.tag-trap {
+  background: var(--bad-soft);
+  color: var(--bad-text);
+}
+.q-history {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--rule);
+}
+.q-history-marks {
+  display: inline-flex;
+  gap: 3px;
+}
+.q-history .sheet-mark {
+  width: 18px;
+  height: 18px;
+}
+.traps-fallen {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+.trap-rows {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.trap-rows li {
+  display: grid;
+  grid-template-columns: 1fr auto 70px;
+  gap: 10px;
+  align-items: baseline;
+  padding: 4px 0;
+}
+.trap-rows li .small {
+  text-align: right;
+}
+.pace-table {
+  margin-top: 14px;
+}
+.pace-table td.good,
+.time-strip dd.good {
+  color: var(--good-text);
+}
+.pace-table td.bad,
+.time-strip dd.bad {
+  color: var(--bad-text);
+}
+.export-buttons {
+  display: inline-flex;
+  gap: 2px;
+  margin-right: 8px;
+}
+
+/* ----- Taking a quiz: pace and blank answers ----- */
+.take-pace {
+  font-size: 12.5px;
+  font-weight: 580;
+  padding: 2px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.take-pace.is-on {
+  color: var(--good-text);
+  background: var(--good-soft);
+}
+.take-pace.is-behind {
+  color: var(--bad-text);
+  background: var(--bad-soft);
+}
+.blank-warn {
+  color: var(--bad-text);
+  font-weight: 540;
+}
+
+/* ----- Import: settings file, warnings ----- */
+.import-warnings {
+  margin: 0 0 18px;
+  border: 1px solid var(--rule-card);
+  border-radius: 8px;
+  padding: 10px 14px;
+  background: var(--flag-soft);
+}
+.import-warnings summary {
+  cursor: pointer;
+  font-weight: 580;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.import-warnings .table-wrap {
+  margin-top: 10px;
+}
+
+.help-list {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 72ch;
 }

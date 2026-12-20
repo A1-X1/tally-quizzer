@@ -2,6 +2,7 @@ import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
 import type { ModuleColour, ModuleInput, ModuleRow, QuizRow } from '../../shared/types'
 import { mean, round1, trendOf, UserError } from './rows'
+import { parseModuleSettings, parseQuizSettings } from './quizSettings'
 
 interface RawModule {
   id: number
@@ -11,6 +12,7 @@ interface RawModule {
   description: string | null
   created_at: string
   archived_at: string | null
+  settings_json: string | null
 }
 
 const OFFICIAL = `a.status = 'submitted' AND a.is_practice = 0`
@@ -33,7 +35,7 @@ export function getModule(db: DB, id: number): ModuleRow {
 
 function buildModuleRow(db: DB, m: RawModule): ModuleRow {
   const quizCount = db
-    .prepare('SELECT COUNT(*) FROM quizzes WHERE module_id = ? AND archived_at IS NULL')
+    .prepare(`SELECT COUNT(*) FROM quizzes WHERE module_id = ? AND archived_at IS NULL AND kind = 'quiz'`)
     .pluck()
     .get(m.id) as number
   const scores = db
@@ -57,6 +59,7 @@ function buildModuleRow(db: DB, m: RawModule): ModuleRow {
     average: round1(mean(pct)),
     latest: pct.length ? pct[pct.length - 1] : null,
     trend: trendOf(pct),
+    settings: parseModuleSettings(m.settings_json),
     lastStudied: scores.length ? scores[scores.length - 1].submitted_at : null
   }
 }
@@ -130,6 +133,7 @@ interface RawQuiz {
   version_no: number
   question_count: number
   total_marks: number
+  settings_json: string | null
 }
 
 const QUIZ_SELECT = `
@@ -166,14 +170,15 @@ function buildQuizRow(db: DB, q: RawQuiz): QuizRow {
     latest: pct.length ? pct[pct.length - 1] : null,
     average: round1(mean(pct)),
     lastAttempted: scores.length ? scores[scores.length - 1].submitted_at : null,
-    inProgressAttemptId: inProgress ?? null
+    inProgressAttemptId: inProgress ?? null,
+    settings: parseQuizSettings(q.settings_json)
   }
 }
 
 export function listQuizzes(db: DB, moduleId: number, includeArchived = false): QuizRow[] {
   const rows = db
     .prepare(
-      `${QUIZ_SELECT} WHERE q.module_id = ? ${includeArchived ? '' : 'AND q.archived_at IS NULL'}
+      `${QUIZ_SELECT} WHERE q.module_id = ? AND q.kind = 'quiz' ${includeArchived ? '' : 'AND q.archived_at IS NULL'}
        ORDER BY q.archived_at IS NOT NULL, q.created_at DESC`
     )
     .all(moduleId) as RawQuiz[]

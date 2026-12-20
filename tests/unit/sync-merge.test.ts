@@ -6,6 +6,8 @@ import { createModule, deleteModule } from '../../src/main/services/modules'
 import { saveAnswer, startAttempt, submitAttempt, getSession, abandonAttempt, tick } from '../../src/main/services/attempts'
 import { createDraft, approveDraft } from '../../src/main/services/drafts'
 import { deleteQuiz } from '../../src/main/services/quizzes'
+import { startSet, historyByKey } from '../../src/main/services/study'
+import { history } from '../../src/main/services/analytics'
 import { freshDb, seedQuiz, tmpDir } from './helpers'
 
 const SETTINGS = {
@@ -251,5 +253,57 @@ describe('combining two computers', () => {
     const report = mergeInto(home, laptop)
     expect(report.drafts).toBe(1)
     expect(home.prepare('SELECT title FROM quiz_drafts').pluck().all()).toEqual(['Cells'])
+  })
+
+  it('practice sets made on both computers end up in one place for the module', async () => {
+    const { db: home } = freshDb()
+    const { moduleId } = seedQuiz(home)
+    const laptop = await cloneOf(home)
+    const set = (db: DB, at: string): number => {
+      const mod = db.prepare('SELECT id FROM modules').pluck().get() as number
+      const id = startSet(db, { moduleId: mod, quizId: null, kind: 'bank', count: 3, topics: [], sources: [], traps: [], weightWeak: false, practice: true, showPace: false, replaceInProgress: true })
+      for (const q of getSession(db, id).questions) saveAnswer(db, { attemptId: id, questionId: q.id, selected: [q.options[0].id] })
+      submitAttempt(db, id, at)
+      return id
+    }
+    // Each computer makes its own holder for practice sets, not knowing about the other's.
+    set(home, '2026-11-01T10:00:00.000Z')
+    set(laptop, '2026-11-02T10:00:00.000Z')
+    const banks = (db: DB): number => count(db, `SELECT COUNT(*) FROM quizzes WHERE kind = 'bank'`)
+    expect([banks(home), banks(laptop)]).toEqual([1, 1])
+
+    const report = mergeInto(home, laptop)
+    expect(report.quizzes).toBe(0)
+    expect(report.versions).toBe(0)
+    expect(report.attempts).toBe(1)
+    expect(banks(home)).toBe(1)
+    expect(count(home, `SELECT COUNT(DISTINCT quiz_id) FROM attempts`)).toBe(1)
+    expect(count(home, `SELECT COUNT(*) FROM quiz_versions v JOIN quizzes q ON q.id = v.quiz_id WHERE q.kind = 'bank'`)).toBe(1)
+    const rows = history(home, { moduleId, quizId: null, from: null, to: null, minScore: null, maxScore: null, includePractice: true })
+    expect(rows.map((r) => r.quizKind)).toEqual(['bank', 'bank'])
+    // Each answer counts in the questions' history, from both computers.
+    expect([...historyByKey(home, moduleId).values()].reduce((n, h) => n + h.length, 0)).toBe(6)
+    // Safe to repeat, and the same the other way round.
+    expect(mergeInto(home, laptop).attempts).toBe(0)
+    expect(banks(home)).toBe(1)
+    mergeInto(laptop, home)
+    expect(banks(laptop)).toBe(1)
+    expect(count(laptop, `SELECT COUNT(*) FROM attempts`)).toBe(2)
+  })
+
+  it('modules made separately with the same name share one practice-set holder', async () => {
+    const { db: home } = freshDb()
+    const { db: laptop } = freshDb()
+    const csv = 'id,question,option_a,option_b,type,correct\nq1,Is 2 prime?,Yes,No,single,A\n'
+    for (const db of [home, laptop]) {
+      const m = createModule(db, { name: 'Maths', code: null, colour: 'teal', description: null })
+      const { commitImport } = await import('../../src/main/services/quizzes')
+      commitImport(db, { moduleId: m.id, filename: 'm.csv', text: csv, title: 'Primes', mode: 'new', targetQuizId: null })
+      const id = startSet(db, { moduleId: m.id, quizId: null, kind: 'bank', count: 1, topics: [], sources: [], traps: [], weightWeak: false, practice: true, showPace: false, replaceInProgress: true })
+      submitAttempt(db, id)
+    }
+    mergeInto(home, laptop)
+    expect(count(home, `SELECT COUNT(*) FROM quizzes WHERE kind = 'bank'`)).toBe(1)
+    expect(count(home, `SELECT COUNT(*) FROM attempts`)).toBe(2)
   })
 })

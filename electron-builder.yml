@@ -66,16 +66,18 @@ dmg:
   artifactName: Tally-${version}-${arch}.${ext}
   title: Tally ${version}
 
+# Tally is not released for Linux. This only builds the unpacked app (`npm run dist:dir`) that
+# the end-to-end tests run against on a Linux development machine.
 linux:
-  target:
-    - target: AppImage
-      arch: [x64]
+  target: dir
   icon: icons
   category: Education
-  synopsis: Quiz and revision tracker
-  description: Organise quizzes into modules, take them, and track your scores over time. All data stays on your computer.
   executableName: tally
-  syncDesktopName: true
-  artifactName: Tally-${version}-x86_64.${ext}
 
-publish: null
+# Where installed copies look for updates. Releases are uploaded by CI (--publish never here),
+# which attaches latest.yml (Windows) and the Mac update .zip files so Tally updates in-app.
+publish:
+  provider: github
+  owner: A1-X1
+  repo: tally-quizzer
+  releaseType: release

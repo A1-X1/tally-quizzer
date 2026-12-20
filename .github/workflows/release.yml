@@ -58,16 +58,6 @@ jobs:
             os: mac
             arch: arm64
             builder: --mac --arm64
-          - name: macOS Intel
-            runner: macos-15-intel
-            os: mac
-            arch: x64
-            builder: --mac --x64
-          - name: Linux x64
-            runner: ubuntu-24.04
-            os: linux
-            arch: x64
-            builder: --linux --x64
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v5
@@ -87,11 +77,19 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Verify package (native binary architecture, codesign on macOS)
         run: node scripts/verify-package.mjs ${{ matrix.os }} ${{ matrix.arch }}
-      - name: End-to-end tests against the packaged app (Linux)
-        if: matrix.os == 'linux'
-        run: xvfb-run -a npx playwright test --trace off
+      # macOS updates in the app from a .zip of the app and its SHA-512 (see src/main/macUpdate.ts).
+      # ditto keeps the bundle's symlinks and signature. The test unpacks it, checks it and swaps it
+      # into a test Applications folder, as Tally does.
+      - name: macOS in-app update archive
+        if: matrix.os == 'mac'
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          app="$(ls -d release/mac*/Tally.app | head -1)"
+          zip="release/Tally-$v-${{ matrix.arch }}-mac.zip"
+          ditto -c -k --keepParent "$app" "$zip"
+          shasum -a 512 "$zip" | cut -d' ' -f1 > "$zip.sha512"
+          TALLY_MAC_APP="$PWD/$app" TALLY_MAC_ZIP="$PWD/$zip" npm test -- tests/unit/mac-update.test.ts
       - name: End-to-end tests against the packaged app
-        if: matrix.os != 'linux'
         run: npx playwright test --trace off
       - uses: actions/upload-artifact@v4
         with:
@@ -99,7 +97,10 @@ jobs:
           path: |
             release/Tally-Setup-*.exe
             release/Tally-*.dmg
-            release/Tally-*.AppImage
+            release/Tally-*-mac.zip
+            release/Tally-*-mac.zip.sha512
+            release/Tally-Setup-*.exe.blockmap
+            release/latest.yml
           if-no-files-found: error
           retention-days: 7
 
@@ -127,12 +128,34 @@ jobs:
             echo "Tag $GITHUB_REF_NAME does not match package.json version $v"; exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
-      - name: Check all four release files are present
+      - name: Check all release files are present
         run: |
           v="${{ steps.v.outputs.version }}"
-          for f in "Tally-Setup-$v.exe" "Tally-$v-arm64.dmg" "Tally-$v-x64.dmg" "Tally-$v-x86_64.AppImage"; do
+          for f in "Tally-Setup-$v.exe" "Tally-Setup-$v.exe.blockmap" "Tally-$v-arm64.dmg" "Tally-$v-arm64-mac.zip" "Tally-$v-arm64-mac.zip.sha512" latest.yml; do
             test -s "dist/$f" || { echo "Missing $f"; exit 1; }
           done
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          awk -v h="## $v" '$0 == h {on=1; next} on && /^## / {exit} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          if ! grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md"; then
+            echo "::error::CHANGELOG.md has no section headed '## $v'. Add one: it becomes the release notes Tally shows when it offers the update."
+            exit 1
+          fi
+          sed "s/@VERSION@/$v/g" >> "$RUNNER_TEMP/notes.md" <<'NOTES'
+
+          ## Download
+
+          | Your computer | File |
+          |---|---|
+          | Windows 10 or 11 (64-bit) | `Tally-Setup-@VERSION@.exe` (installer) |
+          | Mac with Apple silicon (M1 or later) | `Tally-@VERSION@-arm64.dmg` |
+
+          The installers are not signed with a paid certificate. See the README for the one-time steps to open Tally on Windows and macOS.
+
+          Already have Tally 1.6.2 or later from this repository (or any version of it on Windows)? Open Settings, choose Check for updates, then Update now: no installer to download. Copies on a Mac older than 1.6.2 need the new .dmg once.
+          NOTES
+          cat "$RUNNER_TEMP/notes.md"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.v.outputs.version }}
@@ -141,19 +164,12 @@ jobs:
           draft: false
           prerelease: false
           generate_release_notes: false
-          body: |
-            ## Download
-
-            | Your computer | File |
-            |---|---|
-            | Windows 10 or 11 (64-bit) | `Tally-Setup-${{ steps.v.outputs.version }}.exe` (installer) |
-            | Mac with Apple silicon (M1 or later) | `Tally-${{ steps.v.outputs.version }}-arm64.dmg` |
-            | Mac with an Intel processor | `Tally-${{ steps.v.outputs.version }}-x64.dmg` |
-            | Linux (64-bit) | `Tally-${{ steps.v.outputs.version }}-x86_64.AppImage` |
-
-            The installers are not signed with a paid certificate. See the README for the one-time steps to open Tally on Windows and macOS.
+          body_path: ${{ runner.temp }}/notes.md
           files: |
             dist/Tally-Setup-*.exe
+            dist/Tally-Setup-*.exe.blockmap
             dist/Tally-*.dmg
-            dist/Tally-*.AppImage
+            dist/Tally-*-mac.zip
+            dist/Tally-*-mac.zip.sha512
+            dist/latest.yml
           fail_on_unmatched_files: true

@@ -23,6 +23,16 @@ function answerAllCorrectly(db: Database.Database, attemptId: number, except: nu
   const s = attempts.getSession(db, attemptId)
   for (const q of s.questions) {
     if (except.includes(q.displayPosition)) continue
+    if (q.type === 'short') {
+      const answers = JSON.parse(db.prepare('SELECT answers_json FROM questions WHERE id = ?').pluck().get(q.id) as string) as string[]
+      attempts.saveWritten(db, attemptId, q.id, answers[0])
+      continue
+    }
+    if (q.type === 'match') {
+      const letters = JSON.parse(db.prepare('SELECT match_json FROM questions WHERE id = ?').pluck().get(q.id) as string) as string[]
+      attempts.saveMatch(db, { attemptId, questionId: q.id, answer: letters.map((l) => q.options.find((o) => o.label === l)!.id) })
+      continue
+    }
     const correct = db
       .prepare('SELECT id FROM options WHERE question_id = ? AND is_correct = 1')
       .pluck()
@@ -341,5 +351,100 @@ describe('analytics', () => {
     expect(d.missed[0].missed).toBe(1)
     expect(d.topics.length).toBeGreaterThan(0)
     expect(dashboard(db, null, '30d', now).series).toHaveLength(1)
+  })
+})
+
+describe('new question formats in an attempt', () => {
+  const MOCK = [
+    'question,option_a,option_b,option_c,option_d,option_e,option_f,type,correct,marks,option_marks',
+    'Which are prime?,2,3,4,6,,,multi,A;B,10,5;5;-5;-5',
+    'How many arrangements?,,,,,,,short,145152,2,',
+    'Pick the sixth,a,b,c,d,e,f,single,F,1,',
+    'True or false: 1 is prime,True,False,,,,,single,B,,'
+  ].join('\n')
+
+  function start(db: Database.Database, quizId: number, settings: AttemptSettings = STRICT): number {
+    return attempts.startAttempt(db, { quizId, settings, practiceFromAttemptId: null, replaceInProgress: false })
+  }
+
+  it('stores options past E, two-option questions and per-option marks', () => {
+    const { db } = freshDb()
+    const { quizId } = seedQuiz(db, MOCK)
+    const s = attempts.getSession(db, start(db, quizId))
+    expect(s.questions.map((q) => [q.type, q.options.map((o) => o.label).join('')])).toEqual([
+      ['multi', 'ABCD'],
+      ['short', ''],
+      ['single', 'ABCDEF'],
+      ['single', 'AB']
+    ])
+    expect(s.marksAvailable).toBe(10 + 2 + 1 + 1)
+    expect(quizDetail(db, quizId).version).toMatchObject({ shortCount: 1, singleCount: 2, multiCount: 1 })
+  })
+
+  it('scores per-option marks, short answers and the rest', () => {
+    const { db } = freshDb()
+    const { quizId } = seedQuiz(db, MOCK)
+    const a = start(db, quizId)
+    const [multi, short, six, tf] = attempts.getSession(db, a).questions
+    // Ticks 2, 3 and 4: +5 +5 -5 = 5 of 10.
+    attempts.saveAnswer(db, { attemptId: a, questionId: multi.id, selected: [multi.options[0].id, multi.options[1].id, multi.options[2].id] })
+    attempts.saveWritten(db, a, short.id, '  145152 ')
+    attempts.saveAnswer(db, { attemptId: a, questionId: six.id, selected: [six.options[5].id] })
+    attempts.saveAnswer(db, { attemptId: a, questionId: tf.id, selected: [tf.options[0].id] })
+    attempts.submitAttempt(db, a)
+    const r = attempts.getResult(db, a)
+    expect(r.questions.map((q) => [q.marksAwarded, q.isCorrect])).toEqual([
+      [5, false],
+      [2, true],
+      [1, true],
+      [0, false]
+    ])
+    expect(r.attempt.marksAwarded).toBe(8)
+    expect(r.questions[0].options.map((o) => o.marks)).toEqual([5, 5, -5, -5])
+    expect(r.questions[1]).toMatchObject({ acceptedAnswers: ['145152'], writtenAnswer: '  145152 ', answered: true })
+    expect(r.questions[2].options.map((o) => o.marks)).toEqual([null, null, null, null, null, null])
+  })
+
+  it('floors per-option marks at zero and uses them in place of partial marking', () => {
+    const { db } = freshDb()
+    const { quizId } = seedQuiz(db, MOCK)
+    const a = start(db, quizId, { ...STRICT, marking: 'partial' })
+    const [multi] = attempts.getSession(db, a).questions
+    attempts.saveAnswer(db, { attemptId: a, questionId: multi.id, selected: [multi.options[0].id, multi.options[2].id, multi.options[3].id] })
+    attempts.submitAttempt(db, a)
+    expect(attempts.getResult(db, a).questions[0].marksAwarded).toBe(0)
+  })
+
+  it('reveals short-answer and per-option feedback per question', () => {
+    const { db } = freshDb()
+    const { quizId } = seedQuiz(db, MOCK)
+    const a = start(db, quizId, { ...STRICT, feedback: 'each' })
+    const [multi, short] = attempts.getSession(db, a).questions
+    attempts.saveAnswer(db, { attemptId: a, questionId: multi.id, selected: [multi.options[0].id] })
+    const fb = attempts.revealAnswer(db, a, multi.id)
+    expect(fb.marksAwarded).toBe(5)
+    expect(fb.optionMarks).toEqual(Object.fromEntries(multi.options.map((o, i) => [o.id, [5, 5, -5, -5][i]])))
+    attempts.saveWritten(db, a, short.id, '145,152')
+    const sfb = attempts.revealAnswer(db, a, short.id)
+    expect(sfb).toMatchObject({ marksAwarded: 0, isCorrect: false, acceptedAnswers: ['145152'] })
+    expect(() => attempts.saveWritten(db, a, short.id, '145152')).toThrow(/already checked/)
+  })
+
+  it('scores an existing quiz exactly as before', () => {
+    const { db } = freshDb()
+    const { quizId } = seedQuiz(db, fs.readFileSync(path.resolve(__dirname, '../fixtures/legacy_quiz_v1.5.csv'), 'utf8'))
+    for (const marking of ['strict', 'partial'] as const) {
+      const a = start(db, quizId, { ...STRICT, marking })
+      const s = attempts.getSession(db, a)
+      // Tick the first two options everywhere (the second is ignored on single questions).
+      for (const q of s.questions) {
+        attempts.saveAnswer(db, { attemptId: a, questionId: q.id, selected: q.type === 'single' ? [q.options[0].id] : [q.options[0].id, q.options[1].id] })
+      }
+      attempts.submitAttempt(db, a)
+      // Hand-computed with the 1.5.0 rules. Strict: only question 5 (answer A, 1 mark) is right.
+      // Partial adds questions 6 and 11 (A;B;D, 2 marks): 2 of 3 right ticks = 1.3333 each.
+      const r = attempts.getResult(db, a)
+      expect(r.attempt.marksAwarded).toBe(marking === 'strict' ? 1 : 1 + 1.3333 + 1.3333)
+    }
   })
 })

@@ -1,7 +1,7 @@
 // Verify a packaged build: the release file exists, the better-sqlite3 binary is
 // present outside the ASAR for the right platform and CPU architecture, and on
 // macOS the ad-hoc signature passes `codesign --verify --deep --strict`.
-// Usage: node scripts/verify-package.mjs <linux|win|mac> <x64|arm64>
+// Usage: node scripts/verify-package.mjs <win|mac> <x64|arm64>
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -39,7 +39,6 @@ function binaryArch(file) {
 }
 
 const artifact = {
-  linux: `Tally-${version}-x86_64.AppImage`,
   win: `Tally-Setup-${version}.exe`,
   mac: `Tally-${version}-${arch}.dmg`
 }[os]
@@ -48,7 +47,20 @@ const artifactPath = path.join(rel, artifact)
 if (!fs.existsSync(artifactPath)) fail(`missing release file ${artifact}`)
 ok(`release file ${artifact} (${(fs.statSync(artifactPath).size / 1e6).toFixed(1)} MB)`)
 
-const platform = { linux: 'linux', win: 'win32', mac: 'darwin' }[os]
+// Windows updates from inside the app: electron-updater reads latest.yml from the release and
+// checks the download against the sha512 it lists.
+const updateFile = { win: 'latest.yml' }[os]
+if (updateFile) {
+  const p = path.join(rel, updateFile)
+  if (!fs.existsSync(p)) fail(`missing update description ${updateFile}`)
+  const yml = fs.readFileSync(p, 'utf8')
+  if (!yml.includes(`version: ${version}`) || !yml.includes(artifact) || !/sha512: \S+/.test(yml)) {
+    fail(`${updateFile} does not describe ${artifact} ${version} with a sha512`)
+  }
+  ok(`update description ${updateFile} lists ${artifact}`)
+}
+
+const platform = { win: 'win32', mac: 'darwin' }[os]
 let resources
 let mainBinary
 if (os === 'mac') {
@@ -62,12 +74,9 @@ if (os === 'mac') {
     fail('codesign --verify --deep --strict failed')
   }
   ok('codesign --verify --deep --strict')
-} else if (os === 'win') {
+} else {
   resources = path.join(rel, 'win-unpacked', 'resources')
   mainBinary = path.join(rel, 'win-unpacked', 'Tally.exe')
-} else {
-  resources = path.join(rel, 'linux-unpacked', 'resources')
-  mainBinary = path.join(rel, 'linux-unpacked', 'tally')
 }
 
 const exeArch = binaryArch(mainBinary)

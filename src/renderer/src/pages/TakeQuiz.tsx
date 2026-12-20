@@ -1,19 +1,40 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { AttemptSession, QuestionFeedback, SessionQuestion } from '../../../shared/types'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { AttemptSession, MatchAnswer, QuestionFeedback, SessionQuestion } from '../../../shared/types'
 import { api, errorCode, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
 import { MarkingTable } from '../components/Marking'
-import { RichText } from '../components/RichText'
+import { GroupStem, MatchChoices, OptionMarks, SCORING_LABEL } from '../components/QuestionView'
+import { QuestionImage, QuizAssetsProvider, RichText } from '../components/RichText'
 import { Dialog, ErrorNote, Loading, Swatch, useToast } from '../components/ui'
-import { fmtClock, fmtMarks } from '../lib/format'
+import { fmtClock, fmtDuration, fmtMarks, plural } from '../lib/format'
 import { go } from '../lib/router'
 
 const FLUSH_EVERY = 5
+/** More than this between two ticks of the clock means the computer was asleep: not counted. */
+const ASLEEP_AFTER = 5 * 60
+/** Seconds left when a timed attempt warns, if the warning is on. */
+const WARN_AT = 15 * 60
+
+/** Symbols for typing logic, sets and bases into a short answer. */
+const PALETTE = ['¬', '∧', '∨', '→', '↔', '⊕', '≡', '⊢', '⊨', '⊭', '∀', '∃', '∈', '∉', '⊆', '∪', '∩', '∅', '×', 'ε', 'μ', '₂', '₈', '₁₀', '₁₆']
+
+/** Whether a question has an answer, whatever its kind. */
+export const hasAnswer = (x: SessionQuestion): boolean =>
+  x.type === 'written' || x.type === 'short'
+    ? x.writtenAnswer.trim().length > 0
+    : x.type === 'match'
+      ? x.matchAnswer.some((m) => m !== null)
+      : x.selected.length > 0
+
+/** Questions answered by typing rather than ticking. */
+const typed = (q: SessionQuestion): boolean => q.type === 'written' || q.type === 'short'
 
 const TYPE_WORDS: Record<SessionQuestion['type'], string> = {
   single: 'choose one',
   multi: 'select all that apply',
-  written: 'written answer'
+  written: 'written answer',
+  short: 'short answer',
+  match: 'match each item'
 }
 
 export function TakeQuiz({ id }: { id: number }) {
@@ -22,9 +43,14 @@ export function TakeQuiz({ id }: { id: number }) {
   const [index, setIndex] = useState(0)
   const [elapsed, setElapsed] = useState(0)
   const [exitOpen, setExitOpen] = useState(false)
+  const [blankOpen, setBlankOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [saveState, setSaveState] = useState<'saved' | 'saving' | 'error'>('saved')
   const [checking, setChecking] = useState(false)
+  const [navFilter, setNavFilter] = useState<'all' | 'unanswered' | 'flagged'>('all')
+  const [paused, setPaused] = useState(false)
+  const pausedRef = useRef(false)
+  const warnedRef = useRef(false)
   const toast = useToast()
 
   const pending = useRef(0)
@@ -64,16 +90,26 @@ export function TakeQuiz({ id }: { id: number }) {
     }
   }, [])
 
-  // Count only active time: the window is visible and focused.
+  // The clock runs while the quiz is open, also when Tally is in the background (as an exam's
+  // would), and stops only when paused. It goes by the real time passed, since timers in a
+  // window that is out of sight fire less often. A gap of minutes means the computer slept.
   useEffect(() => {
     if (!session) return
+    let last = Date.now()
+    let carry = 0
     const t = setInterval(() => {
-      if (submittedRef.current) return
-      if (document.visibilityState === 'visible' && document.hasFocus()) {
-        pending.current += 1
-        setElapsed((e) => e + 1)
-        if (pending.current >= FLUSH_EVERY) void flush()
-      }
+      const now = Date.now()
+      const passed = (now - last) / 1000
+      last = now
+      if (submittedRef.current || pausedRef.current || passed > ASLEEP_AFTER) return
+      // Ticks arrive a few milliseconds early or late: round, and carry the difference.
+      carry += passed
+      const whole = Math.round(carry)
+      if (whole <= 0) return
+      carry -= whole
+      pending.current += whole
+      setElapsed((e) => e + whole)
+      if (pending.current >= FLUSH_EVERY) void flush()
     }, 1000)
     const onHide = (): void => {
       if (document.visibilityState === 'hidden') void flush()
@@ -87,6 +123,13 @@ export function TakeQuiz({ id }: { id: number }) {
       void flush()
     }
   }, [session, flush])
+
+  const togglePause = useCallback((): void => {
+    const next = !pausedRef.current
+    pausedRef.current = next
+    setPaused(next)
+    if (next) void flush()
+  }, [flush])
 
   const goTo = useCallback(
     (i: number): void => {
@@ -130,6 +173,22 @@ export function TakeQuiz({ id }: { id: number }) {
       updateQuestion(q.id, { selected })
       setSaveState('saving')
       api('attempts:answer', { attemptId: s.id, questionId: q.id, selected })
+        .then(() => setSaveState('saved'))
+        .catch((e: unknown) => {
+          setSaveState('error')
+          toast(`Your answer was not saved: ${errorMessage(e)}`, 'bad')
+        })
+    },
+    [toast]
+  )
+
+  const answerMatch = useCallback(
+    (q: SessionQuestion, answer: MatchAnswer): void => {
+      const s = sessionRef.current
+      if (!s || q.feedback) return
+      updateQuestion(q.id, { matchAnswer: answer })
+      setSaveState('saving')
+      api('attempts:answerMatch', { attemptId: s.id, questionId: q.id, answer })
         .then(() => setSaveState('saved'))
         .catch((e: unknown) => {
           setSaveState('error')
@@ -195,15 +254,25 @@ export function TakeQuiz({ id }: { id: number }) {
       void submit()
     }
   }, [elapsed, limit, submit, toast])
+  // The 15-minute warning, once per sitting (also when resuming with less time left).
+  const warnOn = !!session?.settings.timeWarning
+  useEffect(() => {
+    if (!warnOn || limit === null || warnedRef.current || limit <= WARN_AT) return
+    const left = limit - elapsed
+    if (left <= WARN_AT && left > 0) {
+      warnedRef.current = true
+      toast(`${Math.ceil(left / 60)} minutes left.`, 'info')
+    }
+  }, [elapsed, limit, warnOn, toast])
 
   // Keyboard controls.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const s = sessionRef.current
-      if (!s || exitOpen || submitting) return
+      if (!s || exitOpen || blankOpen || submitting || pausedRef.current) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target as HTMLElement | null
-      if (target && target.tagName === 'TEXTAREA' && e.key === 'Escape') {
+      if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') && e.key === 'Escape') {
         target.blur()
         return
       }
@@ -213,10 +282,11 @@ export function TakeQuiz({ id }: { id: number }) {
       const q = s.questions[i] as SessionQuestion | undefined
       const key = e.key.toLowerCase()
       if (q) {
-        const letter = 'abcde'.indexOf(key)
-        const digit = '12345'.indexOf(key)
+        // 1–9 pick the first nine options; letters pick by label, except F, which flags.
+        const letter = /^[a-z]$/.test(key) && key !== 'f' ? key.charCodeAt(0) - 97 : -1
+        const digit = /^[1-9]$/.test(key) ? Number(key) - 1 : -1
         const pick = letter >= 0 ? letter : digit
-        if (pick >= 0 && q.options[pick]) {
+        if (pick >= 0 && q.options[pick] && q.type !== 'match') {
           e.preventDefault()
           select(q, q.options[pick].id)
           return
@@ -229,7 +299,7 @@ export function TakeQuiz({ id }: { id: number }) {
         if (key === 'enter') {
           if (target && target.tagName === 'BUTTON' && !target.classList.contains('opt')) return
           e.preventDefault()
-          if (s.settings.feedback === 'each' && !q.feedback && (q.selected.length > 0 || q.writtenAnswer.trim())) void reveal(q)
+          if (s.settings.feedback === 'each' && !q.feedback && hasAnswer(q)) void reveal(q)
           else goTo(i + 1)
           return
         }
@@ -244,7 +314,7 @@ export function TakeQuiz({ id }: { id: number }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [exitOpen, submitting, select, toggleFlag, reveal, goTo])
+  }, [exitOpen, blankOpen, submitting, select, toggleFlag, reveal, goTo])
 
   if (error) {
     return (
@@ -258,14 +328,20 @@ export function TakeQuiz({ id }: { id: number }) {
   const total = session.questions.length
   const onReview = index >= total
   const q = onReview ? null : session.questions[index]
-  const isAnswered = (x: SessionQuestion): boolean => (x.type === 'written' ? x.writtenAnswer.trim().length > 0 : x.selected.length > 0)
+  const isAnswered = hasAnswer
   const answered = session.questions.filter(isAnswered).length
   const unanswered = session.questions.filter((x) => !isAnswered(x))
   const writtenToMark = session.settings.aiMarking ? session.questions.filter((x) => x.type === 'written' && x.writtenAnswer.trim() && !x.feedback?.written?.marking).length : 0
   const flagged = session.questions.filter((x) => x.flagged)
   const remaining = limit !== null ? Math.max(0, limit - elapsed) : null
+  // Blank answers: worth a warning when a guess can't cost marks; no nagging when wrong ticks do.
+  const blanks = session.settings.warnUnanswered ?? null
+  const pace = session.settings.showPace && session.settings.paceSeconds ? session.settings.paceSeconds : null
+  // On pace while the time used fits the budget for the questions answered plus the one in hand.
+  const paceGap = pace !== null ? pace * (answered + 1) - elapsed : null
 
   return (
+    <QuizAssetsProvider assets={session.assets}>
     <div className="take">
       <header className="take-bar">
         <button type="button" className="btn btn-secondary take-exit" onClick={() => setExitOpen(true)} aria-label="Exit quiz">
@@ -285,7 +361,13 @@ export function TakeQuiz({ id }: { id: number }) {
           {answered} of {total} answered
         </span>
         <div
-          className={remaining !== null && remaining <= 60 ? 'take-timer is-low' : 'take-timer'}
+          className={
+            remaining !== null && remaining <= 60
+              ? 'take-timer is-low'
+              : remaining !== null && session.settings.timeWarning && remaining <= WARN_AT
+                ? 'take-timer is-warn'
+                : 'take-timer'
+          }
           role="timer"
           aria-label={remaining !== null ? 'Time remaining' : 'Time elapsed'}
           data-testid="timer"
@@ -293,21 +375,72 @@ export function TakeQuiz({ id }: { id: number }) {
           <Icon name="clock" size={16} />
           <span className="num">{fmtClock(remaining ?? elapsed)}</span>
         </div>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm take-pause"
+          onClick={togglePause}
+          aria-pressed={paused}
+          data-testid="pause"
+        >
+          <Icon name={paused ? 'play' : 'pause'} size={14} /> {paused ? 'Resume' : 'Pause'}
+        </button>
+        {paceGap !== null ? (
+          <span
+            className={paceGap >= 0 ? 'take-pace is-on' : 'take-pace is-behind'}
+            data-testid="pace-indicator"
+            title={`Target ${fmtDuration(pace!)} a question`}
+          >
+            {paceGap >= 0 ? 'On pace' : `Behind ${fmtDuration(-paceGap)}`}
+          </span>
+        ) : null}
         <span className={`take-save take-save-${saveState}`} aria-live="polite">
           {saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Not saved' : 'Saved'}
         </span>
       </header>
 
-      <div className="take-body">
-        <nav className="navigator" aria-label="Questions">
+      {paused ? (
+        <section className="take-paused" aria-labelledby="paused-h" data-testid="paused">
+          <Icon name="pause" size={28} />
+          <h1 id="paused-h" className="take-paused-title">
+            Paused
+          </h1>
+          <p className="muted">
+            The clock has stopped at <span className="num">{fmtClock(remaining ?? elapsed)}</span>
+            {remaining !== null ? ' left' : ''}. Your answers are saved. The questions are hidden until you carry on.
+          </p>
+          <button type="button" className="btn btn-primary" onClick={togglePause} autoFocus data-testid="resume">
+            <Icon name="play" size={14} /> Resume
+          </button>
+        </section>
+      ) : null}
+      <div className="take-body" hidden={paused}>
+        <nav className={total > 30 ? 'navigator is-compact' : 'navigator'} aria-label="Questions">
+          {total >= 20 ? (
+            <div className="nav-filter" role="group" aria-label="Show questions">
+              {(
+                [
+                  ['all', `All ${total}`],
+                  ['unanswered', `Unanswered ${unanswered.length}`],
+                  ['flagged', `Flagged ${flagged.length}`]
+                ] as const
+              ).map(([k, label]) => (
+                <button key={k} type="button" className={navFilter === k ? 'chip is-on' : 'chip'} aria-pressed={navFilter === k} onClick={() => setNavFilter(k)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          ) : null}
           <ol>
             {session.questions.map((x, i) => {
+              if (navFilter === 'unanswered' && isAnswered(x) && i !== index) return null
+              if (navFilter === 'flagged' && !x.flagged && i !== index) return null
               const cls = [
                 'nav-q',
                 i === index ? 'is-current' : '',
                 isAnswered(x) ? 'is-answered' : '',
                 x.flagged ? 'is-flagged' : '',
-                x.feedback ? (x.feedback.isCorrect ? 'is-right' : 'is-wrong') : ''
+                x.feedback ? (x.feedback.isCorrect ? 'is-right' : 'is-wrong') : '',
+                x.group ? (x.group.index === 1 ? 'in-group is-group-start' : x.group.index === x.group.size ? 'in-group is-group-end' : 'in-group') : ''
               ]
                 .filter(Boolean)
                 .join(' ')
@@ -318,7 +451,7 @@ export function TakeQuiz({ id }: { id: number }) {
                     className={cls}
                     onClick={() => goTo(i)}
                     aria-current={i === index ? 'step' : undefined}
-                    aria-label={`Question ${i + 1}${isAnswered(x) ? ', answered' : ', not answered'}${x.flagged ? ', flagged' : ''}`}
+                    aria-label={`Question ${i + 1}${isAnswered(x) ? ', answered' : ', not answered'}${x.flagged ? ', flagged' : ''}${x.group ? `, part ${x.group.index} of ${x.group.size} sharing one stem` : ''}`}
                   >
                     <span className="num">{i + 1}</span>
                   </button>
@@ -345,11 +478,23 @@ export function TakeQuiz({ id }: { id: number }) {
                 Question {index + 1} of {total}
               </span>
               {q.topic ? `, ${q.topic}` : ''}, {TYPE_WORDS[q.type]}, {fmtMarks(q.marks)} {q.marks === 1 ? 'mark' : 'marks'}
+              {q.type === 'multi' || q.type === 'match' ? <span className="faint">, {SCORING_LABEL[q.scoring].toLowerCase()}</span> : null}
               {q.flagged ? <span className="tag tag-flag">Flagged</span> : null}
             </p>
+            {q.group ? <GroupStem group={q.group} first={index - q.group.index + 2} /> : null}
+            <QuestionImage src={q.image} />
             <h1 id="q-prompt" className="question-prompt">
               <RichText text={q.prompt} large />
             </h1>
+            {q.type === 'short' ? (
+              <ShortAnswer
+                key={q.id}
+                q={q}
+                attemptId={session.id}
+                onChange={(text) => updateQuestion(q.id, { writtenAnswer: text })}
+                onSaveState={setSaveState}
+              />
+            ) : null}
             {q.type === 'written' ? (
               <WrittenAnswer
                 key={q.id}
@@ -359,17 +504,20 @@ export function TakeQuiz({ id }: { id: number }) {
                 onSaveState={setSaveState}
               />
             ) : null}
-            {q.type === 'written' ? null : (
+            {q.type === 'match' ? <MatchAnswerBox q={q} onChange={(a) => answerMatch(q, a)} /> : null}
+            {typed(q) || q.type === 'match' ? null : (
             <div
               className={`options options-${q.type}`}
               role={q.type === 'single' ? 'radiogroup' : 'group'}
               aria-labelledby="q-prompt"
             >
-              {q.options.map((o) => {
+              {q.options.map((o, i) => {
                 const on = q.selected.includes(o.id)
                 const fb = q.feedback
                 const isRight = fb?.correctOptionIds.includes(o.id) ?? false
                 const state = fb ? (isRight ? (on ? 'right' : 'missed') : on ? 'wrong' : 'idle') : on ? 'on' : 'idle'
+                const om = fb?.optionMarks ? fb.optionMarks[o.id] : undefined
+                const note = fb?.optionFeedback?.[o.id]
                 return (
                   <button
                     type="button"
@@ -386,14 +534,20 @@ export function TakeQuiz({ id }: { id: number }) {
                     </span>
                     <span className="opt-text">
                       <RichText text={o.text} large />
+                      {note ? (
+                        <span className="opt-feedback">
+                          <RichText text={note} />
+                        </span>
+                      ) : null}
                     </span>
-                    {fb && (isRight || on) ? (
+                    {fb && (isRight || on || om !== undefined) ? (
                       <span className="opt-verdict">
-                        {isRight ? (on ? 'Correct' : 'Correct answer') : 'Not correct'}
+                        {om !== undefined ? <OptionMarks marks={om} ticked={on} /> : null}
+                        {isRight || on ? (isRight ? (on ? 'Correct' : 'Correct answer') : 'Not correct') : null}
                       </span>
                     ) : (
                       <kbd className="opt-hint" aria-hidden="true">
-                        {'ABCDE'.indexOf(o.label) + 1}
+                        {i < 9 ? i + 1 : ''}
                       </kbd>
                     )}
                   </button>
@@ -414,6 +568,17 @@ export function TakeQuiz({ id }: { id: number }) {
                       ? `Partly right: ${fmtMarks(q.feedback.marksAwarded)} of ${fmtMarks(q.marks)} marks.`
                       : 'Not quite.'}
                 </p>
+                {q.feedback.acceptedAnswers ? (
+                  <p className="accepted small">
+                    <span className="mini-h">{q.feedback.acceptedAnswers.length === 1 ? 'Accepted answer' : 'Accepted answers'}</span>{' '}
+                    {q.feedback.acceptedAnswers.map((a, i) => (
+                      <span key={i}>
+                        {i ? ', ' : ''}
+                        <RichText text={a} />
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
                 {q.feedback.explanation ? (
                   <p className="feedback-expl">
                     <RichText text={q.feedback.explanation} />
@@ -451,9 +616,11 @@ export function TakeQuiz({ id }: { id: number }) {
               )}
             </footer>
             <p className="hint-keys muted small">
-              {q.type === 'written'
+              {typed(q)
                 ? 'Keys: Esc leaves the answer box, then the arrow keys move between questions and F flags.'
-                : `Keys: 1 to ${q.options.length} or A to ${'ABCDE'[q.options.length - 1]} choose an option, Enter goes ${session.settings.feedback === 'each' && !q.feedback ? 'on' : 'to the next question'}, F flags it.`}
+                : q.type === 'match'
+                  ? 'Keys: Tab moves between the items; the arrow keys choose within a list. F flags.'
+                  : `Keys: ${q.options.length <= 9 ? `1 to ${q.options.length}` : '1 to 9'} or the option letter${q.options.length > 5 ? ' (not F)' : ''} choose an option, Enter goes ${session.settings.feedback === 'each' && !q.feedback ? 'on' : 'to the next question'}, F flags it.`}
             </p>
           </article>
         ) : (
@@ -477,7 +644,13 @@ export function TakeQuiz({ id }: { id: number }) {
                     </li>
                   ))}
                 </ul>
-                <p className="muted small">Unanswered questions score zero.</p>
+                <p className={blanks === true ? 'small blank-warn' : 'muted small'} data-testid="blank-note">
+                  {blanks === true
+                    ? 'Unanswered questions score zero, and a wrong answer costs nothing here, so a guess can only help.'
+                    : blanks === false
+                      ? 'Leaving a question blank is safe here: a wrong answer can cost marks, a blank never does.'
+                      : 'Unanswered questions score zero.'}
+                </p>
               </div>
             ) : null}
             {session.questions.some((x) => x.type === 'written') ? (
@@ -505,13 +678,49 @@ export function TakeQuiz({ id }: { id: number }) {
               <button type="button" className="btn btn-ghost" onClick={() => goTo(total - 1)}>
                 <Icon name="arrowLeft" size={16} /> Back to questions
               </button>
-              <button type="button" className="btn btn-primary btn-xl" onClick={() => void submit()} disabled={submitting} data-testid="submit">
+              <button
+                type="button"
+                className="btn btn-primary btn-xl"
+                onClick={() => (blanks === true && unanswered.length > 0 ? setBlankOpen(true) : void submit())}
+                disabled={submitting}
+                data-testid="submit"
+              >
                 {submitting ? (writtenToMark ? 'Marking written answers…' : 'Submitting…') : 'Submit attempt'}
               </button>
             </div>
           </section>
         )}
       </div>
+
+      <Dialog
+        open={blankOpen}
+        onClose={() => setBlankOpen(false)}
+        title={`${plural(unanswered.length, 'question')} not answered`}
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => void submit()} data-testid="submit-anyway">
+              Submit anyway
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => {
+                setBlankOpen(false)
+                if (unanswered[0]) goTo(session.questions.indexOf(unanswered[0]))
+              }}
+              data-testid="answer-blanks"
+            >
+              Answer them
+            </button>
+          </>
+        }
+      >
+        <p>
+          {unanswered.length === 1 ? 'Question' : 'Questions'} {unanswered.map((x) => session.questions.indexOf(x) + 1).join(', ')}{' '}
+          {unanswered.length === 1 ? 'has' : 'have'} no answer. This quiz has no penalty for a wrong
+          answer, so a blank scores the same as a wrong guess: pick the likeliest option before you submit.
+        </p>
+      </Dialog>
 
       <Dialog
         open={exitOpen}
@@ -526,7 +735,7 @@ export function TakeQuiz({ id }: { id: number }) {
                 submittedRef.current = true
                 await api('attempts:abandon', { id: session.id })
                 toast('Attempt discarded.', 'info')
-                go({ name: 'quiz', id: session.quizId }, true)
+                go(session.settings.set ? { name: 'module', id: session.moduleId } : { name: 'quiz', id: session.quizId }, true)
               }}
             >
               Discard attempt
@@ -554,6 +763,7 @@ export function TakeQuiz({ id }: { id: number }) {
         </p>
       </Dialog>
     </div>
+    </QuizAssetsProvider>
   )
 }
 
@@ -656,4 +866,177 @@ function WrittenFeedback({ q, aiMarking }: { q: SessionQuestion; aiMarking: bool
       </div>
     </div>
   )
+}
+
+function ShortAnswer({
+  q,
+  attemptId,
+  onChange,
+  onSaveState
+}: {
+  q: SessionQuestion
+  attemptId: number
+  onChange: (text: string) => void
+  onSaveState: (s: 'saved' | 'saving' | 'error') => void
+}) {
+  const [text, setText] = useState(q.writtenAnswer)
+  const locked = !!q.feedback
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const latest = useRef(text)
+  const save = useCallback(
+    (value: string) => {
+      onSaveState('saving')
+      api('attempts:answerWritten', { attemptId, questionId: q.id, text: value })
+        .then(() => onSaveState('saved'))
+        .catch(() => onSaveState('error'))
+    },
+    [attemptId, q.id, onSaveState]
+  )
+  useEffect(
+    () => () => {
+      if (timer.current) {
+        clearTimeout(timer.current)
+        save(latest.current)
+      }
+    },
+    [save]
+  )
+  const fb = q.feedback
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const change = (v: string): void => {
+    setText(v)
+    latest.current = v
+    onChange(v)
+    onSaveState('saving')
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(() => {
+      timer.current = null
+      save(v)
+    }, 500)
+  }
+  // Where the cursor goes after a symbol is inserted. Placed as soon as the new text is in the
+  // box, before any key typed next is handled (a later frame could move it after that typing).
+  const caret = useRef<number | null>(null)
+  useLayoutEffect(() => {
+    const el = inputRef.current
+    if (caret.current === null || !el) return
+    el.focus()
+    el.setSelectionRange(caret.current, caret.current)
+    caret.current = null
+  }, [text])
+  const insert = (sym: string): void => {
+    const el = inputRef.current
+    const start = el?.selectionStart ?? text.length
+    const end = el?.selectionEnd ?? text.length
+    const v = (text.slice(0, start) + sym + text.slice(end)).slice(0, 500)
+    if (v === text) {
+      // At the length limit nothing changes, so there is no new text to wait for.
+      el?.focus()
+      return
+    }
+    caret.current = Math.min(start + sym.length, v.length)
+    change(v)
+  }
+  return (
+    <div className="short-answer">
+      <label className="sr-only" htmlFor={`sa-${q.id}`}>
+        Your answer
+      </label>
+      <input
+        id={`sa-${q.id}`}
+        className={`input${fb ? (fb.isCorrect ? ' is-right' : ' is-wrong') : ''}`}
+        type="text"
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={500}
+        value={text}
+        readOnly={locked}
+        placeholder="Type your answer"
+        ref={inputRef}
+        onChange={(e) => change(e.target.value)}
+        data-testid="short-input"
+      />
+      {locked ? null : (
+        <div className="palette" role="group" aria-label="Insert a symbol">
+          {PALETTE.map((sym) => (
+            <button
+              key={sym}
+              type="button"
+              className="palette-key"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => insert(sym)}
+              aria-label={`Insert ${sym}`}
+            >
+              {sym}
+            </button>
+          ))}
+        </div>
+      )}
+      <span className="faint small">
+        Worth {fmtMarks(q.marks)} {q.marks === 1 ? 'mark' : 'marks'}. Case and spacing do not matter; for logic, v ^ -&gt; &lt;-&gt; ~ work as well as the symbols. Press <kbd>Esc</kbd> to leave the box.
+      </span>
+    </div>
+  )
+}
+
+/** A matching question: a list of choices and, for each item, a dropdown to pick one. */
+function MatchAnswerBox({ q, onChange }: { q: SessionQuestion; onChange: (a: MatchAnswer) => void }) {
+  const fb = q.feedback
+  return (
+    <div className="match">
+      <MatchChoices options={q.options} />
+      <ol className="match-items">
+        {q.items.map((item, i) => {
+          const chosen = q.matchAnswer[i] ?? null
+          const right = fb?.correctMatch?.[i]
+          const state = fb ? (chosen === right ? 'right' : 'wrong') : chosen !== null ? 'on' : 'idle'
+          const rightLabel = right !== undefined ? q.options.find((o) => o.id === right)?.label : undefined
+          return (
+            <li key={i} className={`match-item match-${state}`}>
+              <span className="match-n num" aria-hidden="true">
+                {i + 1}
+              </span>
+              <span className="match-text">
+                <RichText text={item} />
+              </span>
+              <label className="sr-only" htmlFor={`m-${q.id}-${i}`}>
+                Match for item {i + 1}
+              </label>
+              <select
+                id={`m-${q.id}-${i}`}
+                className="input match-select"
+                value={chosen ?? ''}
+                disabled={!!fb}
+                onChange={(e) => {
+                  const next = [...q.matchAnswer]
+                  next[i] = e.target.value === '' ? null : Number(e.target.value)
+                  onChange(next)
+                }}
+                data-testid={`match-${i + 1}`}
+              >
+                <option value="">Choose…</option>
+                {q.options.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}. {plain(o.text)}
+                  </option>
+                ))}
+              </select>
+              {fb ? (
+                <span className="match-verdict small">
+                  <Icon name={state === 'right' ? 'check' : 'cross'} size={14} weight={2.4} />
+                  {state === 'right' ? 'Right' : `Answer: ${rightLabel ?? '—'}`}
+                </span>
+              ) : null}
+            </li>
+          )
+        })}
+      </ol>
+    </div>
+  )
+}
+
+/** Text for a dropdown, which cannot show Markdown or maths: keep the source, shortened. */
+function plain(text: string): string {
+  const t = text.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim()
+  return t.length > 60 ? `${t.slice(0, 57)}…` : t
 }

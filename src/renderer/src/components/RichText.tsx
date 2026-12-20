@@ -1,48 +1,38 @@
-import katex from 'katex'
-import { memo, useMemo } from 'react'
-import { tokenize } from '../lib/rich'
+import { createContext, memo, useContext, useMemo, type ReactNode } from 'react'
+import { resolveImage } from '../../../shared/assets'
+import type { QuizAssets } from '../../../shared/types'
+import { renderRich } from '../lib/markdown'
 
-const cache = new Map<string, string>()
+/** The images that came with the quiz being shown, so relative paths in its text resolve. */
+const AssetsContext = createContext<QuizAssets | undefined>(undefined)
 
-function renderMath(tex: string, display: boolean): string {
-  const key = `${display ? 'D' : 'I'}${tex}`
-  const hit = cache.get(key)
-  if (hit !== undefined) return hit
-  // KaTeX escapes all text it emits. trust:false disables \href, \url, \htmlClass and friends.
-  const html = katex.renderToString(tex, {
-    displayMode: display,
-    throwOnError: false,
-    trust: false,
-    strict: 'ignore',
-    maxSize: 20,
-    maxExpand: 200,
-    output: 'htmlAndMathml'
-  })
-  if (cache.size > 2000) cache.clear()
-  cache.set(key, html)
-  return html
+export function QuizAssetsProvider({ assets, children }: { assets: QuizAssets | undefined; children: ReactNode }) {
+  return <AssetsContext.Provider value={assets}>{children}</AssetsContext.Provider>
 }
 
 /**
- * Renders untrusted quiz text: plain text is escaped by React; maths goes through KaTeX.
+ * Renders untrusted quiz text: Markdown (with raw HTML shown as text) and LaTeX through KaTeX.
  * `large` sets inline maths at full size (\\displaystyle), so fractions, sums and integrals in
  * questions and options are as readable as the text around them.
+ *
+ * Text that is a single paragraph renders inline in a span; text with tables, lists, code
+ * blocks or several paragraphs renders as a block.
  */
 export const RichText = memo(function RichText({ text, className, large = false }: { text: string; className?: string; large?: boolean }) {
-  const segments = useMemo(() => tokenize(text), [text])
-  return (
-    <span className={[ 'rich', large ? 'rich-large' : '', className ?? '' ].filter(Boolean).join(' ')}>
-      {segments.map((s, i) => {
-        if (s.kind === 'text') return <span key={i}>{s.value}</span>
-        if (s.kind === 'code') return <code key={i}>{s.value}</code>
-        return (
-          <span
-            key={i}
-            className={s.display ? 'math math-display' : 'math'}
-            dangerouslySetInnerHTML={{ __html: renderMath(large && !s.display ? `\\displaystyle ${s.value}` : s.value, s.display) }}
-          />
-        )
-      })}
-    </span>
-  )
+  const assets = useContext(AssetsContext)
+  const out = useMemo(() => renderRich(text, { assets, large }), [text, assets, large])
+  const cls = ['rich', large ? 'rich-large' : '', out.block ? 'rich-block' : '', className ?? ''].filter(Boolean).join(' ')
+  return out.block ? <div className={cls} dangerouslySetInnerHTML={{ __html: out.html }} /> : <span className={cls} dangerouslySetInnerHTML={{ __html: out.html }} />
 })
+
+/** A question's image (the image column), shown above its text. */
+export function QuestionImage({ src, alt = '' }: { src: string | null | undefined; alt?: string }) {
+  const assets = useContext(AssetsContext)
+  if (!src) return null
+  const url = resolveImage(src, assets)
+  return (
+    <figure className="question-image">
+      {url ? <img src={url} alt={alt} loading="lazy" decoding="async" /> : <span className="rich-img-missing">[image not available]</span>}
+    </figure>
+  )
+}
