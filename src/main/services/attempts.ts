@@ -4,7 +4,7 @@ import { effectiveMode, markMatch, markOptionMarks, markQuestion, markShortAnswe
 import { blankMarking, markingTotal } from '../ai/mark'
 import { describeAnswer } from '../../shared/answers'
 import { readQuizSettings } from './quizSettings'
-import { paceSeconds, PRESETS } from '../../shared/presets'
+import { paceSeconds } from '../../shared/study'
 import { prefixImagePath, prefixImagePaths } from '../../shared/assets'
 import { historyByKey, paceOf, scheduleOf, trapCounts } from './study'
 import {
@@ -202,10 +202,8 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
   const practice = req.settings.practice === true
   // A quiz set to keep its options in order never shuffles them.
   const quizSettings = readQuizSettings(db, req.quizId)
-  // A retry of a practice set keeps the set's preset (the hidden quiz holding sets has none).
-  const preset = quizSettings.preset ?? (isPractice ? (req.settings.preset ?? null) : null)
-  // Pace: the time limit (or the quiz's, or its preset's) spread over the questions.
-  const paceLimit = req.settings.timeLimitMinutes ?? quizSettings.timeLimitMinutes ?? (preset ? PRESETS[preset].timeLimitMinutes : null)
+  // Pace: the time limit (or the quiz's) spread over the questions.
+  const paceLimit = req.settings.timeLimitMinutes ?? quizSettings.timeLimitMinutes
   const s: AttemptSettings = {
     shuffleQuestions: req.settings.shuffleQuestions,
     shuffleOptions: req.settings.shuffleOptions && quizSettings.shuffleOptions,
@@ -217,9 +215,9 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
     questionTypes: req.settings.questionTypes ?? 'all',
     timeWarning: !practice && req.settings.timeWarning !== false && req.settings.timeLimitMinutes !== null,
     practice,
-    preset,
     warnUnanswered: req.settings.warnUnanswered !== undefined ? req.settings.warnUnanswered : quizSettings.warnUnanswered,
-    paceSeconds: paceSeconds(paceLimit, questionIds.length, preset),
+    // A retry keeps the pace per question of the attempt it retries.
+    paceSeconds: (isPractice ? req.settings.paceSeconds : null) ?? paceSeconds(paceLimit, questionIds.length),
     showPace: req.settings.showPace ?? quizSettings.showPace,
     ...(isPractice && req.settings.set
       ? { set: { ...req.settings.set, label: req.settings.set.label.startsWith('Retry: ') ? req.settings.set.label : `Retry: ${req.settings.set.label}` } }

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import * as attempts from '../../src/main/services/attempts'
 import { createModule } from '../../src/main/services/modules'
 import { commitImport } from '../../src/main/services/quizzes'
-import { setModuleSettings } from '../../src/main/services/quizSettings'
+import { readQuizSettings, setModuleSettings, setQuizSettings } from '../../src/main/services/quizSettings'
 import { bankQuiz, candidates, historyByKey, startSet, studyOverview } from '../../src/main/services/study'
 import { answerRows, formatAnswers } from '../../src/main/services/exportData'
 import { listQuizzes } from '../../src/main/services/modules'
@@ -141,9 +141,9 @@ describe('sets, history and export in the database', () => {
   function setup() {
     ;({ db, dir } = freshDb())
     const moduleId = createModule(db, { name: 'FC1', code: null, colour: 'cobalt', description: null }).id
-    setModuleSettings(db, moduleId, { preset: 'CS1', topics: [] })
-    const a = commitImport(db, { moduleId, filename: 'a.csv', text: QUIZ_A, assets: { 'pic.png': PNG }, title: 'A', mode: 'new', targetQuizId: null, settings: { preset: null } })
-    const b = commitImport(db, { moduleId, filename: 'b.csv', text: QUIZ_B, title: 'B', mode: 'new', targetQuizId: null, settings: { preset: null } })
+    setModuleSettings(db, moduleId, { topics: [] })
+    const a = commitImport(db, { moduleId, filename: 'a.csv', text: QUIZ_A, assets: { 'pic.png': PNG }, title: 'A', mode: 'new', targetQuizId: null })
+    const b = commitImport(db, { moduleId, filename: 'b.csv', text: QUIZ_B, title: 'B', mode: 'new', targetQuizId: null })
     return { moduleId, a: a.quizId, b: b.quizId }
   }
   const takeQuiz = (quizId: number, wrong: string[], submitAt: string): number => {
@@ -191,12 +191,12 @@ describe('sets, history and export in the database', () => {
     expect(listQuizzes(db, moduleId).map((q) => q.title).sort()).toEqual(['A', 'B'])
   })
 
-  it('a set follows the module preset, keeps groups together and moves bundled images under their version', () => {
+  it('a set from the whole module is untimed, keeps groups together and moves bundled images under their version', () => {
     const { moduleId } = setup()
     const id = startSet(db, req(moduleId, { count: 6 }), seeded(3))
     const s = attempts.getSession(db, id)
-    expect(s.settings).toMatchObject({ marking: 'strict', preset: 'CS1', warnUnanswered: true, paceSeconds: 288, practice: false })
-    expect(s.settings.timeLimitMinutes).toBe(Math.ceil((288 * 6) / 60))
+    expect(s.settings).toMatchObject({ marking: 'strict', warnUnanswered: null, paceSeconds: null, practice: false })
+    expect(s.settings.timeLimitMinutes).toBeNull()
     expect(s.settings.set).toMatchObject({ kind: 'bank', quizId: null })
     expect(s.isPractice).toBe(true)
     const keys = s.questions.map((q) => db.prepare('SELECT qkey FROM questions WHERE id = ?').pluck().get(q.id))
@@ -265,18 +265,20 @@ describe('sets, history and export in the database', () => {
     expect(o.trapTags).toEqual(['negation', 'off-by-one'])
   })
 
-  it('retrying the ones missed in a set keeps its preset and says what it retries', () => {
-    const { moduleId } = setup()
-    const id = startSet(db, req(moduleId, { count: 6 }), seeded(3))
-    answer(id, ['a1', 'b2'])
+  it('a set from one quiz follows its settings; retrying the ones missed keeps them and says what it retries', () => {
+    const { moduleId, a } = setup()
+    setQuizSettings(db, a, { ...readQuizSettings(db, a), scoring: 'moodle', timeLimitMinutes: 24, warnUnanswered: true })
+    const id = startSet(db, req(moduleId, { quizId: a, count: 6 }), seeded(3))
+    expect(attempts.getSession(db, id).settings).toMatchObject({ marking: 'moodle', warnUnanswered: true, paceSeconds: 360, timeLimitMinutes: 24 })
+    answer(id, ['a1', 'a3'])
     attempts.submitAttempt(db, id)
     const r = attempts.getResult(db, id)
     // As the results page sends it: the attempt's own settings, untimed.
     const retry = attempts.startAttempt(db, { quizId: r.attempt.quizId, settings: { ...r.settings, timeLimitMinutes: null }, practiceFromAttemptId: id, replaceInProgress: false })
     const s = attempts.getSession(db, retry)
     expect(s.questions).toHaveLength(2)
-    expect(s.settings).toMatchObject({ preset: 'CS1', warnUnanswered: true, paceSeconds: 288 })
-    expect(s.quizTitle).toMatch(/^Retry: 6 questions/)
+    expect(s.settings).toMatchObject({ warnUnanswered: true, paceSeconds: 360 })
+    expect(s.quizTitle).toMatch(/^Retry: /)
     expect(s.moduleId).toBe(moduleId)
   })
 
@@ -292,18 +294,19 @@ describe('sets, history and export in the database', () => {
     ])
   })
 
-  it('reports pace against the preset target', () => {
-    const { moduleId } = setup()
-    const id = startSet(db, req(moduleId, { count: 6 }), seeded(3))
+  it('reports pace against the time limit spread over the questions', () => {
+    const { moduleId, a } = setup()
+    setQuizSettings(db, a, { ...readQuizSettings(db, a), timeLimitMinutes: 24 })
+    const id = startSet(db, req(moduleId, { quizId: a, count: 4 }), seeded(3))
     const s = attempts.getSession(db, id)
     attempts.tick(db, { attemptId: id, questionId: s.questions[0].id, seconds: 20, position: 1 })
     answer(id, [])
     attempts.submitAttempt(db, id)
     const pace = attempts.getResult(db, id).pace!
-    expect(pace).toMatchObject({ targetSeconds: 288, preset: 'CS1' })
+    expect(pace).toMatchObject({ targetSeconds: 360 })
     expect(pace.topics.map((t) => t.topic).sort()).toEqual(['Logic', 'Sets'])
     expect(pace.topics.reduce((n, t) => n + t.seconds, 0)).toBe(20)
-    expect(pace.topics.find((t) => t.topic === 'Logic')!.target).toBe(288 * pace.topics.find((t) => t.topic === 'Logic')!.questions)
+    expect(pace.topics.find((t) => t.topic === 'Logic')!.target).toBe(360 * pace.topics.find((t) => t.topic === 'Logic')!.questions)
   })
 
   it('exports answers with the CSV letters, as CSV and JSON', () => {

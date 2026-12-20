@@ -16,7 +16,6 @@ import {
 } from '../../shared/types'
 import { parseCsv } from './parse'
 import { cleanKey, contentKey, KEY_MAX } from './qkey'
-import { isLastOption, PRESETS, type PresetId } from '../../shared/presets'
 
 export const REQUIRED_COLUMNS = ['question', 'type', 'correct'] as const
 export const OPTIONAL_COLUMNS = [
@@ -82,8 +81,6 @@ export interface ValidateOptions {
    * a quiz that has already been imported with its images.
    */
   images?: ReadonlySet<string> | 'any'
-  /** Check the quiz against an exam preset as well. */
-  preset?: PresetId | null
   /** The module's topic list: a topic outside it is worth a warning. */
   topics?: readonly string[]
 }
@@ -344,7 +341,7 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
 
     // ----- Identity, source and traps -----
     const keyRaw = index.has('id') ? cleanKey(get(f, 'id')) : ''
-    if (keyRaw.length > KEY_MAX) err('id', `The id is ${keyRaw.length} characters long.`, `Use a short id of at most ${KEY_MAX} characters, such as cs1-2023-q7.`)
+    if (keyRaw.length > KEY_MAX) err('id', `The id is ${keyRaw.length} characters long.`, `Use a short id of at most ${KEY_MAX} characters, such as logic-2023-q7.`)
     const source = index.has('source') ? get(f, 'source') || null : null
     const trapsRaw = index.has('traps') ? get(f, 'traps') : ''
     const traps = trapsRaw ? splitList(trapsRaw).map((t) => t.trim()) : []
@@ -844,7 +841,7 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
       message: index.has('id')
         ? `${generatedRows.length === 1 ? 'Row' : 'Rows'} ${listRows(generatedRows)} ${generatedRows.length === 1 ? 'has' : 'have'} no id, so Tally made one from the question's text.`
         : 'There is no id column, so Tally made an id for each question from its text.',
-      fix: 'History follows a question by its id. A made-up id changes when you edit the question’s text or options, and its history starts again; add an id column (such as cs1-2023-q7) to keep it.'
+      fix: 'History follows a question by its id. A made-up id changes when you edit the question’s text or options, and its history starts again; add an id column (such as logic-2023-q7) to keep it.'
     })
   }
 
@@ -864,9 +861,6 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
       })
     }
   }
-
-  // ----- An exam preset's rules -----
-  if (opts.preset) presetChecks(opts.preset, questions, extras, add, warn)
 
   if (errors.length >= MAX_ERRORS) {
     errors[MAX_ERRORS - 1] = {
@@ -888,87 +882,6 @@ function listRows(rows: number[]): string {
   if (more > 0) return `${shown.join(', ')} and ${more} more`
   return shown.length > 1 ? `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}` : String(shown[0])
 }
-
-/**
- * What a preset needs of a quiz. Rows that cannot be the exam's kind of question are errors
- * (CS1: five options, one right, E reading "None of the other answers"); counts and marks that
- * differ from the exam only warn, since practice sets are often shorter.
- */
-function presetChecks(
-  id: PresetId,
-  questions: ParsedQuestion[],
-  extras: Map<number, { marksGiven: boolean }>,
-  add: (i: CsvIssue) => void,
-  warn: (i: CsvIssue) => void
-): void {
-  const p = PRESETS[id]
-  const choice = (q: ParsedQuestion): boolean => q.type === 'single' || q.type === 'multi'
-  for (const q of questions) {
-    const row = q.row
-    if (p.optionsPerQuestion !== null || p.answers === 'single') {
-      if (!choice(q)) {
-        add({ row, column: 'type', message: `${p.name} questions are multiple choice, but this one is ${q.type}.`, fix: `Make it a single-answer question with ${p.optionsPerQuestion ?? 'its'} options, or import it without the ${p.name} preset.` })
-        continue
-      }
-    }
-    if (p.optionsPerQuestion !== null && q.options.length !== p.optionsPerQuestion) {
-      add({
-        row,
-        column: q.options.length < p.optionsPerQuestion ? `option_${String.fromCharCode(97 + q.options.length)}` : `option_${String.fromCharCode(96 + q.options.length)}`,
-        message: `${p.name} questions have exactly ${p.optionsPerQuestion} options; this one has ${q.options.length}.`,
-        fix: `Give it options A to ${String.fromCharCode(64 + p.optionsPerQuestion)}${p.lastOption ? `, with E reading “${p.lastOption}”` : ''}.`
-      })
-    }
-    if (p.answers === 'single' && choice(q)) {
-      const right = q.options.filter((o) => o.isCorrect).length
-      if (right !== 1) {
-        add({ row, column: 'correct', message: `${p.name} questions have exactly one right answer; this one has ${right}.`, fix: 'Give one letter in "correct" and set the type to single.' })
-      } else if (q.type === 'multi') {
-        add({ row, column: 'type', message: `${p.name} questions are single-answer, but this one is "multi".`, fix: 'Change the type to single.' })
-      }
-    }
-    if (p.lastOption && choice(q) && q.options.length === p.optionsPerQuestion) {
-      const last = q.options[q.options.length - 1]
-      if (!isLastOption(last.text, p.lastOption)) {
-        add({
-          row,
-          column: `option_${last.label.toLowerCase()}`,
-          message: `In ${p.name}, option ${last.label} is always “${p.lastOption}”, but here it is “${last.text.length > 60 ? `${last.text.slice(0, 57)}…` : last.text}”.`,
-          fix: `Write “${p.lastOption}” in option ${last.label}, and move this option's text to another option.`
-        })
-      } else last.pinned = true
-    }
-    if (p.marksPerQuestion !== null) {
-      if (!extras.get(row)?.marksGiven) q.marks = p.marksPerQuestion
-      else if (q.marks !== p.marksPerQuestion) {
-        warn({ row, column: 'marks', message: `${p.name} questions are worth ${p.marksPerQuestion} marks; this one is worth ${fmt(q.marks)}.`, fix: `Set marks to ${p.marksPerQuestion}, or leave it empty.` })
-      }
-    }
-    if (p.wantsOptionMarks && choice(q) && q.options.every((o) => o.marks === null)) {
-      warn({
-        row,
-        column: 'option_marks',
-        message: `${p.name} marks each option, but this question has no option_marks, so it is all or nothing with no penalty.`,
-        fix: 'Add option_marks, for example 5;-5;5;-5, to give marks for right ticks and take them for wrong ones.'
-      })
-    }
-  }
-  if (p.equalMarks && p.marksPerQuestion === null) {
-    const marks = new Set(questions.map((q) => q.marks))
-    if (marks.size > 1) {
-      warn({ row: null, column: 'marks', message: `${p.name} gives every question the same marks, but these range from ${fmt(Math.min(...marks))} to ${fmt(Math.max(...marks))}.`, fix: 'Give every question the same marks, or leave marks empty.' })
-    }
-  }
-  if (p.questionCount !== null && questions.length !== p.questionCount) {
-    warn({
-      row: null,
-      column: null,
-      message: `A ${p.name} exam has ${p.questionCount} questions; this file has ${questions.length}.`,
-      fix: `That's fine for practice. The pace target stays ${Math.round(((p.timeLimitMinutes / p.questionCount) * 10)) / 10} minutes a question, as in the exam.`
-    })
-  }
-}
-
 
 /**
  * Parse a mark scheme written as "[2] First point; [1] Second point".

@@ -14,13 +14,13 @@ A release is built and published by GitHub Actions. Every installer is built nat
 2. Choose the `main` branch.
 3. Tick **Also publish a GitHub release**, then click **Run workflow**.
 
-The run takes about 20 minutes. When it finishes, the release `v<version>` is on the [releases page](https://github.com/aditya-66s/tally-quizzer/releases) with the Windows installer, the Mac disk image and the files Tally updates itself from, and the commit is tagged.
+The run takes about 20 minutes. When it finishes, the release `v<version>` is on the [releases page](https://github.com/A1-X1/tally-quizzer/releases) with the Windows installer, the Mac disk image and the files Tally updates itself from, and the commit is tagged.
 
 To test the installers without publishing, run it with **Also publish a GitHub release** unticked: the installers are kept for a week as the run's artifacts.
 
 ## Google Drive sync in releases
 
-Google Drive sync is built in only when the repository has the `TALLY_GOOGLE_CLIENT_ID` and `TALLY_GOOGLE_CLIENT_SECRET` secrets (**Settings → Secrets and variables → Actions**). Without them, releases offer folder sync only. [docs/google-cloud-setup.md](https://github.com/aditya-66s/tally-quizzer/blob/main/docs/google-cloud-setup.md) shows how to create them.
+Google Drive sync is built in only when the repository has the `TALLY_GOOGLE_CLIENT_ID` and `TALLY_GOOGLE_CLIENT_SECRET` secrets (**Settings → Secrets and variables → Actions**). Without them, releases offer folder sync only. [docs/google-cloud-setup.md](https://github.com/A1-X1/tally-quizzer/blob/main/docs/google-cloud-setup.md) shows how to create them.
 
 ## The wiki
 

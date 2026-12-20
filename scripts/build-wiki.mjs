@@ -7,13 +7,13 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const REPO_URL = 'https://github.com/aditya-66s/tally-quizzer'
+export const REPO_URL = 'https://github.com/A1-X1/tally-quizzer'
 
 /** Wiki pages made from the README, in sidebar order, each with the README sections ("## …") it holds. */
 export const PAGES = [
   { name: 'Installing', blurb: 'Download, install and update Tally, and choose where your data lives.', sections: ['Installing', 'First launch: choosing where your data lives', 'Updating'] },
   { name: 'Quiz CSV format', blurb: 'Every column, question type, scoring mode and check.', sections: ['Quiz CSV format'] },
-  { name: 'Exam presets', blurb: 'FC1, CS1 and ELA, and settings files beside a CSV.', sections: ['Exam presets'] },
+  { name: 'Quiz settings', blurb: 'Scoring, time limits and warnings, and settings files beside a CSV.', sections: ['Quiz settings'] },
   { name: 'Studying a module', blurb: 'Practice sets, redoing mistakes, spaced review, pace and exporting answers.', sections: ['Studying a module'] },
   { name: 'Making quizzes with AI', blurb: 'OpenRouter, Connect to Claude, study materials and written answers.', sections: ['Creating quizzes with AI', 'Connect to Claude', 'Study materials', 'Written answers'] },
   { name: 'Sync and backups', blurb: 'Using Tally on more than one computer, and keeping your data safe.', sections: ['Using Tally on more than one computer', 'Backups'] },

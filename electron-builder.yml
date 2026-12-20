@@ -78,6 +78,6 @@ linux:
 # which attaches latest.yml (Windows) and the Mac update .zip files so Tally updates in-app.
 publish:
   provider: github
-  owner: aditya-66s
+  owner: A1-X1
   repo: tally-quizzer
   releaseType: release

@@ -1,7 +1,6 @@
 import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
-import { paceSeconds, PRESETS } from '../../shared/presets'
-import { dueForReview, isMistake, matchesFilter, sampleBank, scheduleFor, topicWeight, type BankQuestion } from '../../shared/study'
+import { dueForReview, paceSeconds, isMistake, matchesFilter, sampleBank, scheduleFor, topicWeight, type BankQuestion } from '../../shared/study'
 import type {
   AttemptPace,
   AttemptSettings,
@@ -204,12 +203,15 @@ export function startSet(db: DB, req: StartSetRequest, random: () => number = Ma
     picked = keepGroupsTogether(picked.slice(0, count))
   }
 
-  // The module's preset applies (or the quiz's own settings, when the set is from one quiz).
+  // A set from one quiz follows that quiz's settings: its scoring, and its pace (its time
+  // limit spread over its questions).
   const quizSettings = req.quizId !== null ? readQuizSettings(db, req.quizId) : null
-  const presetId = quizSettings?.preset ?? readModuleSettings(db, req.moduleId).preset
-  const preset = presetId ? PRESETS[presetId] : null
-  const marking: MarkingMode = quizSettings?.scoring ?? preset?.scoring ?? 'strict'
-  const pace = paceSeconds(preset?.timeLimitMinutes ?? null, picked.length, presetId)
+  const marking: MarkingMode = quizSettings?.scoring ?? 'strict'
+  const quizCount =
+    req.quizId !== null
+      ? ((db.prepare('SELECT question_count FROM quiz_versions WHERE quiz_id = ? ORDER BY version_no DESC LIMIT 1').pluck().get(req.quizId) as number | undefined) ?? 0)
+      : 0
+  const pace = paceSeconds(quizSettings?.timeLimitMinutes ?? null, quizCount)
   const limit = !req.practice && pace ? Math.max(1, Math.ceil((pace * picked.length) / 60)) : null
   const settings: AttemptSettings = {
     shuffleQuestions: req.kind === 'bank',
@@ -219,8 +221,7 @@ export function startSet(db: DB, req: StartSetRequest, random: () => number = Ma
     marking,
     timeWarning: limit !== null && limit > 15,
     practice: req.practice,
-    preset: presetId,
-    warnUnanswered: preset?.warnUnanswered ?? null,
+    warnUnanswered: quizSettings?.warnUnanswered ?? null,
     paceSeconds: pace,
     showPace: !req.practice && !!pace && req.showPace,
     set: { kind: req.kind, label: describeSet(req, picked.length, quizTitle), quizId: req.quizId }
@@ -285,7 +286,6 @@ export function paceOf(settings: AttemptSettings, questions: Pick<ReviewQuestion
   }
   return {
     targetSeconds: target,
-    preset: settings.preset ?? null,
     topics: [...topics.entries()].map(([topic, t]) => ({ topic, questions: t.questions, seconds: t.seconds, target: Math.round(t.questions * target) }))
   }
 }

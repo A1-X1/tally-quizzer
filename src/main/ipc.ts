@@ -98,7 +98,6 @@ const settingsSchema = z
     questionTypes: z.enum(['all', 'choice', 'written']).optional(),
     timeWarning: z.boolean().optional(),
     practice: z.boolean().optional(),
-    preset: z.enum(['FC1', 'CS1', 'ELA']).nullable().optional(),
     warnUnanswered: z.boolean().nullable().optional(),
     showPace: z.boolean().optional(),
     // Sent back when retrying the questions missed in an attempt; the pace is worked out again.
@@ -110,15 +109,12 @@ const settingsSchema = z
   })
   .strict()
 
-const presetSchema = z.enum(['FC1', 'CS1', 'ELA'])
-
 const quizSettingsSchema = z
   .object({
     scoring: z.enum(['strict', 'partial', 'moodle', 'custom']).nullable(),
     timeLimitMinutes: z.number().int().min(1).max(600).nullable(),
     timeWarning: z.boolean(),
     shuffleOptions: z.boolean(),
-    preset: presetSchema.nullable(),
     warnUnanswered: z.boolean().nullable(),
     showPace: z.boolean()
   })
@@ -316,7 +312,7 @@ export function registerIpc(): void {
   handle('modules:detail', z.object({ id }).strict(), (req) => analytics.moduleDetail(requireDb().db, req.id))
   handle(
     'modules:settings',
-    z.object({ id, settings: z.object({ preset: presetSchema.nullable(), topics: z.array(z.string().max(80)).max(100) }).strict() }).strict(),
+    z.object({ id, settings: z.object({ topics: z.array(z.string().max(80)).max(100) }).strict() }).strict(),
     (req) => setModuleSettings(requireDb().db, req.id, req.settings)
   )
   handle('modules:study', z.object({ id }).strict(), (req) => study.studyOverview(requireDb().db, req.id))
@@ -367,11 +363,10 @@ export function registerIpc(): void {
         filename,
         text: csvText,
         assets: assetsSchema,
-        settings: settingsFileSchema,
-        preset: z.enum(['FC1', 'CS1', 'ELA', 'none']).nullable().optional()
+        settings: settingsFileSchema
       })
       .strict(),
-    (req) => quizzes.previewImport(requireDb().db, req.moduleId, req.filename, req.text, req.assets, { settings: req.settings, preset: req.preset })
+    (req) => quizzes.previewImport(requireDb().db, req.moduleId, req.filename, req.text, req.assets, { settings: req.settings })
   )
   handle(
     'import:commit',
@@ -875,7 +870,7 @@ export function registerIpc(): void {
     const d = drafts.draftCsv(db, req.id)
     return {
       draft: drafts.getDraft(db, req.id),
-      preview: quizzes.previewImport(db, d.moduleId, `${d.title}.csv`, d.csv, d.assets, d.preset ? { preset: d.preset } : {})
+      preview: quizzes.previewImport(db, d.moduleId, `${d.title}.csv`, d.csv, d.assets)
     }
   })
   handle('drafts:approve', z.object({ id, title: text(200) }).strict(), (req) => {

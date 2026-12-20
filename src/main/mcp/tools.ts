@@ -7,13 +7,11 @@ import { applyMarking, attemptsNeedingMarking, getResult, unmarkedWritten } from
 import { MARKING_POINT_RULES } from '../ai/mark'
 import { addMaterial, getMaterial, listMaterials } from '../services/materials'
 import { createDraft, listDrafts, validateDraft } from '../services/drafts'
-import { readModuleSettings } from '../services/quizSettings'
 import { UserError } from '../services/rows'
 import { generatedToCsv } from '../ai/generate'
 import { MAX_SVG_BYTES, MAX_SVG_IMAGES, svgAssets } from '../csv/svg'
 import { MAX_CSV_BYTES } from '../../shared/api'
 import type { CsvIssue } from '../../shared/types'
-import type { PresetId } from '../../shared/presets'
 import { readPermissions } from './permissions'
 import { QUIZ_CSV_GUIDE } from './guides'
 
@@ -181,7 +179,6 @@ export const TOOLS: ToolDef[] = [
         last_studied: m.lastStudied,
         materials: db.prepare('SELECT COUNT(*) FROM materials WHERE module_id = ?').pluck().get(m.id),
         drafts_waiting: drafts.filter((d) => d.moduleId === m.id).length,
-        exam: readModuleSettings(db, m.id).preset,
         archived: m.archivedAt !== null
       }))
     }
@@ -451,7 +448,7 @@ export const TOOLS: ToolDef[] = [
     name: 'create_quiz',
     title: 'Create a quiz (as a draft)',
     description:
-      "Save a quiz you wrote into a module. It arrives as a draft that the student reviews in Tally before it can be taken. Read the tally://guide/quiz-format resource first. Multiple-choice questions have exactly five options. Base questions on the student's materials when you were given them, and pass their ids in source_material_ids. If the quiz breaks a rule, nothing is saved and the problems are listed so you can fix them and call again. For pictures, short answers, matching, questions that share a passage or code, a different number of options, or an exam preset, use create_quiz_from_csv instead.",
+      "Save a quiz you wrote into a module. It arrives as a draft that the student reviews in Tally before it can be taken. Read the tally://guide/quiz-format resource first. Multiple-choice questions have exactly five options. Base questions on the student's materials when you were given them, and pass their ids in source_material_ids. If the quiz breaks a rule, nothing is saved and the problems are listed so you can fix them and call again. For pictures, short answers, matching, questions that share a passage or code, or a different number of options, use create_quiz_from_csv instead.",
     input: z.object({
       module: moduleRef,
       title: z.string().min(1).max(200),
@@ -488,7 +485,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'get_quiz_csv_guide',
     title: 'How to write a quiz as CSV, with pictures',
-    description: 'The rules and an example for create_quiz_from_csv: the CSV columns, every question type, drawing pictures as SVG, and exam presets. Read it before calling create_quiz_from_csv.',
+    description: 'The rules and an example for create_quiz_from_csv: the CSV columns, every question type, and drawing pictures as SVG. Read it before calling create_quiz_from_csv.',
     input: z.object({}),
     needs: null,
     readOnly: true,
@@ -498,7 +495,7 @@ export const TOOLS: ToolDef[] = [
     name: 'create_quiz_from_csv',
     title: 'Create a quiz from CSV, with pictures (as a draft)',
     description:
-      "Save a quiz written as Tally CSV into a module, with the SVG drawings its questions show. It can use every question type (single, multi, short, match, written), groups of questions sharing a passage, code or picture, two or more options, and exam presets. Call get_quiz_csv_guide first. It arrives as a draft that the student reviews in Tally before it can be taken. If anything breaks a rule, nothing is saved and every problem is listed so you can fix them and call again.",
+      "Save a quiz written as Tally CSV into a module, with the SVG drawings its questions show. It can use every question type (single, multi, short, match, written), groups of questions sharing a passage, code or picture, and two or more options. Call get_quiz_csv_guide first. It arrives as a draft that the student reviews in Tally before it can be taken. If anything breaks a rule, nothing is saved and every problem is listed so you can fix them and call again.",
     input: z.object({
       module: moduleRef,
       title: z.string().min(1).max(200),
@@ -513,10 +510,6 @@ export const TOOLS: ToolDef[] = [
         .max(MAX_SVG_IMAGES)
         .optional()
         .describe('Every picture the CSV refers to by path, drawn as SVG.'),
-      exam: z
-        .enum(['FC1', 'CS1', 'ELA'])
-        .optional()
-        .describe("The exam the quiz is set up like. Leave it out to use the module's exam (see list_modules), if it has one."),
       source_material_ids: z.array(z.number().int().positive()).max(30).optional().describe('Ids of the module materials the questions were written from.'),
       note: z.string().max(500).optional().describe('A short note for the student, e.g. what the quiz covers.')
     }),
@@ -526,9 +519,8 @@ export const TOOLS: ToolDef[] = [
       const m = resolveModule(db, a.module)
       const images = (a.images as { path: string; svg: string }[] | undefined) ?? []
       const { assets, problems } = svgAssets(images)
-      const exam = (a.exam as PresetId | undefined) ?? null
       const csv = String(a.csv)
-      const v = validateDraft(db, m.id, csv, assets, exam)
+      const v = validateDraft(db, m.id, csv, assets)
       const issue = (e: CsvIssue): string => `${e.row ? `CSV row ${e.row}` : 'The CSV'}${e.column ? ` (${e.column})` : ''}: ${e.message} ${e.fix}`.trim()
       const all = [...problems, ...v.errors.map(issue)]
       if (all.length) {
@@ -544,8 +536,7 @@ export const TOOLS: ToolDef[] = [
         source: client,
         materialIds: (a.source_material_ids as number[] | undefined) ?? [],
         note: (a.note as string | undefined) ?? null,
-        assets,
-        preset: exam
+        assets
       })
       const unused = Object.keys(assets).filter((p) => !v.imagePaths.includes(p))
       return {
@@ -555,7 +546,6 @@ export const TOOLS: ToolDef[] = [
         title: d.title,
         questions: d.questionCount,
         pictures: d.imageCount,
-        exam: exam ?? readModuleSettings(db, m.id).preset,
         ...(v.warnings.length ? { warnings: v.warnings.slice(0, 10).map(issue) } : {}),
         ...(unused.length ? { unused_images: unused } : {}),
         next_step: `Tell the student the draft is waiting in ${m.name} in Tally, where they can review and add it.`

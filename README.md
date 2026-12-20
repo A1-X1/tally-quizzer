@@ -1,6 +1,6 @@
 # Tally
 
-**[Download the latest release →](https://github.com/aditya-66s/tally-quizzer/releases/latest)**
+**[Download the latest release →](https://github.com/A1-X1/tally-quizzer/releases/latest)**
 
 | Your computer | Download this file |
 |---|---|
@@ -25,7 +25,7 @@ Everything stays on your computer in a single file you choose. There is no accou
 - Every answer, mark and second recorded for every attempt. Close the app mid-quiz and pick up where you left off.
 - Results with per-topic breakdowns, time spent on every question and topic, a full review, retries and practice runs on the questions you got wrong.
 - Time and accuracy by question, topic and attempt for each quiz, so you can see where your time goes.
-- Exam presets (FC1, CS1, ELA) that set a quiz up like the real exam and check the file at import; a settings file beside the CSV can choose one.
+- A settings file beside the CSV can set the quiz's scoring, time limit and warnings.
 - Practice sets drawn from all of a module's quizzes, by topic, source or trap and weighted to weak topics; "Redo my mistakes"; spaced-repetition review; each question's history followed by its id.
 - Pace against the exam's target per question, traps fallen for, and every answer exportable as CSV or JSON.
 - A dashboard with score trends (per attempt, weekly or as a spread), a twelve-week activity calendar, time by module, and time against accuracy by topic; module pages; and a filterable, exportable history.
@@ -88,7 +88,7 @@ These columns are optional: `id`, `marks`, `explanation`, `topic`, `source`, `tr
 
 | Column | What goes in it |
 |---|---|
-| `id` | A name for the question that stays the same when you edit it, such as `cs1-2023-q7`: letters, digits, `-`, `_`, `.` and `:`. Tally follows a question's history by its id, across new versions of the file and across quizzes, so put the same id on the same question wherever it appears. Ids must be unique within a file. Without an id column, Tally makes an id from the question's text and options and says so with a warning: editing the text then starts the question's history again. |
+| `id` | A name for the question that stays the same when you edit it, such as `logic-2023-q7`: letters, digits, `-`, `_`, `.` and `:`. Tally follows a question's history by its id, across new versions of the file and across quizzes, so put the same id on the same question wherever it appears. Ids must be unique within a file. Without an id column, Tally makes an id from the question's text and options and says so with a warning: editing the text then starts the question's history again. |
 | `question` | The question, in Markdown (see below). |
 | `option_a`, `option_b`, … | The options. A multiple-choice question needs **at least two**. Add `option_f`, `option_g`, … (then `option_aa`, …) for more than five; there is no upper limit. Option columns must not skip a letter. Empty options at the end of a row are fine, so questions with different numbers of options can share a file, but an empty option followed by a filled one is an error. |
 | `type` | `single` (one correct answer), `multi` (one or more correct answers), `short` (a short typed answer, marked automatically), `match` (match each item to one of the options, see [Matching](#matching-questions)) or `written` (a longer typed answer marked against a mark scheme). |
@@ -193,37 +193,24 @@ Images can be PNG, JPEG, GIF, WebP or SVG, up to 5 MB each and 40 MB per quiz. T
 
 When you upload a file, Tally checks all of it first. If anything is wrong, it lists every problem with its row number (the header is row 1, as in a spreadsheet), the column, and how to fix it, and saves nothing. Uploading the exact same file (and images) to the same module twice is detected. Uploading a changed file with the same title lets you **Save as new version** (past attempts keep the questions they were taken on) or **Create separate quiz**.
 
-Some things are worth knowing but no reason to refuse a file; Tally lists them as **warnings** above the preview and saves the file anyway: questions without ids, a topic missing from the module's topic list, and the softer [preset](#exam-presets) checks.
+Some things are worth knowing but no reason to refuse a file; Tally lists them as **warnings** above the preview and saves the file anyway: questions without ids, a topic missing from the module's topic list, and the like.
 
 Files are limited to 2 MB and 500 questions.
 
-## Exam presets
+## Quiz settings
 
-A preset sets a quiz up like a real exam and checks the file against that exam's rules when you import it. Tally knows three:
-
-| Preset | The exam | Scoring | Import checks |
-|---|---|---|---|
-| **FC1** | 10 questions in 2 hours (12 minutes each); one or more right options | All or nothing with negative marks per option ([`option_marks`](#scoring-modes)), at least 0 per question | A warning for any choice question without `option_marks` |
-| **CS1** | 25 questions × 4 marks in 2 hours (4.8 minutes each); one answer from five | All or nothing, no penalty for a wrong answer; Tally warns about blanks before you submit | **Refuses** a row without exactly five options, without exactly one right answer, or whose E isn't "None of the other answers" (E is then pinned). Empty `marks` become 4; other marks are a warning |
-| **ELA** | 2 hours; any number of right options; equal marks | Partial credit with penalties for wrong ticks (as in Moodle), at least 0 per question | A warning when questions are worth different marks |
-
-A file with fewer questions than the exam (10 for FC1, 25 for CS1) gets a warning only; the pace target stays the exam's.
-
-Choosing a preset sets the quiz's scoring, time limit and blank-answer warning; you can still change any of them in **Quiz settings**. Where penalties apply (FC1, ELA), Tally doesn't nag about unanswered questions, since a blank is safe; where they don't (CS1), it warns before you submit, since a guess can only help.
-
-The preset comes from, in order: your choice on the import page; a **settings file** next to the CSV; the module's preset (**Module settings** on the module page). Choose *None* on the import page to import without one.
+Each quiz keeps its own settings in **Quiz settings**: scoring, time limit, a warning with 15 minutes left, whether answers are shuffled, whether to warn about blanks before submitting, and whether to show your pace. New attempts start with them, and you can still change them for one attempt.
 
 ### Settings files
 
-A small JSON file beside the CSV, or in the same .zip, can hold the quiz's settings. Tally looks for `<name>.tally.json`, then `<name>.json`, then `tally.json` (for `cs1-2024.csv`: `cs1-2024.tally.json`, …):
+A small JSON file beside the CSV, or in the same .zip, can hold the quiz's settings. Tally looks for `<name>.tally.json`, then `<name>.json`, then `tally.json` (for `exam-2024.csv`: `exam-2024.tally.json`, …):
 
 ```json
-{ "preset": "CS1", "time_limit": 120, "show_pace": true }
+{ "scoring": "partial", "time_limit": 120, "show_pace": true }
 ```
 
 | Key | Value |
 |---|---|
-| `preset` | `FC1`, `CS1` or `ELA` |
 | `scoring` | `all_or_nothing`, `partial` or `custom` |
 | `time_limit` | minutes, or `null` for none |
 | `time_warning` | `true` to warn with 15 minutes left |
@@ -231,13 +218,13 @@ A small JSON file beside the CSV, or in the same .zip, can hold the quiz's setti
 | `warn_unanswered` | `true` to warn about blanks before submitting, `false` never to |
 | `show_pace` | `true` to show whether you are on pace while answering |
 
-Keys can also be written in camelCase (`timeLimit`). A mistake in the file is listed with the CSV's problems, by key. [`samples/cs1_example.csv`](samples/cs1_example.csv), [`samples/fc1_example.csv`](samples/fc1_example.csv) and [`samples/ela_example.csv`](samples/ela_example.csv) are short examples of each preset, each with its settings file.
+Keys can also be written in camelCase (`timeLimit`). A mistake in the file is listed with the CSV's problems, by key. [`samples/study_example.csv`](samples/study_example.csv) is a short example with its settings file.
 
 ## Studying a module
 
-Each module has its own preset, topic list (in **Module settings**) and statistics. Its **Study** panel draws on every quiz in the module (the latest version of each, each question once by id):
+Each module has its own topic list (in **Module settings**) and statistics. Its **Study** panel draws on every quiz in the module (the latest version of each, each question once by id):
 
-- **Generate a set** picks N questions, optionally only from chosen topics, sources or traps, and optionally more often from your weak topics (a topic you always get wrong is picked about three times as often as one you always get right). Questions that share a stem stay together, so a set can run a question or two over N. The module's preset applies: its scoring, and in exam mode a time limit of the preset's pace × N.
+- **Generate a set** picks N questions, optionally only from chosen topics, sources or traps, and optionally more often from your weak topics (a topic you always get wrong is picked about three times as often as one you always get right). Questions that share a stem stay together, so a set can run a question or two over N. Sets from the whole module are all or nothing and untimed; a set from one quiz uses that quiz's scoring and pace.
 - **Redo my mistakes** asks every question whose latest answer was wrong or partly wrong.
 - **Review due** is spaced repetition: a question you get right comes back after 1 day, then 3, 7, 14, 30 and 60; partly right moves it back a step; wrong brings it back at once. Most overdue first.
 
@@ -245,7 +232,7 @@ Sets are practice runs: they don't count as numbered attempts at any quiz, but e
 
 ### Pace
 
-With a time limit, results compare your time with the target per question, the time limit spread over the exam's questions (12 minutes for FC1, 4.8 for CS1), overall and by topic. Turn on **Show whether I'm on pace** (in Quiz settings, at the start of an attempt, or when generating a set) for a note by the clock while you answer: *On pace* while your time fits the target for the questions answered plus the one in hand, otherwise how far behind you are.
+With a time limit, results compare your time with the target per question, the time limit spread over the quiz's questions (2 hours for 10 questions is 12 minutes each), overall and by topic. Turn on **Show whether I'm on pace** (in Quiz settings, at the start of an attempt, or when generating a set) for a note by the clock while you answer: *On pace* while your time fits the target for the questions answered plus the one in hand, otherwise how far behind you are.
 
 ### Exporting
 
@@ -256,7 +243,7 @@ With a time limit, results compare your time with the target per question, the t
 The first time you open Tally (after choosing a data folder) it offers three ways to make quizzes faster, best first:
 
 1. **Connect Tally to Claude** (recommended). Uses your Claude plan, with no key. See [Connect to Claude](#connect-to-claude).
-2. **Paste a prompt into the AI chat you already use** (Claude, ChatGPT or Gemini), then import the CSV it gives you. Of its three prompts, **Images and every type** also asks for short-answer, matching and grouped questions, your exam preset, and diagrams drawn as SVG pictures. The AI returns a .zip of the CSV and its images (or each file in a code block), which you import as it is.
+2. **Paste a prompt into the AI chat you already use** (Claude, ChatGPT or Gemini), then import the CSV it gives you. Of its three prompts, **Images and every type** also asks for short-answer, matching and grouped questions, and diagrams drawn as SVG pictures. The AI returns a .zip of the CSV and its images (or each file in a code block), which you import as it is.
 3. **Add an OpenRouter key**, so Tally writes and marks quizzes itself.
 
 You can change this later in **Settings** and **Help**.
@@ -297,7 +284,7 @@ It works with free and paid Claude plans, and needs no key in Tally. Claude talk
 
 Quizzes from Claude never go straight into a module. They arrive as **drafts**: the module page shows *Claude made a draft quiz*, and **Review and add** shows the questions and lets you rename it before adding it (or discard it). Drafts are checked with the same rules as an imported CSV.
 
-**Pictures and every question type.** Claude can write a quiz as Tally CSV, using every question type (single, multi, short answer, matching, written, and questions that share a passage or code) and an exam preset. It draws each picture itself as an SVG diagram, such as a graph, tree, circuit or labelled figure; it doesn't make photos or artwork. Tally checks each drawing is self-contained (no scripts, links or outside files) and stores it with the quiz, and the draft shows the pictures when you review it. Ask for it plainly: *"Make a 10-question quiz from lecture 4, with diagrams where they help."*
+**Pictures and every question type.** Claude can write a quiz as Tally CSV, using every question type (single, multi, short answer, matching, written, and and questions that share a passage or code). It draws each picture itself as an SVG diagram, such as a graph, tree, circuit or labelled figure; it doesn't make photos or artwork. Tally checks each drawing is self-contained (no scripts, links or outside files) and stores it with the quiz, and the draft shows the pictures when you review it. Ask for it plainly: *"Make a 10-question quiz from lecture 4, with diagrams where they help."*
 
 **Marking written answers with Claude.** On a result with written answers waiting for marks, press **Mark with Claude**.
 
@@ -335,11 +322,11 @@ Whichever way, you can change any mark afterwards and the score updates.
 
 Tally never updates itself without asking, and it makes no network requests on its own, except to show a quiz image that is a web address.
 
-- **Settings → About → Check for updates** asks GitHub for the latest release of [aditya-66s/tally-quizzer](https://github.com/aditya-66s/tally-quizzer/releases), only when you click it. If there is a newer version, Tally shows what changed. You can also turn on **Check for updates when Tally starts** (off by default).
+- **Settings → About → Check for updates** asks GitHub for the latest release of [A1-X1/tally-quizzer](https://github.com/A1-X1/tally-quizzer/releases), only when you click it. If there is a newer version, Tally shows what changed. You can also turn on **Check for updates when Tally starts** (off by default).
 - **Click Update now.** Tally downloads the update, checks it and shows **Restart and update** when it is ready. Tally then closes, puts the new version in place and opens again; no installer to run. If you close Tally instead, it installs on the way out. This works on Windows and on a Mac.
 - **Windows:** the download is checked against the SHA-512 in the release's `latest.yml`.
 - **macOS:** Apple's updater only replaces apps signed with a paid Developer ID certificate, and Tally's Mac builds are ad-hoc signed, so Tally does it itself. It downloads the app as a `.zip`, checks it against the release's SHA-512, unpacks it next to Tally and checks the new app's signature, identity and version. Once Tally has quit, it swaps the two and opens the new one. This needs Tally to be in a folder your account can change, such as Applications. Run from the disk image, or where it can't, Tally offers the `.dmg` instead: drag the new Tally into Applications and choose **Replace**. Mac copies older than 1.6.2 can't update themselves, so install 1.6.2 or later by hand once.
-- **Coming from an older copy:** builds released before this change check the original project (`A1-X1/tally-quizzer`), not this one. Install one release from this repository by hand; from then on it checks here and updates itself.
+- **Coming from 1.5.0 or older:** those copies can tell you an update exists but can't install it themselves. Install 1.8.0 by hand once; from then on Tally updates itself.
 - While an update downloads, the updater may reach only this repository's release files on github.com (and GitHub's download servers it redirects to). At any other time those requests are blocked like every other.
 - Your data folder is never touched by installing. The first time a new version opens your data, Tally runs a **pre-upgrade check**: it saves a verified copy of `userdata.sqlite` to `backups/` (named `…-pre-upgrade.sqlite`), then updates the database for the new version if needed. If that update fails, Tally puts the copy back and leaves your data exactly as it was.
 - A database written by a newer version of Tally is never opened by an older one; Tally asks you to update instead.
@@ -380,7 +367,7 @@ You can still move to a new computer by hand: copy the `Tally Data` folder acros
 You need Node.js 22 or later and Git. Building the installers for an operating system must be done on that operating system.
 
 ```bash
-git clone https://github.com/aditya-66s/tally-quizzer.git
+git clone https://github.com/A1-X1/tally-quizzer.git
 ```
 
 ```bash

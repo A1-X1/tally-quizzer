@@ -18,7 +18,7 @@ See [Installing](Installing#macos).
 
 ## "Check for updates" finds nothing new
 
-- Copies of Tally released before updates moved to this repository check the original project instead. Install one release from [this repository's releases](https://github.com/aditya-66s/tally-quizzer/releases) by hand; after that, Tally checks here.
+- Copies of Tally from 1.5.0 or older can't install updates themselves. Install one release from the [releases page](https://github.com/A1-X1/tally-quizzer/releases) by hand; after that, Tally updates itself.
 - On a Mac, Tally can't replace itself: it offers the new `.dmg`, and you drag Tally into Applications and choose **Replace**.
 
 ## Tally shows a recovery screen when it starts
@@ -31,9 +31,8 @@ Tally lists every problem with its row number (the header is row 1, as in a spre
 
 - A value with a comma, a double quote or a line break that isn't wrapped in double quotes.
 - A `correct` letter that points at an empty option, or an empty option followed by a filled one.
-- With the **CS1** preset, a row without exactly five options and one right answer, or whose option E isn't "None of the other answers". Choose *None* as the preset to import it without the CS1 rules.
 
-Warnings, such as questions without an `id`, never stop an import. See [Quiz CSV format](Quiz-CSV-format#checking) and [Exam presets](Exam-presets).
+Warnings, such as questions without an `id`, never stop an import. See [Quiz CSV format](Quiz-CSV-format#checking) and [Quiz settings](Quiz-settings).
 
 ## Both computers changed and sync asks what to do
 

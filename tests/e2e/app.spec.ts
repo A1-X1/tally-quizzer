@@ -550,7 +550,7 @@ test.describe('packaged app', () => {
       expect(err).toMatch(process.platform === 'darwin' ? /Check for updates first/ : /cannot update itself on this computer/)
     }
     // Tally's own session can't fetch release files either, unless a macOS update is downloading.
-    const file = 'https://github.com/aditya-66s/tally-quizzer/releases/download/v9.9.9/Tally-9.9.9-arm64-mac.zip'
+    const file = 'https://github.com/A1-X1/tally-quizzer/releases/download/v9.9.9/Tally-9.9.9-arm64-mac.zip'
     const direct = await r.app.evaluate(async ({ net }, url) => {
       try {
         await net.fetch(url)
@@ -561,7 +561,7 @@ test.describe('packaged app', () => {
     }, file)
     expect(direct).toMatch(/ERR_BLOCKED_BY_CLIENT/)
     // electron-updater's own session is blocked outside an update, even for this project's releases.
-    const feed = 'https://github.com/aditya-66s/tally-quizzer/releases.atom'
+    const feed = 'https://github.com/A1-X1/tally-quizzer/releases.atom'
     const outcome = await r.app.evaluate(async ({ session }, url) => {
       try {
         await session.fromPartition('electron-updater', { cache: false }).fetch(url)
@@ -703,7 +703,7 @@ test.describe('packaged app', () => {
     await close(r)
   })
 
-  test('presets and studying: CS1 checks, blank warning, history, traps, pace, sets, mistakes and export', async () => {
+  test('studying: settings file, blank warning, history, traps, pace, sets, mistakes and export', async () => {
     const shots = process.env.TALLY_SHOTS
     const shot = async (name: string): Promise<void> => {
       if (shots) await r.page.screenshot({ path: path.join(shots, `${name}.png`), fullPage: true })
@@ -712,35 +712,28 @@ test.describe('packaged app', () => {
     const r = await launch(env)
     await r.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setSize(1280, 900))
     await setupDefault(r.page)
-    await createModule(r.page, 'CS1')
-    // The module's preset: CS1, with a topic list.
+    await createModule(r.page, 'Python')
+    // The module's topic list.
     await r.page.getByTestId('module-settings').click()
-    await r.page.locator('#ms-preset').selectOption('CS1')
     await r.page.locator('#ms-topics').fill('Expressions\nLists\nLoops\nStrings\nRecursion')
     await r.page.getByTestId('save-module-settings').click()
-    await expect(r.page.getByTestId('module-preset')).toHaveText('CS1 preset')
 
-    // Under the module's preset, a row whose E isn't "None of the other answers" is refused.
-    const bad = path.join(env.root, 'bad.csv')
-    fs.writeFileSync(bad, 'question,option_a,option_b,option_c,option_d,option_e,type,correct\nQ,a,b,c,d,All of the above,single,A\n')
-    await importCsv(r, bad)
-    await expect(r.page.getByTestId('import-errors')).toContainText('None of the other answers')
-    await expect(r.page.getByTestId('save-import')).toHaveCount(0)
-    // Turning the preset off on the import page accepts it.
-    await r.page.locator('#imp-preset').selectOption('none')
+    // A topic outside the module's list is a warning, not an error.
+    const off = path.join(env.root, 'off-topic.csv')
+    fs.writeFileSync(off, 'question,option_a,option_b,type,correct,topic\nQ?,a,b,single,A,Sorting\n')
+    await importCsv(r, off)
+    await expect(r.page.getByTestId('import-warnings')).toContainText('Sorting')
     await expect(r.page.getByTestId('save-import')).toBeVisible()
 
-    // The CS1 sample, with its settings file beside it.
-    await stubOpenDialog(r.app, path.resolve(__dirname, '../../samples/cs1_example.csv'))
+    // The sample, with its settings file beside it.
+    await stubOpenDialog(r.app, path.resolve(__dirname, '../../samples/study_example.csv'))
     await r.page.getByTestId('choose-csv').click()
-    await expect(r.page.getByTestId('settings-file')).toContainText('cs1_example.tally.json')
-    await expect(r.page.getByTestId('import-warnings')).toContainText('A CS1 exam has 25 questions; this file has 5')
+    await expect(r.page.getByTestId('settings-file')).toContainText('study_example.tally.json')
     await shot('r3-01-import')
     await r.page.getByTestId('save-import').click()
     await expect(r.page.getByTestId('start-quiz')).toBeVisible()
-    await expect(r.page.getByTestId('quiz-preset')).toHaveText('CS1')
     await expect(r.page.getByTestId('scoring-explain')).toContainText('Full marks only for exactly the right answer')
-    await expect(r.page.getByLabel('Time limit in minutes')).toHaveValue('120')
+    await expect(r.page.getByLabel('Time limit in minutes')).toHaveValue('24')
 
     // Answer only the first question (B is right); the pace note is on, from the settings file.
     await r.page.getByTestId('start-quiz').click()
@@ -749,14 +742,14 @@ test.describe('packaged app', () => {
     await r.page.keyboard.press('b')
     for (let i = 0; i < 5; i++) await r.page.getByTestId('next').click()
     await expect(r.page.getByTestId('blank-note')).toContainText('a guess can only help')
-    // No penalty in CS1, so blanks get a warning before submitting.
+    // The settings file asks for a warning about blanks before submitting.
     await r.page.getByTestId('submit').click()
     await expect(r.page.getByRole('heading', { name: '4 questions not answered' })).toBeVisible()
     await shot('r3-02-blanks')
     await r.page.getByTestId('submit-anyway').click()
     await expect(r.page.getByTestId('result-pct')).toBeVisible()
     await expect(r.page.getByTestId('result-mark')).toHaveText(/^4\s*\/\s*20$/)
-    await expect(r.page.getByTestId('review-source').first()).toContainText('Sample paper Q1')
+    await expect(r.page.getByTestId('review-source').first()).toContainText('Practice paper Q1')
     await expect(r.page.getByTestId('question-history').first()).toContainText('next review tomorrow')
     await expect(r.page.getByTestId('traps-fallen')).toContainText('off-by-one')
     await expect(r.page.getByTestId('pace')).toContainText('4m 48s')
@@ -767,10 +760,10 @@ test.describe('packaged app', () => {
     await expect.poll(() => fs.existsSync(attemptCsv)).toBe(true)
     const exported = fs.readFileSync(attemptCsv, 'utf8')
     expect(exported).toContain('question_id')
-    expect(exported).toMatch(/cs1-s-01,1,Expressions,integer division,Sample paper Q1,single,B,B,4,4,yes/)
+    expect(exported).toMatch(/study-01,1,Expressions,integer division,Practice paper Q1,single,B,B,4,4,yes/)
 
     // The module: four mistakes, four due now (wrong answers come back at once).
-    await r.page.locator('.crumbs').getByRole('link', { name: 'CS1', exact: true }).click()
+    await r.page.locator('.crumbs').getByRole('link', { name: 'Python', exact: true }).click()
     await expect(r.page.getByTestId('mistake-count')).toHaveText('4')
     await expect(r.page.getByTestId('due-count')).toHaveText('4')
     await expect(r.page.getByTestId('study-traps')).toContainText('off-by-one')
@@ -800,7 +793,7 @@ test.describe('packaged app', () => {
     await r.page.getByTestId('export-answers-json').click()
     await expect.poll(() => fs.existsSync(answersJson)).toBe(true)
     const json = JSON.parse(fs.readFileSync(answersJson, 'utf8')) as { answers: { question_id: string; my_answer: string; correct_answer: string; traps: string[] }[] }
-    expect(json.answers.map((a) => a.question_id)).toEqual(['cs1-s-01', 'cs1-s-02', 'cs1-s-03', 'cs1-s-04', 'cs1-s-05'])
+    expect(json.answers.map((a) => a.question_id)).toEqual(['study-01', 'study-02', 'study-03', 'study-04', 'study-05'])
     expect(json.answers[3]).toMatchObject({ my_answer: '', correct_answer: 'E', traps: ['off-by-one', 'None vs None of the other answers'] })
     expect(r.consoleErrors).toEqual([])
     expect(await blockedRequests(r.app)).toEqual([])

@@ -48,7 +48,7 @@ describe('wiki', () => {
 
   it('points links to repository files at GitHub and leaves code alone', () => {
     const csv = files['Quiz-CSV-format.md']
-    expect(csv).toContain('](https://github.com/aditya-66s/tally-quizzer/blob/main/samples/template.csv)')
+    expect(csv).toContain('](https://github.com/A1-X1/tally-quizzer/blob/main/samples/template.csv)')
     expect(csv).toContain('`![alt](images/diagram.png)`')
     expect(csv).toContain('1 | $p \\to q$ | premise')
   })

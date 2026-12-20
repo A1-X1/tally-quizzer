@@ -16,9 +16,8 @@ import type {
   QuizVersionInfo
 } from '../../shared/types'
 import { getModule, getQuizRow } from './modules'
-import { applyPreset, normaliseQuizSettings, readModuleSettings, readQuizSettings } from './quizSettings'
+import { normaliseQuizSettings, readModuleSettings, readQuizSettings } from './quizSettings'
 import { parseSettingsFile } from '../csv/settingsFile'
-import type { PresetId } from '../../shared/presets'
 import { quizTiming } from './analytics'
 import { generationInfo, recordGeneration } from './materials'
 import { ATTEMPT_SELECT, mapAttempt, type RawAttemptRow, UserError } from './rows'
@@ -37,10 +36,9 @@ export function sha256(text: string, images: { path: string; url: string }[] = [
 function validateImport(
   text: string,
   assets: QuizAssets | undefined,
-  preset: PresetId | null = null,
   topics: readonly string[] = []
 ): { v: QuizValidation; used: { path: string; url: string }[] } {
-  const v = validateQuizCsv(text, { images: assets ? new Set(Object.keys(assets)) : undefined, preset, topics })
+  const v = validateQuizCsv(text, { images: assets ? new Set(Object.keys(assets)) : undefined, topics })
   const used = v.imagePaths.filter((p) => assets?.[p]).map((p) => ({ path: p, url: assets![p] }))
   for (const u of used) {
     if (!decodeAsset(u.url)) throw new UserError(`The image “${u.path}” could not be read. Save it again as PNG or JPEG under 5 MB.`)
@@ -83,16 +81,13 @@ export function previewImport(
   filename: string,
   text: string,
   assets?: QuizAssets,
-  extra: Pick<ImportPreviewRequest, 'settings' | 'preset'> = {}
+  extra: Pick<ImportPreviewRequest, 'settings'> = {}
 ): ImportPreview {
   getModule(db, moduleId)
   assertCsvSize(text)
   const moduleSettings = readModuleSettings(db, moduleId)
   const file = extra.settings ? parseSettingsFile(extra.settings.text, extra.settings.name) : null
-  // The preset chosen on screen wins, then the settings file's, then the module's.
-  const preset: PresetId | null =
-    extra.preset === 'none' ? null : (extra.preset ?? (file && 'preset' in file.settings ? file.preset : null) ?? moduleSettings.preset)
-  const { v, used } = validateImport(text, assets, preset, moduleSettings.topics)
+  const { v, used } = validateImport(text, assets, moduleSettings.topics)
   if (file?.errors.length) {
     v.errors.unshift(...file.errors)
     v.ok = false
@@ -115,7 +110,6 @@ export function previewImport(
     ok: v.ok,
     errors: v.errors,
     warnings: v.warnings,
-    preset,
     fileSettings: file && !file.errors.length ? file.settings : null,
     settingsFile: extra.settings?.name ?? null,
     filename,
@@ -140,11 +134,8 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
   getModule(db, req.moduleId)
   assertCsvSize(req.text)
   const moduleSettings = readModuleSettings(db, req.moduleId)
-  const existing = req.mode === 'version' && req.targetQuizId !== null ? readQuizSettings(db, req.targetQuizId) : null
-  // The preset: as chosen at import, else the quiz's own (a new version), else the module's.
   const explicit = req.settings ?? {}
-  const preset: PresetId | null = 'preset' in explicit ? (explicit.preset ?? null) : existing ? existing.preset : moduleSettings.preset
-  const { v, used } = validateImport(req.text, req.assets, preset, moduleSettings.topics)
+  const { v, used } = validateImport(req.text, req.assets, moduleSettings.topics)
   if (!v.ok) throw new UserError('The file has errors. Fix them and import it again.', 'INVALID_CSV')
   const hash = sha256(req.text, used)
   const dup = findDuplicate(db, req.moduleId, hash)
@@ -186,11 +177,9 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
       versionNo = 1
     }
     const current = readQuizSettings(db, quizId)
-    // A newly chosen preset brings its scoring, time limit and warnings; explicit choices win.
-    const next: Partial<QuizSettings> =
-      preset !== current.preset ? applyPreset(current, preset, explicit) : { ...current, ...explicit }
-    if (req.settings || preset !== current.preset) {
-      db.prepare('UPDATE quizzes SET settings_json = ? WHERE id = ?').run(JSON.stringify(normaliseQuizSettings({ ...next, preset })), quizId)
+    if (req.settings) {
+      const next: Partial<QuizSettings> = { ...current, ...explicit }
+      db.prepare('UPDATE quizzes SET settings_json = ? WHERE id = ?').run(JSON.stringify(normaliseQuizSettings(next)), quizId)
     }
     const vInfo = db
       .prepare(

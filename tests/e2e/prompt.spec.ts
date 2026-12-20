@@ -7,7 +7,7 @@ import { FULL_EXAMPLE, FULL_EXAMPLE_SVG } from '../../src/shared/prompts'
 import { close, launch, newEnv, setupDefault, stubOpenDialog } from './harness'
 
 // The "Images and every type" prompt in Help, and a .zip made the way it asks: the CSV, its
-// images folder and tally.json. The quiz imports with its picture, preset and title.
+// images folder and a tally.json settings file. The quiz imports with its picture, settings and title.
 test('the images-and-every-type prompt: Help shows it, and a .zip made as it asks imports', async () => {
   const r = await launch(newEnv())
   const { page, app } = r
@@ -19,7 +19,7 @@ test('the images-and-every-type prompt: Help shows it, and a .zip made as it ask
   const z = new JSZip()
   z.file('graph-theory.csv', FULL_EXAMPLE)
   z.file('images/graph.svg', FULL_EXAMPLE_SVG)
-  z.file('tally.json', '{"preset": "ELA"}')
+  z.file('tally.json', '{"scoring": "partial"}')
   const zipPath = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tz-')), 'quiz.zip')
   fs.writeFileSync(zipPath, await z.generateAsync({ type: 'nodebuffer' }))
 

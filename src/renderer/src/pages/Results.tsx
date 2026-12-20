@@ -514,7 +514,7 @@ function PaceReport({ data }: { data: AttemptResult }) {
       </div>
       <p className="muted small">
         Target {fmtDuration(p.targetSeconds)} a question
-        {p.preset ? `, as in the ${p.preset} exam` : ', the time limit spread over the questions'}.
+        {', the time limit spread over the questions'}.
       </p>
       <dl className="stat-strip time-strip">
         <div>

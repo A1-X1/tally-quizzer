@@ -129,3 +129,9 @@ export function sampleBank(
   }
   return out
 }
+
+/** Seconds per question to stay on pace: the time limit spread evenly over the questions. */
+export function paceSeconds(timeLimitMinutes: number | null, questions: number): number | null {
+  if (!timeLimitMinutes) return null
+  return questions > 0 ? Math.round(((timeLimitMinutes * 60) / questions) * 10) / 10 : null
+}

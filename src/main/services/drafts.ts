@@ -2,7 +2,6 @@ import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
 import { validateQuizCsv } from '../csv/validate'
 import type { GenerateFormat, ImportResult, QuizAssets, QuizDraftRow } from '../../shared/types'
-import { PRESETS, type PresetId } from '../../shared/presets'
 import { getModule } from './modules'
 import { commitImport } from './quizzes'
 import { readModuleSettings } from './quizSettings'
@@ -26,8 +25,6 @@ interface RawDraft {
   created_at: string
   /** Images by path, as data: URLs. */
   assets_json: string
-  /** An exam preset Claude chose; null uses the module's. */
-  preset: string | null
 }
 
 const MAX_DRAFTS_PER_MODULE = 20
@@ -51,17 +48,15 @@ function assetsOf(json: string): QuizAssets {
   }
 }
 
-const presetOf = (p: string | null): PresetId | null => (p && p in PRESETS ? (p as PresetId) : null)
-
-/** Check a draft as it will be added: with its images and the preset that applies. */
-export function validateDraft(db: DB, moduleId: number, csv: string, assets: QuizAssets, preset: PresetId | null) {
+/** Check a draft as it will be added, with its images. */
+export function validateDraft(db: DB, moduleId: number, csv: string, assets: QuizAssets) {
   const settings = readModuleSettings(db, moduleId)
-  return validateQuizCsv(csv, { images: new Set(Object.keys(assets)), preset: preset ?? settings.preset, topics: settings.topics })
+  return validateQuizCsv(csv, { images: new Set(Object.keys(assets)), topics: settings.topics })
 }
 
 function mapDraft(db: DB, r: RawDraft): QuizDraftRow {
   const assets = assetsOf(r.assets_json)
-  const v = validateDraft(db, r.module_id, r.csv_text, assets, presetOf(r.preset))
+  const v = validateDraft(db, r.module_id, r.csv_text, assets)
   const ids = materialIds(r.material_ids_json)
   const labels = ids.length
     ? (db
@@ -80,7 +75,6 @@ function mapDraft(db: DB, r: RawDraft): QuizDraftRow {
     shortCount: v.questions.filter((q) => q.type === 'short').length,
     matchCount: v.questions.filter((q) => q.type === 'match').length,
     imageCount: v.imagePaths.filter((p) => p in assets).length,
-    preset: presetOf(r.preset),
     topics: [...new Set(v.questions.map((q) => q.topic).filter((t): t is string => !!t))],
     source: r.source,
     note: r.note,
@@ -101,12 +95,11 @@ export function createDraft(
     note: string | null
     /** Images the questions refer to, by path. */
     assets?: QuizAssets
-    preset?: PresetId | null
   }
 ): QuizDraftRow {
   getModule(db, input.moduleId)
   const assets = input.assets ?? {}
-  const v = validateDraft(db, input.moduleId, input.csv, assets, input.preset ?? null)
+  const v = validateDraft(db, input.moduleId, input.csv, assets)
   if (!v.ok) throw new UserError('The quiz has errors.', 'INVALID_CSV')
   // Keep only the images the questions use.
   const used = Object.fromEntries(v.imagePaths.filter((p) => p in assets).map((p) => [p, assets[p]]))
@@ -125,8 +118,8 @@ export function createDraft(
   const title = input.title.trim().replace(/\s+/g, ' ').slice(0, 200) || 'Untitled quiz'
   const info = db
     .prepare(
-      `INSERT INTO quiz_drafts (module_id, title, csv_text, question_count, source, material_ids_json, note, created_at, assets_json, preset)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO quiz_drafts (module_id, title, csv_text, question_count, source, material_ids_json, note, created_at, assets_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       input.moduleId,
@@ -137,8 +130,7 @@ export function createDraft(
       JSON.stringify(ids),
       input.note?.slice(0, 500) ?? null,
       nowIso(),
-      JSON.stringify(used),
-      input.preset ?? null
+      JSON.stringify(used)
     )
   return getDraft(db, Number(info.lastInsertRowid))
 }
@@ -153,9 +145,9 @@ export function getDraft(db: DB, id: number): QuizDraftRow {
   return mapDraft(db, rawDraft(db, id))
 }
 
-export function draftCsv(db: DB, id: number): { title: string; moduleId: number; csv: string; assets: QuizAssets; preset: PresetId | null } {
+export function draftCsv(db: DB, id: number): { title: string; moduleId: number; csv: string; assets: QuizAssets } {
   const r = rawDraft(db, id)
-  return { title: r.title, moduleId: r.module_id, csv: r.csv_text, assets: assetsOf(r.assets_json), preset: presetOf(r.preset) }
+  return { title: r.title, moduleId: r.module_id, csv: r.csv_text, assets: assetsOf(r.assets_json) }
 }
 
 /** Drafts in one module, or in every module when moduleId is null. Newest first. */
@@ -188,7 +180,6 @@ export function approveDraft(db: DB, id: number, title: string): ImportResult {
       filename: `${r.title}.csv`,
       text: r.csv_text,
       assets: assetsOf(r.assets_json),
-      ...(presetOf(r.preset) ? { settings: { preset: presetOf(r.preset) } } : {}),
       title: title.trim() || r.title,
       mode: 'new',
       targetQuizId: null,

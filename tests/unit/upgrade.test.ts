@@ -114,7 +114,7 @@ describe('update check helpers', () => {
   it('picks the right file for each computer', () => {
     const assets = ['Tally-Setup-1.1.0.exe', 'Tally-1.1.0-arm64.dmg', 'Tally-1.1.0-x64.dmg', 'Tally-1.1.0-x86_64.AppImage'].map((name) => ({
       name,
-      browser_download_url: `https://github.com/aditya-66s/tally-quizzer/releases/download/v1.1.0/${name}`,
+      browser_download_url: `https://github.com/A1-X1/tally-quizzer/releases/download/v1.1.0/${name}`,
       size: 1
     }))
     expect(pickAsset(assets, 'win32', 'x64')?.name).toBe('Tally-Setup-1.1.0.exe')
@@ -124,20 +124,20 @@ describe('update check helpers', () => {
     expect(pickAsset(assets, 'linux', 'x64')).toBeNull()
   })
 
-  it('checks this fork for releases, not the original project', () => {
-    expect(RELEASE_API).toBe('https://api.github.com/repos/aditya-66s/tally-quizzer/releases/latest')
-    expect(RELEASE_API).not.toMatch(/A1-X1/)
+  it('checks this project for releases, not a fork', () => {
+    expect(RELEASE_API).toBe('https://api.github.com/repos/A1-X1/tally-quizzer/releases/latest')
+    expect(RELEASE_API).not.toMatch(/someone-else/)
   })
 
   it('finds the macOS update .zip and its checksum for each Mac, only from this project', () => {
-    const asset = (name: string, owner = 'aditya-66s') => ({ name, browser_download_url: `https://github.com/${owner}/tally-quizzer/releases/download/v1.7.0/${name}`, size: 1 })
+    const asset = (name: string, owner = 'A1-X1') => ({ name, browser_download_url: `https://github.com/${owner}/tally-quizzer/releases/download/v1.7.0/${name}`, size: 1 })
     const assets = ['Tally-1.7.0-arm64.dmg', 'Tally-1.7.0-arm64-mac.zip', 'Tally-1.7.0-arm64-mac.zip.sha512', 'Tally-1.7.0-x64-mac.zip', 'Tally-1.7.0-x64-mac.zip.sha512'].map((n) => asset(n))
     expect(pickMacUpdate(assets, '1.7.0', 'arm64')?.zip.name).toBe('Tally-1.7.0-arm64-mac.zip')
     expect(pickMacUpdate(assets, '1.7.0', 'x64')?.sha.name).toBe('Tally-1.7.0-x64-mac.zip.sha512')
     // Releases from before macOS updated in the app have no .zip: download the .dmg instead.
     expect(pickMacUpdate([asset('Tally-1.6.0-arm64.dmg')], '1.6.0', 'arm64')).toBeNull()
     expect(pickMacUpdate(assets.filter((a) => !a.name.endsWith('.sha512')), '1.7.0', 'arm64')).toBeNull()
-    expect(pickMacUpdate([asset('Tally-1.7.0-arm64-mac.zip', 'A1-X1'), asset('Tally-1.7.0-arm64-mac.zip.sha512', 'A1-X1')], '1.7.0', 'arm64')).toBeNull()
+    expect(pickMacUpdate([asset('Tally-1.7.0-arm64-mac.zip', 'someone-else'), asset('Tally-1.7.0-arm64-mac.zip.sha512', 'someone-else')], '1.7.0', 'arm64')).toBeNull()
   })
 
   it('uses electron-updater only on Windows, and never unpackaged', () => {
@@ -148,16 +148,16 @@ describe('update check helpers', () => {
   })
 
   it('lets the in-app updater reach only this project\'s releases, and only during an update', () => {
-    const feed = 'https://github.com/aditya-66s/tally-quizzer/releases.atom'
-    const file = 'https://github.com/aditya-66s/tally-quizzer/releases/download/v1.6.0/latest.yml'
+    const feed = 'https://github.com/A1-X1/tally-quizzer/releases.atom'
+    const file = 'https://github.com/A1-X1/tally-quizzer/releases/download/v1.6.0/latest.yml'
     const cdn = 'https://release-assets.githubusercontent.com/github-production-release-asset/1/abc?sp=r'
     for (const url of [feed, file, cdn]) {
       expect(isAllowedUpdaterRequest(url, true)).toBe(true)
       expect(isAllowedUpdaterRequest(url, false)).toBe(false)
     }
-    expect(isAllowedUpdaterRequest('https://github.com/A1-X1/tally-quizzer/releases.atom', true)).toBe(false)
-    expect(isAllowedUpdaterRequest('https://github.com/aditya-66s/other/releases.atom', true)).toBe(false)
-    expect(isAllowedUpdaterRequest('http://github.com/aditya-66s/tally-quizzer/releases.atom', true)).toBe(false)
+    expect(isAllowedUpdaterRequest('https://github.com/someone-else/tally-quizzer/releases.atom', true)).toBe(false)
+    expect(isAllowedUpdaterRequest('https://github.com/A1-X1/other/releases.atom', true)).toBe(false)
+    expect(isAllowedUpdaterRequest('http://github.com/A1-X1/tally-quizzer/releases.atom', true)).toBe(false)
     expect(isAllowedUpdaterRequest('https://example.com/latest.yml', true)).toBe(false)
   })
 })

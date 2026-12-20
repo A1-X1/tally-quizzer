@@ -1,5 +1,5 @@
 import { LATEX_RULE } from '../../shared/latex'
-import { CSV_QUOTING_RULE, EXAM_RULES, FULL_COLUMNS, FULL_EXAMPLE, FULL_EXAMPLE_SVG, FULL_HEADER, SVG_RULE } from '../../shared/prompts'
+import { CSV_QUOTING_RULE, FULL_COLUMNS, FULL_EXAMPLE, FULL_EXAMPLE_SVG, FULL_HEADER, SVG_RULE } from '../../shared/prompts'
 
 /** The guides Claude reads before writing a quiz through Tally's MCP server. */
 
@@ -47,10 +47,6 @@ Pictures
 - Tally refuses drawings with scripts, event attributes (onclick and the like), <foreignObject>, or links to anything outside the drawing: href and url() may only point to an #id inside it.
 - Tally can't see the pictures in the student's files. Only use a web address for an image if the student gave it to you.
 - The question text must not depend on colour alone, and must say what the picture shows ("the graph shown").
-
-Exam presets
-If the module has an exam (list_modules shows it) or you pass exam, every question must follow that exam's rules:
-${EXAM_RULES}
 
 For every question
 - ${CSV_QUOTING_RULE}

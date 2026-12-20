@@ -1,0 +1,17 @@
+id,question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,source,traps
+study-01,What does `print(7 // 2)` output?,`3.5`,`3`,`4`,`3.0`,None of the other answers,single,B,4,"`//` is floor division: with two ints it gives an int, 7 // 2 = 3. `/` would give 3.5.",Expressions,Practice paper Q1,integer division
+study-02,"What is `len(xs)` after this code?
+
+```python
+xs = [1, 2, 3]
+ys = xs
+ys.append(4)
+```",3,4,1,It raises an error,None of the other answers,single,B,4,"`ys = xs` makes a second name for the same list, so appending through `ys` changes `xs` too.",Lists,Practice paper Q2,aliasing
+study-03,"How many times does the body of `for i in range(2, 10, 3):` run?",2,3,4,8,None of the other answers,single,B,4,"`range(2, 10, 3)` gives 2, 5 and 8; it stops before 10.",Loops,Practice paper Q3,off-by-one
+study-04,"What does `""abc""[3]` evaluate to?","`""c""`","`""""`",`None`,"`""abc""`",None of the other answers,single,E,4,"Indexes of ""abc"" run from 0 to 2, so `""abc""[3]` raises an IndexError: none of A to D. (`None` in C is the Python value, not the answer.)",Strings,Practice paper Q4,off-by-one;None vs None of the other answers
+study-05,"What does `f(4)` return?
+
+```python
+def f(n):
+    return 1 if n <= 1 else n * f(n - 1)
+```",4,10,24,12,None of the other answers,single,C,4,f computes the factorial: 4 × 3 × 2 × 1 = 24. B (10) adds instead of multiplying.,Recursion,Practice paper Q5,sum vs product

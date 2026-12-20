@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MAX_CSV_BYTES } from '../../../shared/api'
 import type { CsvIssue, GenerateResult, ImportPreview, MarkingMode, ModuleRow, QuizAssets, QuizSettings } from '../../../shared/types'
-import { PRESETS, PRESET_IDS, type PresetId } from '../../../shared/presets'
 import { GenerateForm, type GenerateBase } from '../components/GenerateForm'
 import { ClaudeLogo } from '../components/Brand'
 import { MakeWithClaude } from '../components/Claude'
@@ -36,7 +35,7 @@ export function UploadPage({
   }, [quizId, extend])
   const { data: modules, reload } = useLoad(() => api('modules:list', { includeArchived: false }), [])
   const [moduleId, setModuleId] = useState<number | null>(initialModule)
-  const [file, setLoaded] = useState<Loaded | null>(null)
+  const [file, setFile] = useState<Loaded | null>(null)
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [title, setTitle] = useState('')
   const [mode, setMode] = useState<'version' | 'separate'>('version')
@@ -48,13 +47,6 @@ export function UploadPage({
   const [aiInfo, setAiInfo] = useState<GenerateResult | null>(null)
   // Quiz settings chosen at import; only the ones touched are sent, so a new version keeps the rest.
   const [importSettings, setImportSettings] = useState<Partial<QuizSettings>>({})
-  // The exam preset: null follows the settings file, then the module; 'none' turns it off.
-  const [presetChoice, setPresetChoice] = useState<PresetId | 'none' | null>(null)
-  // A new file starts from its own settings file and the module's preset again.
-  const setFile = (f: Loaded | null): void => {
-    setPresetChoice(null)
-    setLoaded(f)
-  }
   const toast = useToast()
   const dropRef = useRef<HTMLDivElement>(null)
 
@@ -71,7 +63,7 @@ export function UploadPage({
     let live = true
     setBusy(true)
     setError(null)
-    api('import:preview', { moduleId, filename: file.filename, text: file.text, assets: file.assets, settings: file.settings ?? null, preset: presetChoice })
+    api('import:preview', { moduleId, filename: file.filename, text: file.text, assets: file.assets, settings: file.settings ?? null })
       .then((p) => {
         if (!live) return
         setPreview(p)
@@ -83,7 +75,7 @@ export function UploadPage({
     return () => {
       live = false
     }
-  }, [file, moduleId, presetChoice])
+  }, [file, moduleId])
 
   const titleMatch = useMemo(() => {
     if (!preview) return null
@@ -136,12 +128,8 @@ export function UploadPage({
         title,
         mode: asVersion ? 'version' : 'new',
         targetQuizId: asVersion ? titleMatch.quizId : null,
-        // The settings file's choices, then anything set here; the preset as previewed.
-        settings: {
-          ...(preview.fileSettings ?? {}),
-          ...importSettings,
-          ...(presetChoice !== null || preview.fileSettings?.preset ? { preset: preview.preset } : {})
-        },
+        // The settings file's choices, then anything set here.
+        settings: { ...(preview.fileSettings ?? {}), ...importSettings },
         generation: aiInfo && file.filename === aiInfo.filename && file.text === aiInfo.csv ? aiInfo.generation : null
       })
       toast(
@@ -322,14 +310,7 @@ export function UploadPage({
               </div>
             ) : null}
             {busy && !preview ? <Loading label="Checking the file" /> : null}
-            {preview ? (
-              <PresetPicker
-                preview={preview}
-                choice={presetChoice}
-                onChange={setPresetChoice}
-                modulePreset={modules?.find((m) => m.id === moduleId)?.settings.preset ?? null}
-              />
-            ) : null}
+            {preview ? <SettingsFileNote preview={preview} /> : null}
             {preview && !preview.ok ? <ImportErrors preview={preview} /> : null}
             {preview && preview.warnings.length ? <ImportWarnings warnings={preview.warnings} /> : null}
             {preview && preview.ok ? (
@@ -476,25 +457,12 @@ export function UploadPage({
   )
 }
 
-/** The exam preset the file is checked against: from the settings file, the module, or chosen here. */
-function PresetPicker({
-  preview,
-  choice,
-  onChange,
-  modulePreset
-}: {
-  preview: ImportPreview
-  choice: PresetId | 'none' | null
-  onChange: (v: PresetId | 'none' | null) => void
-  modulePreset: PresetId | null
-}) {
-  const fromFile = preview.fileSettings?.preset ?? null
-  const auto = fromFile ?? modulePreset
-  const autoLabel = auto ? `${auto} (from ${fromFile ? preview.settingsFile : 'the module'})` : 'None'
+/** The settings read from a file beside the CSV, if there was one. */
+function SettingsFileNote({ preview }: { preview: ImportPreview }) {
   const file = preview.fileSettings
+  if (!preview.settingsFile) return null
   const fileBits = file
     ? [
-        file.preset ? `preset ${file.preset}` : null,
         file.scoring ? `scoring ${file.scoring}` : null,
         file.timeLimitMinutes !== undefined ? (file.timeLimitMinutes ? `${file.timeLimitMinutes} minutes` : 'no time limit') : null,
         file.warnUnanswered !== undefined ? (file.warnUnanswered ? 'warn about blanks' : 'no blank warning') : null,
@@ -503,30 +471,10 @@ function PresetPicker({
       ].filter(Boolean)
     : []
   return (
-    <div className="preset-picker" data-testid="preset-picker">
-      <Field label="Exam preset" htmlFor="imp-preset" hint={preview.preset ? PRESETS[preview.preset].summary : 'No preset: the file is checked against Tally’s usual rules only.'}>
-        <select
-          id="imp-preset"
-          className="input"
-          value={choice ?? ''}
-          onChange={(e) => onChange(e.target.value === '' ? null : (e.target.value as PresetId | 'none'))}
-        >
-          <option value="">Automatic: {autoLabel}</option>
-          <option value="none">None</option>
-          {PRESET_IDS.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </select>
-      </Field>
-      {preview.settingsFile ? (
-        <p className="small muted" data-testid="settings-file">
-          <Icon name="file" size={14} /> Settings from <span className="mono">{preview.settingsFile}</span>
-          {fileBits.length ? `: ${fileBits.join(', ')}.` : '.'}
-        </p>
-      ) : null}
-    </div>
+    <p className="small muted" data-testid="settings-file">
+      <Icon name="file" size={14} /> Settings from <span className="mono">{preview.settingsFile}</span>
+      {fileBits.length ? `: ${fileBits.join(', ')}.` : '.'}
+    </p>
   )
 }
 

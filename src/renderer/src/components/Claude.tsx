@@ -848,7 +848,6 @@ function DraftReviewDialog({
               .filter(Boolean)
               .join(", ")}
             .{d.imageCount ? ` ${plural(d.imageCount, "picture")} drawn by ${d.source}.` : ""}
-            {p.preset ? ` Set up like ${p.preset}.` : ""}
             {p.topics.length ? ` Topics: ${p.topics.join(", ")}.` : ""}
             {d.note ? ` Claude's note: ${d.note}` : ""}
           </p>

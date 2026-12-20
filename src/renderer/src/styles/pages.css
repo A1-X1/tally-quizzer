@@ -4306,9 +4306,6 @@
 }
 
 /* ----- Study: practice sets, review, mistakes, traps (module page) ----- */
-.study-preset {
-  margin: -6px 0 14px;
-}
 .study-actions {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
@@ -4478,13 +4475,7 @@
   font-weight: 540;
 }
 
-/* ----- Import: preset, settings file, warnings ----- */
-.preset-picker {
-  margin-bottom: 16px;
-}
-.preset-picker .input {
-  max-width: 360px;
-}
+/* ----- Import: settings file, warnings ----- */
 .import-warnings {
   margin: 0 0 18px;
   border: 1px solid var(--rule-card);

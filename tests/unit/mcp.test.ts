@@ -235,7 +235,7 @@ describe('quizzes with pictures through MCP', () => {
     ]
     const ok = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'Mixed bag', csv: PICTURE_CSV, images, note: 'Week 7' })
     expect(ok.isError).toBe(false)
-    expect(ok.json()).toMatchObject({ saved_as_draft: true, questions: 5, pictures: 2, exam: null })
+    expect(ok.json()).toMatchObject({ saved_as_draft: true, questions: 5, pictures: 2 })
     const [draft] = listDrafts(db, bio.id)
     expect(draft).toMatchObject({ title: 'Mixed bag', shortCount: 1, matchCount: 1, imageCount: 2, valid: true })
 
@@ -273,20 +273,6 @@ describe('quizzes with pictures through MCP', () => {
     expect(missing.text).toMatch(/images\/graph\.svg/)
   })
 
-  it('checks a quiz against the exam it is set up like, and keeps that exam when it is added', async () => {
-    const { db, bio, tool } = setup()
-    writePermissions(db, { createQuiz: true })
-    const cs1 = `question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,topic
-What is 2 + 2?,3,4,5,6,None of the other answers,single,B,4,Arithmetic`
-    const wrong = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'CS1', csv: cs1.replace('None of the other answers', '7'), exam: 'CS1' })
-    expect(wrong.isError).toBe(true)
-    const ok = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'CS1', csv: cs1, exam: 'CS1' })
-    expect(ok.json()).toMatchObject({ exam: 'CS1', questions: 1 })
-    const [draft] = listDrafts(db, bio.id)
-    expect(draft.preset).toBe('CS1')
-    const res = approveDraft(db, draft.id, 'CS1 practice')
-    expect(readQuizSettings(db, res.quizId).preset).toBe('CS1')
-  })
 })
 
 describe('marking written answers through Claude', () => {

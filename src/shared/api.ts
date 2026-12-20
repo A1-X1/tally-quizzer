@@ -325,7 +325,7 @@ export const THEME_EVENT = 'tally:system-theme'
 export const SYNC_EVENT = 'tally:sync'
 
 /** The GitHub repository Tally checks for updates and links to. */
-export const REPO_OWNER = 'aditya-66s'
+export const REPO_OWNER = 'A1-X1'
 export const REPO_NAME = 'tally-quizzer'
 export const REPO_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}`
 export const RELEASES_URL = `${REPO_URL}/releases`

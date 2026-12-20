@@ -1,7 +1,6 @@
 // Types shared by the main process, the preload bridge and the renderer.
 // Nothing in here may import Node or Electron modules.
 
-import type { PresetId } from './presets'
 
 export type QuestionType = 'single' | 'multi' | 'written' | 'short' | 'match'
 /**
@@ -43,8 +42,6 @@ export interface QuizSettings {
   timeWarning: boolean
   /** False keeps every question's options in CSV order. */
   shuffleOptions: boolean
-  /** The exam preset the quiz follows, if any. */
-  preset: PresetId | null
   /** Warn about unanswered questions before submitting. Null: list them without warning. */
   warnUnanswered: boolean | null
   /** Show whether you are on pace while taking a timed attempt. */
@@ -56,19 +53,17 @@ export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
   timeLimitMinutes: null,
   timeWarning: true,
   shuffleOptions: true,
-  preset: null,
   warnUnanswered: null,
   showPace: false
 }
 
-/** A module's own defaults: the preset its quizzes and generated sets follow, and its topics. */
+/** A module's own defaults: its topics. */
 export interface ModuleSettings {
-  preset: PresetId | null
   /** The module's topics, in order; empty to take them from the quizzes. */
   topics: string[]
 }
 
-export const DEFAULT_MODULE_SETTINGS: ModuleSettings = { preset: null, topics: [] }
+export const DEFAULT_MODULE_SETTINGS: ModuleSettings = { topics: [] }
 
 /** A group of consecutive questions that share a stem (text, an image or a table). */
 export interface QuestionGroup {
@@ -305,7 +300,6 @@ export type QuizAssets = Record<string, string>
 
 export interface AttemptPace {
   targetSeconds: number
-  preset: PresetId | null
   topics: { topic: string; questions: number; seconds: number; target: number }[]
 }
 
@@ -314,8 +308,6 @@ export interface ImportPreview {
   errors: CsvIssue[]
   /** Things worth knowing that don't stop the import, such as ids made from the content. */
   warnings: CsvIssue[]
-  /** The preset the check used: from the settings file, the module, or the one chosen. */
-  preset: PresetId | null
   /** Settings read from a file next to the CSV, and its name. */
   fileSettings: Partial<QuizSettings> | null
   settingsFile: string | null
@@ -353,8 +345,6 @@ export interface ImportPreviewRequest {
   text: string
   assets?: QuizAssets
   settings?: { name: string; text: string } | null
-  /** The preset to check against: a preset, 'none', or left out to take it from the settings file or the module. */
-  preset?: PresetId | 'none' | null
 }
 
 export interface ImportRequest {
@@ -407,8 +397,6 @@ export interface AttemptSettings {
   aiMarking?: boolean
   /** Which questions to include when a quiz mixes formats. */
   questionTypes?: 'all' | 'choice' | 'written'
-  /** The exam preset this attempt follows. */
-  preset?: PresetId | null
   /** Warn about unanswered questions before submitting (null: list them, no warning). */
   warnUnanswered?: boolean | null
   /** A generated set: what it was made from. */
@@ -440,7 +428,7 @@ export interface StartSetRequest {
   traps: string[]
   /** Pick weak topics more often. */
   weightWeak: boolean
-  /** Practice (no clock, answers after each question) or exam (the preset's pace sets the clock). */
+  /** Practice (no clock, answers after each question) or exam (the quiz's time limit sets the clock). */
   practice: boolean
   /** Show whether you are on pace while you answer. */
   showPace: boolean
@@ -952,8 +940,6 @@ export interface QuizDraftRow {
   matchCount: number
   /** Questions' pictures that came with the draft. */
   imageCount: number
-  /** The exam preset Claude chose; null means the module's applies. */
-  preset: PresetId | null
   topics: string[]
   /** Who wrote it, e.g. "Claude". */
   source: string

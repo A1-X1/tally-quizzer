@@ -1,0 +1,6 @@
+{
+  "scoring": "all_or_nothing",
+  "time_limit": 24,
+  "warn_unanswered": true,
+  "show_pace": true
+}
