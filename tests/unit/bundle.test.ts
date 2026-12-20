@@ -166,6 +166,6 @@ describe('the images-and-every-type prompt', () => {
     expect(p.suggestedTitle).toBe('Graph theory')
     const r = commitImport(db, { moduleId: m.id, filename: b.filename, text: b.text, assets: b.assets, title: 'Revision', mode: 'new', targetQuizId: null })
     expect(db.prepare('SELECT path, mime FROM quiz_assets').all()).toEqual([{ path: 'images/graph.svg', mime: 'image/svg+xml' }])
-    expect(db.prepare('SELECT question_count FROM quiz_versions WHERE quiz_id = ?').pluck().get(r.quizId)).toBe(6)
+    expect(db.prepare('SELECT question_count FROM quiz_versions WHERE quiz_id = ?').pluck().get(r.quizId)).toBe(7)
   })
 })

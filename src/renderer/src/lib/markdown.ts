@@ -1,6 +1,7 @@
 import katex from 'katex'
 import MarkdownIt from 'markdown-it'
 import { classifyImage, resolveImage } from '../../../shared/assets'
+import { drawGraph, parseGraph, type GraphKind } from '../../../shared/graph'
 import type { QuizAssets } from '../../../shared/types'
 
 /**
@@ -269,6 +270,34 @@ function renderProof(body: string): string {
   return `<div class="proof" role="group" aria-label="Proof">${html}</div>\n`
 }
 
+/**
+ * A ```graph or ```chart block, drawn by Tally: SVG shapes with the text laid over them as
+ * HTML, positioned in percentages so it stays put as the picture scales. Text can hold $maths$.
+ * A block Tally can't read shows what is wrong and the source, rather than a wrong picture.
+ */
+function renderGraph(kind: GraphKind, body: string): string {
+  const { spec, issues } = parseGraph(kind, body)
+  if (!spec || issues.length) {
+    const list = issues.map((i) => `<li>${i.line ? `Line ${i.line}: ` : ''}${escapeHtml(i.message)} ${escapeHtml(i.fix)}</li>`).join('')
+    return `<div class="graph-error" role="note"><p>This ${kind} can't be drawn:</p><ul>${list}</ul><pre class="rich-code"><code>${escapeHtml(body)}</code></pre></div>\n`
+  }
+  let g
+  try {
+    g = drawGraph(spec)
+  } catch (e) {
+    return `<div class="graph-error" role="note"><p>This ${kind} can't be drawn: ${escapeHtml((e as Error).message)}</p></div>\n`
+  }
+  const labels = g.labels
+    .map((l) => {
+      const tx = l.anchor === 'start' ? '0' : l.anchor === 'end' ? '-100%' : '-50%'
+      const ty = l.baseline === 'top' ? '0' : l.baseline === 'bottom' ? '-100%' : '-50%'
+      const style = `left:${((l.x / g.width) * 100).toFixed(3)}%;top:${((l.y / g.height) * 100).toFixed(3)}%;transform:translate(${tx},${ty})${l.cls.includes('g-vertical') ? ' rotate(-90deg)' : ''}`
+      return `<span class="g-label ${l.cls}" style="${style}">${inlineWithMaths(l.text)}</span>`
+    })
+    .join('')
+  return `<figure class="graph graph-${g.size}" role="img" aria-label="${escapeHtml(g.alt)}"><div class="graph-canvas" style="aspect-ratio:${g.width}/${g.height.toFixed(2)}">${g.svg}<div class="graph-labels" aria-hidden="true">${labels}</div></div></figure>\n`
+}
+
 /** Code exactly as written: every space, tab and line kept, long lines scrolling sideways. */
 function renderCode(content: string, info: string): string {
   const lang = info.split(/\s+/)[0] ?? ''
@@ -307,7 +336,10 @@ function makeMarkdown(): MarkdownIt {
   md.renderer.rules.fence = (tokens, idx) => {
     const t = tokens[idx]
     const info = t.info.trim()
-    return /^proof\b/i.test(info) ? renderProof(t.content) : renderCode(t.content, info)
+    if (/^proof\b/i.test(info)) return renderProof(t.content)
+    const g = /^(graph|plot|chart)\b/i.exec(info)
+    if (g) return renderGraph(g[1].toLowerCase() === 'chart' ? 'chart' : 'graph', t.content.replace(/\n$/, ''))
+    return renderCode(t.content, info)
   }
   md.renderer.rules.code_block = (tokens, idx) => renderCode(tokens[idx].content, '')
   // Wide tables scroll sideways instead of squeezing the page.

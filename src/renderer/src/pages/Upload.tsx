@@ -312,7 +312,23 @@ export function UploadPage({
             {busy && !preview ? <Loading label="Checking the file" /> : null}
             {preview ? <SettingsFileNote preview={preview} /> : null}
             {preview && !preview.ok ? <ImportErrors preview={preview} /> : null}
-            {preview && preview.warnings.length ? <ImportWarnings warnings={preview.warnings} /> : null}
+            {preview && preview.warnings.length ? (
+              <ImportWarnings
+                warnings={preview.warnings}
+                onFixMaths={async () => {
+                  if (!file) return
+                  try {
+                    const r = await api('import:fixMaths', { text: file.text })
+                    if (r.changed) {
+                      setFile({ ...file, text: r.text })
+                      toast(`Wrote the maths as LaTeX in ${plural(r.changed, 'field')}. Check the preview before saving.`, 'good')
+                    } else toast('Tally couldn’t rewrite that maths itself. Fix it in the file.', 'bad')
+                  } catch (e) {
+                    toast(errorMessage(e), 'bad')
+                  }
+                }}
+              />
+            ) : null}
             {preview && preview.ok ? (
               <div className="import-ok">
                 <dl className="stat-strip">
@@ -479,12 +495,21 @@ function SettingsFileNote({ preview }: { preview: ImportPreview }) {
 }
 
 /** Worth knowing before saving, but no reason to refuse the file. */
-function ImportWarnings({ warnings }: { warnings: CsvIssue[] }) {
+function ImportWarnings({ warnings, onFixMaths }: { warnings: CsvIssue[]; onFixMaths: () => void }) {
+  const plainMaths = warnings.some((w) => /maths written as plain text/.test(w.message))
   return (
-    <details className="import-warnings" data-testid="import-warnings" open={warnings.length <= 3}>
+    <details className="import-warnings" data-testid="import-warnings" open={warnings.length <= 3 || plainMaths}>
       <summary>
         <Icon name="warning" size={16} /> {plural(warnings.length, 'warning')}: the file can still be saved.
       </summary>
+      {plainMaths ? (
+        <p className="import-fix">
+          Some maths is written as plain text, so it won’t be typeset.{' '}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onFixMaths} data-testid="fix-maths">
+            Write maths as LaTeX
+          </button>
+        </p>
+      ) : null}
       <div className="table-wrap">
         <table className="table table-dense">
           <caption className="sr-only">Warnings</caption>

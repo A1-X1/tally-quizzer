@@ -464,13 +464,20 @@ export const TOOLS: ToolDef[] = [
       if (g.issues.length) {
         throw new ToolError(`Nothing was saved. Fix these problems and call create_quiz again:\n${g.repairNotes.map((n) => `- ${n}`).join('\n')}`)
       }
+      // Maths must be LaTeX and graphs must draw: list every problem so Claude can fix them.
+      const check = validateDraft(db, m.id, g.csv, {}, 'error')
+      if (!check.ok) {
+        const lines = check.errors.slice(0, 40).map((e) => `- ${e.row ? `Question ${e.row - 1}` : 'The quiz'}${e.column ? ` (${e.column})` : ''}: ${e.message} ${e.fix}`.trim())
+        throw new ToolError(`Nothing was saved. Fix these problems and call create_quiz again:\n${lines.join('\n')}`)
+      }
       const d = createDraft(db, {
         moduleId: m.id,
         title: String(a.title),
         csv: g.csv,
         source: client,
         materialIds: (a.source_material_ids as number[] | undefined) ?? [],
-        note: (a.note as string | undefined) ?? null
+        note: (a.note as string | undefined) ?? null,
+        strictMaths: true
       })
       return {
         saved_as_draft: true,
@@ -520,7 +527,7 @@ export const TOOLS: ToolDef[] = [
       const images = (a.images as { path: string; svg: string }[] | undefined) ?? []
       const { assets, problems } = svgAssets(images)
       const csv = String(a.csv)
-      const v = validateDraft(db, m.id, csv, assets)
+      const v = validateDraft(db, m.id, csv, assets, 'error')
       const issue = (e: CsvIssue): string => `${e.row ? `CSV row ${e.row}` : 'The CSV'}${e.column ? ` (${e.column})` : ''}: ${e.message} ${e.fix}`.trim()
       const all = [...problems, ...v.errors.map(issue)]
       if (all.length) {
@@ -536,7 +543,8 @@ export const TOOLS: ToolDef[] = [
         source: client,
         materialIds: (a.source_material_ids as number[] | undefined) ?? [],
         note: (a.note as string | undefined) ?? null,
-        assets
+        assets,
+        strictMaths: true
       })
       const unused = Object.keys(assets).filter((p) => !v.imagePaths.includes(p))
       return {

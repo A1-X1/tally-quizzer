@@ -84,6 +84,17 @@
   --mod-rose: #d6508a;
   --mod-violet: #7a4fd6;
 
+  /* Graph series: distinct in hue and lightness, AA against the card in each theme. */
+  --graph-1: #2447f9;
+  --graph-2: #c2410c;
+  --graph-3: #0f7f6e;
+  --graph-4: #a3268f;
+  --graph-5: #8a6400;
+  --graph-6: #5b47c7;
+  --graph-axis: #3b4250;
+  --graph-grid: #e2e6eb;
+  --graph-shade: rgba(36, 71, 249, 0.16);
+
   --radius-s: 6px;
   --radius-m: 10px;
   --radius-l: 14px;
@@ -106,6 +117,15 @@
 /* Dark theme: a night version of the same answer sheet. Graphite page, raised slate
    cards, soft white ink and a lifted cobalt that keeps AA contrast. */
 :root[data-theme='dark'] {
+  --graph-1: #7d95ff;
+  --graph-2: #ff8f5a;
+  --graph-3: #38c7ad;
+  --graph-4: #f17ad8;
+  --graph-5: #e2b23e;
+  --graph-6: #a99bff;
+  --graph-axis: #b4bac6;
+  --graph-grid: #262c36;
+  --graph-shade: rgba(125, 149, 255, 0.2);
   --bg: #101318;
   --bg-sunk: #1d222b;
   --bg-hover: #1a1f27;

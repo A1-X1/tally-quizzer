@@ -20,7 +20,8 @@ Everything stays on your computer in a single file you choose. There is no accou
 - **New quiz → Import a file:** CSV files from a spreadsheet or from the AI chat you already use (Claude, ChatGPT, Gemini), with every question checked before anything is saved.
 - One-answer questions (radio buttons), select-all-that-apply questions (tick boxes) and written questions you answer in your own words.
 - Written answers marked point by point against a mark scheme, by the AI (quoting the words that earned each mark) or by you. You can change any mark.
-- Maths written in LaTeX between `$…$` and code in `backticks`.
+- Maths written in LaTeX between `$…$` and code in `backticks`. Maths left as plain text (`x^2`, `sqrt(x)`) is flagged at import, with a button to turn it into LaTeX.
+- Graphs and charts drawn by Tally from a few lines of text: function plots, points, shading, asymptotes, vectors and shapes, and bar, line, histogram and box charts.
 - Shuffling, time limits, feedback after each question or at the end, and strict or partial marking.
 - Every answer, mark and second recorded for every attempt. Close the app mid-quiz and pick up where you left off.
 - Results with per-topic breakdowns, time spent on every question and topic, a full review, retries and practice runs on the questions you got wrong.
@@ -138,6 +139,53 @@ Logic and set symbols can be typed directly (⊢ ⊨ ⊭ ≡ ∀ ∃ ↔ → ¬ 
 4 | $p \to q$ | $\to$I 2–3
 ```
 ````
+
+### Graphs and charts
+
+A ```` ```graph ```` block in question, option, shared-passage, explanation or model-answer text is drawn by Tally, so every curve is exact and the picture follows the light or dark theme. Write one thing per line:
+
+````text
+```graph
+x: -1..5
+y: -2..8
+xlabel: $x$
+y = x^2 - 4x + 3 "$f$"
+point (1, 0) "A"
+shade under y = x^2 - 4x + 3 for 1..3
+```
+````
+
+| Line | Draws |
+|---|---|
+| `x: -2..5`, `y: -1..8` | The ranges shown. Leave them out and Tally picks them. Add `step pi/2` for axes in multiples of $\pi$ |
+| `xlabel:`, `ylabel:` | Axis names (LaTeX in `$…$` works) |
+| `y = …` or `f(x) = …` | A curve. Add `for a..b` to draw only part (several parts make a piecewise function), and `dashed`, `dotted` or `thick` |
+| `x = …` | A curve in $y$, or a vertical line |
+| `r = …` and `(f(t), g(t)) for a..b` | Polar and parametric curves, in `t` |
+| `point (a, b) "A"` | A labelled point; add `open` for a hollow one |
+| `segment`, `arrow` and `line (a, b) (c, d)` | A line segment, a vector, or a line through both points |
+| `circle (a, b) r`, `polygon (a, b) (c, d) (e, f)` | Shapes; add `equal` on a line of its own for the same scale on both axes |
+| `shade under y = … for a..b`, `shade between y = … and y = … for a..b` | Shaded areas |
+| `asymptote x = a`, `label (a, b) "text"` | A dashed asymptote, and text anywhere |
+
+Formulas are written as by hand: `2x^2 + 3x`, `3sin(2x)`, `|x - 1|`, `e^-x`, `ln x`, and LaTeX such as `\frac{1}{x}` or `\sqrt{x}` works too. A curve breaks at an asymptote rather than joining across it. Labels go in quotes after the line.
+
+A ```` ```chart ```` block draws data. Its first line is `bar`, `line`, `histogram` or `box`:
+
+````text
+```chart
+bar
+title: Rainfall
+categories: Jan, Feb, Mar
+London: 55, 41, 42
+Paris: 47, 41, 48
+ylabel: mm
+```
+````
+
+One series can be written a bar per line (`Mon: 3`). A histogram takes `bins: 0, 10, 20, 30` and `frequency: 4, 9, 6`; a box plot takes one `name: min, Q1, median, Q3, max` line per box. `size: small` or `size: large` changes how big any graph or chart is drawn.
+
+Tally checks every graph when you import: a formula it can't read or a range that runs backwards is an error, with the row, column and line. Screen readers hear a description of each graph. For a value read off a graph, use a [short answer](#short-answers) with a tolerance, such as `2 tol=0.1`.
 
 ### Short answers
 

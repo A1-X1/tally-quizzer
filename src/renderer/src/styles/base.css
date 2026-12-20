@@ -393,3 +393,199 @@ code {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ----- Graphs and charts drawn from ```graph and ```chart blocks ----- */
+.graph {
+  margin: 10px 0 14px;
+  width: 100%;
+  max-width: 560px;
+}
+.graph-small {
+  max-width: 360px;
+}
+.graph-large {
+  max-width: 760px;
+}
+.graph-canvas {
+  position: relative;
+  width: 100%;
+}
+.graph-canvas svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.graph-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.g-label {
+  position: absolute;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  line-height: 1.2;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.g-label .math {
+  font-size: 1.02em;
+}
+.g-tick-label {
+  color: var(--ink-2, var(--ink));
+  font-size: 0.74rem;
+  text-shadow: 0 0 2px var(--surface), 0 0 2px var(--surface), 0 0 4px var(--surface);
+}
+.g-axis-label,
+.g-title {
+  font-weight: 600;
+}
+.g-title {
+  font-size: 0.9rem;
+}
+.g-vertical {
+  transform-origin: center;
+}
+.g-point-label,
+.g-curve-label,
+.g-text {
+  font-size: 0.86rem;
+  font-weight: 560;
+}
+.g-curve-label,
+.g-point-label {
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  padding: 0 2px;
+  border-radius: 3px;
+}
+.g-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+}
+.g-legend::before {
+  content: '';
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.g-t1 { color: var(--graph-1); }
+.g-t2 { color: var(--graph-2); }
+.g-t3 { color: var(--graph-3); }
+.g-t4 { color: var(--graph-4); }
+.g-t5 { color: var(--graph-5); }
+.g-t6 { color: var(--graph-6); }
+.g-legend { color: var(--ink); }
+.g-legend.g-t1::before { background: var(--graph-1); }
+.g-legend.g-t2::before { background: var(--graph-2); }
+.g-legend.g-t3::before { background: var(--graph-3); }
+.g-legend.g-t4::before { background: var(--graph-4); }
+.g-legend.g-t5::before { background: var(--graph-5); }
+.g-legend.g-t6::before { background: var(--graph-6); }
+.graph svg .g-grid {
+  stroke: var(--graph-grid);
+  stroke-width: 1;
+  fill: none;
+}
+.graph svg .g-axis,
+.graph svg .g-tick,
+.graph svg .g-whisker,
+.graph svg .g-median {
+  stroke: var(--graph-axis);
+  stroke-width: 1.4;
+  fill: none;
+}
+.graph svg .g-median {
+  stroke-width: 2.4;
+}
+.graph svg .g-axis-head {
+  fill: var(--graph-axis);
+}
+.graph svg .g-curve {
+  fill: none;
+  stroke-width: 2.4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.graph svg .g-thick {
+  stroke-width: 3.6;
+}
+.graph svg .g-c1 { stroke: var(--graph-1); }
+.graph svg .g-c2 { stroke: var(--graph-2); }
+.graph svg .g-c3 { stroke: var(--graph-3); }
+.graph svg .g-c4 { stroke: var(--graph-4); }
+.graph svg .g-c5 { stroke: var(--graph-5); }
+.graph svg .g-c6 { stroke: var(--graph-6); }
+.graph svg .g-f1 { fill: var(--graph-1); }
+.graph svg .g-f2 { fill: var(--graph-2); }
+.graph svg .g-f3 { fill: var(--graph-3); }
+.graph svg .g-f4 { fill: var(--graph-4); }
+.graph svg .g-f5 { fill: var(--graph-5); }
+.graph svg .g-f6 { fill: var(--graph-6); }
+.graph svg .g-bar {
+  stroke: var(--surface);
+  stroke-width: 1;
+}
+.graph svg .g-box {
+  fill-opacity: 0.28;
+  stroke: var(--graph-axis);
+  stroke-width: 1.4;
+}
+.graph svg .g-dot {
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+.graph svg .g-shade {
+  fill: var(--graph-shade);
+  stroke: none;
+}
+.graph svg .g-polygon {
+  fill: var(--graph-shade);
+  stroke: var(--graph-axis);
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+.graph svg .g-point {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+.graph svg .g-point.g-open {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.graph svg .g-vector {
+  stroke: var(--ink);
+  stroke-width: 2.2;
+  fill: none;
+}
+.graph svg .g-vector-head {
+  fill: var(--ink);
+}
+.graph-error {
+  border: 1px solid var(--bad-soft);
+  border-left: 3px solid var(--bad);
+  border-radius: 6px;
+  padding: 8px 12px;
+  margin: 8px 0;
+  font-size: 0.86rem;
+}
+.graph-error p {
+  margin: 0 0 4px;
+  color: var(--bad-text);
+  font-weight: 600;
+}
+.graph-error ul {
+  margin: 0 0 6px;
+  padding-left: 18px;
+}
+/* An option that is a graph: keep it compact beside the letter. */
+.opt .graph {
+  max-width: 300px;
+  margin: 4px 0;
+}

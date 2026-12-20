@@ -1,3 +1,5 @@
+import { graphProblems } from '../../shared/graph'
+import { findPlainMaths } from '../../shared/plainMaths'
 import { OPTION_MARKS_ROUNDING } from '../marking'
 import { MAX_QUESTIONS } from '../../shared/api'
 import { parseAnswerSpec, parseRules } from '../../shared/answers'
@@ -81,6 +83,11 @@ export interface ValidateOptions {
    * a quiz that has already been imported with its images.
    */
   images?: ReadonlySet<string> | 'any'
+  /**
+   * Maths written as plain text (x^2, sqrt(x)) instead of LaTeX: a warning by default; an error
+   * for quizzes Claude writes, so it rewrites them before the student sees them.
+   */
+  plainMaths?: 'warn' | 'error'
   /** The module's topic list: a topic outside it is worth a warning. */
   topics?: readonly string[]
 }
@@ -413,6 +420,17 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
     if (feedbackRaw) textColumns.push(['option_feedback', feedbackRaw])
     if (itemsRaw) textColumns.push(['items', itemsRaw])
     for (const [col, t] of textColumns) for (const src of markdownImageSources(t)) checkImage(col, src, true)
+    // Graphs and charts are drawn by Tally, so a mistake in one is caught here, not in the quiz.
+    if (index.has('model_answer')) textColumns.push(['model_answer', get(f, 'model_answer')])
+    for (const [col, t] of textColumns) for (const p of graphProblems(t)) err(col, p.message, p.fix)
+    for (const [col, t] of textColumns) {
+      const pm = col === 'items' || col === 'option_feedback' ? null : findPlainMaths(t)
+      if (!pm) continue
+      const message = `"${pm.sample}" looks like maths written as plain text, so it won't be typeset.`
+      const fix = 'Write maths in LaTeX between dollar signs, such as $x^2$ or $\\sqrt{x}$.'
+      if (opts.plainMaths === 'error') err(col, message, fix)
+      else warn({ row, column: col, message, fix })
+    }
     const imageOut = (): string | null => {
       if (!image) return null
       const srcs = /^!\[/.test(image) ? markdownImageSources(image) : [image]
