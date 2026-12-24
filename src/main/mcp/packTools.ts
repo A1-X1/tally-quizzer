@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { MAX_CSV_BYTES } from '../../shared/api'
+import { questionHasPicture } from '../../shared/assets'
 import { GRAPH_RULE, LATEX_RULE } from '../../shared/latex'
 import { fromToolScope, MAX_PACK_SLIDES, type PackToolScope } from '../../shared/packPrompt'
 import type { CsvIssue, PackContent } from '../../shared/types'
@@ -118,6 +119,7 @@ export const PACK_TOOL_DEFS: ToolDef[] = [
       if (scope.practice && !csv) problems.push('practice_csv: the student asked for practice questions too. Write them as Tally CSV, as the brief explains.')
       const draft = csv ? validateDraft(db, scope.moduleId, csv, {}, 'error') : null
       if (draft) problems.push(...draft.errors.map(issue))
+      for (const q of draft?.questions ?? []) if (questionHasPicture(q)) problems.push(`practice_csv, row ${q.row}: practice questions can't have pictures. Describe it in words, or use a graph or chart block.`)
       if (problems.length) {
         const shown = problems.slice(0, 40)
         throw new ToolError(

@@ -1,7 +1,7 @@
 import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
 import type { AttemptResult, CsvIssue, MistakeExplanation, QuizDraftRow, ReviewQuestion } from '../../shared/types'
-import { markdownImageSources, mayHavePicture } from '../../shared/assets'
+import { markdownImageSources, mayHavePicture, questionHasPicture } from '../../shared/assets'
 import { graphProblems } from '../../shared/graph'
 import { GRAPH_RULE, LATEX_RULE } from '../../shared/latex'
 import { canExplain } from '../../shared/mistakePrompt'
@@ -119,7 +119,7 @@ const UNSURE_RULES = `This student pressed "I don't know", so there is no wrong 
 These two replace the why and correct rules below.
 `
 
-const SIMILAR_RULES = `Only when the student asked for similar questions: write ${SIMILAR_MIN} to ${SIMILAR_MAX} that test the same idea in a different form (new numbers, a new setting, another question type or working backwards), easiest first, never the same question reworded. Send them as one CSV in similar_csv.
+const SIMILAR_RULES = `Only when the student asked for similar questions: write ${SIMILAR_MIN} to ${SIMILAR_MAX} that test the same idea in a different form (new numbers, a new setting, another question type or working backwards), easiest first, never the same question reworded. No pictures: use graph or chart blocks. Send them as one CSV in similar_csv.
 Header (leave out columns you don't use, except question, type, correct and hint; leave out id):
 ${FULL_HEADER.replace(/^id,/, '')}
 Columns:
@@ -217,6 +217,7 @@ export function saveMistake(
   if (csv) {
     const v = validateDraft(db, moduleId, csv, {}, 'error')
     problems.push(...v.errors.slice(0, 40).map(issueLine))
+    for (const x of v.questions) if (questionHasPicture(x)) problems.push(`similar_csv, CSV row ${x.row}: similar questions can't have pictures. Describe it in words, or use a graph or chart block.`)
     if (v.ok && (v.questions.length < SIMILAR_MIN || v.questions.length > SIMILAR_MAX)) {
       problems.push(`similar_csv: it has ${v.questions.length} question${v.questions.length === 1 ? '' : 's'}. Write ${SIMILAR_MIN} to ${SIMILAR_MAX}.`)
     }

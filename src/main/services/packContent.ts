@@ -1,6 +1,6 @@
 import katex from 'katex'
 import { z } from 'zod'
-import { markdownImageSources } from '../../shared/assets'
+import { mayHavePicture } from '../../shared/assets'
 import { graphProblems } from '../../shared/graph'
 import { MAX_PACK_SLIDES } from '../../shared/packPrompt'
 import { findPlainMaths } from '../../shared/plainMaths'
@@ -81,7 +81,7 @@ function textProblems(text: string): string[] {
     }
   }
   // A picture would have to come from the web, and a pack must not load anything.
-  if (markdownImageSources(text).length) out.push("A study pack can't show images. Use a graph or chart block, a table or words instead.")
+  if (mayHavePicture(text)) out.push("A study pack can't show images. Use a graph or chart block, a table or words instead.")
   return out
 }
 

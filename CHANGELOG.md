@@ -24,6 +24,7 @@ Each version's section becomes its release notes, which Tally shows under **What
 
 - Working typed for a short answer looked empty when you came back to the question, though it was saved.
 - Topics that differed only in capitals were listed twice in the Study panel.
+- Text Claude writes for study packs and explanations can no longer load pictures from the web, however they're written.
 
 ## 1.9.0
 

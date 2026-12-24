@@ -179,6 +179,7 @@ describe('save_mistake_explanation', () => {
     const two = SIMILAR.split('\n').slice(0, 3).join('\n')
     expect((await save({ similar_csv: two })).text).toMatch(/has 2 questions. Write 3 to 5/)
     expect((await save({ similar_csv: SIMILAR.split('\n').map((l, i) => `${['id', 'sq', 'n2', 'n3'][i]},${l}`).join('\n') })).text).toMatch(/original question/)
+    expect((await save({ similar_csv: SIMILAR.replace('$2^3$', '$2^3$ ![p](https://example.com/a.png)') })).text).toMatch(/similar_csv, CSV row 2: .*pictures/)
     expect((await save({ why: '  ', similar_csv: SIMILAR })).text).toMatch(/why: this is empty/)
     expect(listDrafts(db, moduleId)).toEqual([])
     expect(attempts.getResult(db, attemptId).questions.find((x) => x.id === q.sq)!.mistake).toBeNull()

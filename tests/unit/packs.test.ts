@@ -191,6 +191,16 @@ describe('saving a study pack', () => {
     expect(() => run(db, 'save_study_pack', { ...written, scope: tool, concepts: [] })).toThrow(/input/)
   })
 
+  it('refuses a picture however it is written, in the pack and in its practice questions', () => {
+    const { db, moduleId, tool } = ready()
+    const bad = { ...concept, idea: '![a [b]\nc][1]\n\n[1]: https://example.com/a.png?text=notes' }
+    expect(() => run(db, 'save_study_pack', { ...written, scope: tool, concepts: [bad] })).toThrow(/can't show images/)
+    const csv = PRACTICE.replace(/(\n(?:\w+,)?)/, '$1![p](https://example.com/a.png) ')
+    expect(csv).not.toBe(PRACTICE)
+    expect(() => run(db, 'save_study_pack', { ...written, scope: { ...tool, practice: true }, practice_csv: csv })).toThrow(/practice_csv, row 2: .*pictures/)
+    expect(packs.list(db, moduleId)).toEqual([])
+  })
+
   it('names the row of a practice question that breaks a rule', () => {
     const { db, tool } = ready()
     const csv = PRACTICE.replace('single,A', 'single,Z')

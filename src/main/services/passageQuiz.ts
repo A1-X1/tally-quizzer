@@ -1,6 +1,6 @@
 import type { DB } from '../db/connection'
 import type { CsvIssue, ParsedQuestion, PassageQuizRequest, QuizDraftRow } from '../../shared/types'
-import { mayHavePicture } from '../../shared/assets'
+import { questionHasPicture } from '../../shared/assets'
 import { HINT_FOR_CLAUDE } from '../../shared/hints'
 import { GRAPH_RULE, LATEX_RULE } from '../../shared/latex'
 import { clampCount, listPages, MAX_PASSAGE_CHARS, MAX_QUIZ_COUNT, MAX_QUIZ_PAGES, passageQuizPrompt, type PageUnit } from '../../shared/passageQuizPrompt'
@@ -212,7 +212,7 @@ function questionProblems(q: ParsedQuestion, sources: string[]): string[] {
       `CSV row ${q.row} (source): ${q.source ? `"${q.source}" is not one of the pages asked for` : 'this is empty'}. Write ${shown.join(' or ')}${sources.length > shown.length ? ', or another source from passage_quiz_guide' : ''}.`
     )
   }
-  if (q.image || mayHavePicture(JSON.stringify(q))) {
+  if (questionHasPicture(q)) {
     out.push(`CSV row ${q.row}: this quiz can't have pictures. Describe it in words, or use a graph or chart block.`)
   }
   return out

@@ -1,3 +1,4 @@
+import type { ParsedQuestion } from './types'
 // Images in quiz text: the `image` column and Markdown images, ![alt](src).
 // Shared by the CSV validator (main) and the renderer, so both resolve paths the same way.
 
@@ -89,6 +90,9 @@ export function markdownImageSources(text: string): string[] {
  * may be on another line). A picture from the web would send whatever is in its address when shown.
  */
 export const mayHavePicture = (text: string): boolean => /!\[/.test(text) && /\]\s*[(:]/.test(text)
+
+/** The same for a question, in any of its columns. */
+export const questionHasPicture = (q: ParsedQuestion): boolean => !!q.image || mayHavePicture(JSON.stringify(q))
 
 /** The address an image should load from: a web or data URL as written, or a bundled image. */
 export function resolveImage(raw: string, assets: Record<string, string> | undefined): string | null {
