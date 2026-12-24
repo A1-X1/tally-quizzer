@@ -1,0 +1,200 @@
+/* Quick search (Ctrl+K), and its button in the sidebar */
+
+.sidebar-search {
+  width: 100%;
+  border: 1px solid var(--rule-card);
+  background: var(--surface);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sidebar-search:hover {
+  border-color: var(--ink-4);
+}
+.sidebar-search kbd {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.search {
+  width: min(660px, calc(100vw - 48px));
+  max-height: none;
+  margin: 72px auto auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+}
+.search::backdrop {
+  background: var(--scrim);
+}
+.search[open] {
+  animation: search-in 140ms var(--ease-out);
+}
+@keyframes search-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search[open] {
+    animation: none;
+  }
+}
+:root[data-theme='dark'] .search {
+  outline: 1px solid var(--rule-card);
+}
+
+.search-box {
+  display: flex;
+  flex-direction: column;
+  max-height: min(560px, calc(100vh - 120px));
+}
+
+.search-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 60px;
+  padding: 0 14px 0 20px;
+  border-bottom: 1px solid var(--rule);
+}
+.search-head > svg {
+  flex: none;
+  color: var(--ink-3);
+}
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+}
+/* The box is the only thing being typed in, and its caret shows it. */
+.search-input:focus,
+.search-input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+.search-input::placeholder {
+  color: var(--ink-3);
+}
+.search-close {
+  flex: none;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  cursor: pointer;
+}
+.search-close:hover {
+  background: var(--bg-hover);
+}
+
+.search-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px;
+}
+.search-list:empty {
+  display: none;
+}
+.search-group {
+  padding: 10px 12px 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.search-hit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 6px 12px;
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+.search-hit.is-on {
+  background: var(--accent-soft);
+}
+.search-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--ink-3);
+}
+.search-hit.is-on .search-icon {
+  color: var(--accent-text);
+}
+.search-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.search-title,
+.search-snippet,
+.search-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.search-title {
+  font-size: 14.5px;
+  font-weight: 550;
+}
+.search-snippet {
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+.search-detail {
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.search-hit.is-on .search-detail,
+.search-hit.is-on .search-kind {
+  color: var(--ink-2);
+}
+.search-kind {
+  flex: none;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+.search-hit mark {
+  border-radius: 3px;
+  background: var(--highlight);
+  color: var(--highlight-ink);
+}
+/* Shows why a thing was found by its topic or module, without shouting over the title. */
+.search-detail mark {
+  background: transparent;
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.search-note {
+  margin: 0;
+  padding: 24px 20px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.search-foot {
+  flex: none;
+  display: flex;
+  gap: 18px;
+  padding: 9px 20px;
+  border-top: 1px solid var(--rule);
+  font-size: 12.5px;
+  color: var(--ink-3);
+}

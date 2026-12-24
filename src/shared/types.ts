@@ -1303,6 +1303,8 @@ export interface SearchHit {
   detail: string
   /** The app route, as a hash (#/quiz/3). */
   href: string
+  /** The words found, in one line, when the title doesn't show them. */
+  snippet?: string
 }
 
 // ---------------------------------------------------------------------------
