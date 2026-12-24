@@ -31,10 +31,10 @@ const CSV = [
 ].join('\n')
 
 const SIMILAR = [
-  'question,option_a,option_b,option_c,type,correct,marks,explanation,topic',
-  'What is $2^3$?,6,8,9,single,B,1,,Powers',
-  'What is $3^2$?,,,,short,9,1,,Powers',
-  'Which equal $16$?,$2^4$,$4^2$,$8^2$,multi,A;B,2,,Powers'
+  'question,option_a,option_b,option_c,type,correct,marks,explanation,hint,topic',
+  'What is $2^3$?,6,8,9,single,B,1,,Write it out as a multiplication.,Powers',
+  'What is $3^2$?,,,,short,9,1,,What does the small number mean?,Powers',
+  'Which equal $16$?,$2^4$,$4^2$,$8^2$,multi,A;B,2,,Work out each one.,Powers'
 ].join('\n')
 
 function setup() {

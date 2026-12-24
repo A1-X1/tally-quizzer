@@ -1,0 +1,16 @@
+/* The hint in a question's preview: closed until the student opens it. */
+.qpreview-hint {
+  margin-top: 12px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.qpreview-hint > summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.qpreview-hint[open] > summary {
+  margin-bottom: 4px;
+}

@@ -1292,8 +1292,8 @@ test.describe('packaged app', () => {
         module: 'Cell Biology',
         title: 'Membranes',
         questions: [
-          { type: 'single', question: 'What does osmosis move?', options: ['Water', 'Glucose', 'Ions', 'Proteins', 'Lipids'], correct: ['A'], topic: 'Transport' },
-          { type: 'multi', question: 'Which use ATP?', options: ['Active transport', 'Diffusion', 'Endocytosis', 'Osmosis', 'Exocytosis'], correct: ['A', 'C', 'E'], marks: 2, topic: 'Transport' },
+          { type: 'single', question: 'What does osmosis move?', options: ['Water', 'Glucose', 'Ions', 'Proteins', 'Lipids'], correct: ['A'], topic: 'Transport', hint: 'Which molecule passes most easily through aquaporins?' },
+          { type: 'multi', question: 'Which use ATP?', options: ['Active transport', 'Diffusion', 'Endocytosis', 'Osmosis', 'Exocytosis'], correct: ['A', 'C', 'E'], marks: 2, topic: 'Transport', hint: 'Which of them move something against its gradient, or move the membrane itself?' },
           {
             type: 'written',
             question: 'Explain why the bilayer is selectively permeable.',
@@ -1303,7 +1303,8 @@ test.describe('packaged app', () => {
               { point: 'Hydrophobic core', marks: 1 },
               { point: 'Blocks ions and polar molecules', marks: 1 }
             ],
-            topic: 'Membranes'
+            topic: 'Membranes',
+            hint: 'Start with what the inside of the bilayer is made of.'
           }
         ]
       }
@@ -1328,10 +1329,10 @@ test.describe('packaged app', () => {
         module: 'Cell Biology',
         title: 'Cell diagram',
         csv: [
-          'question,option_a,option_b,option_c,type,correct,marks,topic,image,items',
-          'Which part of the cell shown is labelled X?,Nucleus,Ribosome,Membrane,single,A,1,Cells,images/cell.svg,',
-          'How many membranes does a mitochondrion have? Give a number.,,,,short,2,1,Organelles,,',
-          'Match each organelle to its job.,Energy,Proteins,,match,1:A;2:B,2,Organelles,,Mitochondrion;Ribosome'
+          'question,option_a,option_b,option_c,type,correct,marks,topic,image,items,hint',
+          'Which part of the cell shown is labelled X?,Nucleus,Ribosome,Membrane,single,A,1,Cells,images/cell.svg,,What sits in the middle and holds the DNA?',
+          'How many membranes does a mitochondrion have? Give a number.,,,,short,2,1,Organelles,,,Look for an inner one as well as an outer one.',
+          'Match each organelle to its job.,Energy,Proteins,,match,1:A;2:B,2,Organelles,,Mitochondrion;Ribosome,Start with the one you know best.'
         ].join('\n'),
         images: [
           {

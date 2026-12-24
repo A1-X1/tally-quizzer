@@ -3,6 +3,7 @@ import { formatMarkScheme, validateQuizCsv } from '../csv/validate'
 import { optionLabel, SCORING_WORDS, type CsvIssue, type GenerateFormat, type GenerateRequest, type MarkPoint, type ParsedQuestion } from '../../shared/types'
 import type { ChatMessage } from './openrouter'
 import { GRAPH_RULE, LATEX_RULE } from '../../shared/latex'
+import { HINT_RULE } from '../../shared/hints'
 import { fixPlainMaths } from '../../shared/plainMaths'
 import { joinList } from '../../shared/lists'
 
@@ -17,6 +18,7 @@ export const CSV_HEADER = [
   'correct',
   'marks',
   'explanation',
+  'hint',
   'topic',
   'source',
   'model_answer',
@@ -44,6 +46,7 @@ JSON shape:
       "correct": ["C"] or ["A","C","E"],                                     // single and multi only: letters A-E
       "marks": 1,
       "explanation": "why the answer is right and the main misconception",
+      "hint": "a nudge towards the answer that does not give it away",
       "topic": "short subtopic name",
       "model_answer": "a full-mark answer written as a strong student would", // written only
       "mark_scheme": [ { "point": "what must be stated to earn this", "marks": 1 } ], // written only
@@ -58,6 +61,7 @@ Rules for every question:
 - marks is a positive number: 1 for simple recall, more for multi-step or multi-answer questions.
 - ${LATEX_RULE} Inside JSON strings every backslash is doubled, so write \\\\frac{a}{b} for \\frac{a}{b}.
 - ${GRAPH_RULE} Inside JSON strings write each new line as \\n.
+- hint: ${HINT_RULE}
 - topic is a short subtopic name, used consistently across questions.
 - Difficulty: ${req.difficulty}.
 
@@ -282,17 +286,18 @@ export function generatedToCsv(answer: string | { title?: unknown; questions: un
     // Nothing to point at when it was written without material.
     const source = /general knowledge/i.test(str(q.source)) ? '' : str(q.source).replace(/\s+/g, ' ')
     const explanation = fixPlainMaths(str(q.explanation ?? q.rationale))
+    const hint = fixPlainMaths(str(q.hint))
     const topic = str(q.topic)
     if (type === 'written') {
       const scheme = normaliseScheme(q.mark_scheme ?? q.markScheme ?? q.rubric)
       const total = scheme.reduce((a, b) => a + b.marks, 0)
-      rows.push([prompt, '', '', '', '', '', 'written', '', total || '', explanation, topic, source, fixPlainMaths(str(q.model_answer ?? q.modelAnswer ?? q.answer)), formatMarkScheme(scheme)])
+      rows.push([prompt, '', '', '', '', '', 'written', '', total || '', explanation, hint, topic, source, fixPlainMaths(str(q.model_answer ?? q.modelAnswer ?? q.answer)), formatMarkScheme(scheme)])
     } else {
       const options = normaliseOptions(q.options ?? q.choices).map(fixPlainMaths)
       while (options.length < 5) options.push('')
       const correct = normaliseCorrect(q.correct ?? q.answer ?? q.answers, options)
       const marks = Number(q.marks)
-      rows.push([prompt, ...options.slice(0, 5), type, correct.join(';'), Number.isFinite(marks) && marks > 0 ? marks : 1, explanation, topic, source, '', ''])
+      rows.push([prompt, ...options.slice(0, 5), type, correct.join(';'), Number.isFinite(marks) && marks > 0 ? marks : 1, explanation, hint, topic, source, '', ''])
     }
   }
   const csv = toCsv([CSV_HEADER, ...rows])
@@ -347,6 +352,7 @@ const COLUMNS: [name: string, write: (q: ParsedQuestion, first: boolean) => stri
   ['option_marks', (q) => (q.options.length && q.options.every((o) => typeof o.marks === 'number') ? q.options.map((o) => num(o.marks ?? 0)).join(';') : '')],
   ['scoring', (q) => (q.scoring ? SCORING_WORDS[q.scoring] : '')],
   ['explanation', (q) => q.explanation ?? ''],
+  ['hint', (q) => q.hint ?? ''],
   ['topic', (q) => q.topic ?? ''],
   ['source', (q) => q.source ?? ''],
   ['traps', (q) => joinList(q.traps ?? [])],
