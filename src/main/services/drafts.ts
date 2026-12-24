@@ -48,10 +48,13 @@ function assetsOf(json: string): QuizAssets {
   }
 }
 
-/** Check a draft as it will be added, with its images. */
+/**
+ * Check a draft as it will be added, with its images. 'error' is for a quiz Claude is writing now:
+ * maths must be LaTeX and every question needs a hint. Drafts already saved are only read back.
+ */
 export function validateDraft(db: DB, moduleId: number, csv: string, assets: QuizAssets, plainMaths: 'warn' | 'error' = 'warn') {
   const settings = readModuleSettings(db, moduleId)
-  return validateQuizCsv(csv, { images: new Set(Object.keys(assets)), topics: settings.topics, plainMaths })
+  return validateQuizCsv(csv, { images: new Set(Object.keys(assets)), topics: settings.topics, plainMaths, hints: plainMaths === 'error' ? 'require' : 'warn' })
 }
 
 function mapDraft(db: DB, r: RawDraft): QuizDraftRow {
@@ -95,7 +98,7 @@ export function createDraft(
     note: string | null
     /** Images the questions refer to, by path. */
     assets?: QuizAssets
-    /** Refuse maths written as plain text (for quizzes Claude writes). */
+    /** Refuse maths written as plain text and questions without a hint (for quizzes Claude writes). */
     strictMaths?: boolean
   }
 ): QuizDraftRow {

@@ -1,3 +1,4 @@
+import { HINT_FOR_CLAUDE, HINT_RULE } from '../../shared/hints'
 import { GRAPH_RULE, LATEX_RULE } from '../../shared/latex'
 import { CSV_QUOTING_RULE, FULL_COLUMNS, FULL_EXAMPLE, FULL_EXAMPLE_SVG, FULL_HEADER, SVG_RULE } from '../../shared/prompts'
 
@@ -29,6 +30,7 @@ Written rules
 For every question
 - topic: a short subtopic name, used consistently across the quiz.
 - explanation: why the answer is right and the common misconception.
+- hint: ${HINT_RULE} ${HINT_FOR_CLAUDE}
 - ${SOURCE_RULE}
 - ${LATEX_RULE}
 - ${GRAPH_RULE}
@@ -39,7 +41,7 @@ export const QUIZ_CSV_GUIDE = `# Tally quiz CSV (for create_quiz_from_csv)
 
 Write the whole quiz as CSV in csv, and send every picture it uses as an SVG drawing in images.
 
-Use this header. Columns you don't need can be left out, except question, type and correct:
+Use this header. Columns you don't need can be left out, except question, type, correct and hint:
 ${FULL_HEADER}
 
 Columns
@@ -59,6 +61,7 @@ For every question
 - ${GRAPH_RULE}
 - When writing from the student's materials, they are the source of truth: don't add facts, numbers or definitions from outside them.
 - ${SOURCE_RULE}
+- ${HINT_FOR_CLAUDE}
 - Make wrong options plausible, and vary the position of the right answer.
 
 Example csv:

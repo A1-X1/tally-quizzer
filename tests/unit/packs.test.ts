@@ -54,7 +54,7 @@ const run = (db: DB, name: string, args: unknown): any => {
 
 const concept = { title: 'One idea', definitions: [{ term: 'Enzyme', meaning: 'A protein catalyst.' }], misunderstanding: 'You mixed them up.', idea: 'It is $x^2$.' }
 const written = { title: 'My pack', summary: 'It went well.', patterns: [], plan: ['Read it.'], concepts: [concept] }
-const PRACTICE = `${HEAD}\n${choice('A new one?', 'Cells')}`
+const PRACTICE = `${HEAD},hint\n${choice('A new one?', 'Cells')},Think about units.`
 
 describe('what a study pack covers', () => {
   it('counts the latest answer to each question, or every answer', () => {

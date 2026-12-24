@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { describeAnswer } from '../../../shared/answers'
 import type { MarkingMode, MarkPoint, ParsedQuestion, QuestionGroup, QuestionType, SessionOption } from '../../../shared/types'
 import { fmtMarks } from '../lib/format'
+import '../styles/hint-preview.css'
 import { QuestionImage, RichText } from './RichText'
 
 /** How each scoring mode is named on screen. */
@@ -200,6 +201,12 @@ export function QuestionPreview({ q }: { q: ParsedQuestion }) {
           </li>
         ))}
       </ul>
+      {q.hint ? (
+        <details className="qpreview-hint">
+          <summary>Hint</summary>
+          <RichText text={q.hint} />
+        </details>
+      ) : null}
       {q.explanation ? (
         <div className="qpreview-expl">
           <RichText text={q.explanation} />

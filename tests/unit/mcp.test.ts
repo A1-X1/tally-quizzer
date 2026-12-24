@@ -44,7 +44,8 @@ const goodQuestions = [
     correct: ['B'],
     explanation: 'Km is the substrate concentration at which the rate is half of Vmax.',
     topic: 'Enzyme kinetics',
-    source: 'Lecture 11, slide 4'
+    source: 'Lecture 11, slide 4',
+    hint: 'What does the curve of rate against substrate look like at half its height?'
   },
   {
     type: 'written',
@@ -54,7 +55,8 @@ const goodQuestions = [
       { point: 'Binds the active site, competing with substrate', marks: 1 },
       { point: 'High substrate concentration outcompetes the inhibitor', marks: 1 }
     ],
-    topic: 'Inhibition'
+    topic: 'Inhibition',
+    hint: 'What changes when there is far more substrate than inhibitor?'
   }
 ]
 
@@ -215,12 +217,12 @@ describe('MCP tools', () => {
 
 const GRAPH_SVG = '<svg viewBox="0 0 100 60"><rect width="100" height="60" fill="white"/><line x1="10" y1="30" x2="90" y2="30" stroke="black" stroke-width="2"/><text x="50" y="20" font-family="Arial">G</text></svg>'
 
-const PICTURE_CSV = `id,question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,image,group,group_stem,items
-g-01,How many edges does the graph shown have?,1,2,3,,,single,A,1,One line joins the two vertices.,Graphs,images/graph.svg,,,
-p-01,A pulse travels 22 m in 73.5 ns. How long for 44 m? Give ns.,,,,,,short,147 ns tol=0.5,1,Twice the distance takes twice the time.,Waves,,,,
-c-01,Match each organelle to its job.,Energy,Proteins,,,,match,1:A;2:B,2,Mitochondria make ATP; ribosomes build proteins.,Cells,,,,Mitochondrion;Ribosome
-f-01,What does f(3) return?,6,9,12,27,,single,B,1,It squares its argument.,Functions,,f,"Look at ![the function](images/code.svg).",
-f-02,What does f(-2) return?,-4,4,0,-2,,single,B,1,A negative squared is positive.,Functions,,f,,`
+const PICTURE_CSV = `id,question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,image,group,group_stem,items,hint
+g-01,How many edges does the graph shown have?,1,2,3,,,single,A,1,One line joins the two vertices.,Graphs,images/graph.svg,,,,Count each line once.
+p-01,A pulse travels 22 m in 73.5 ns. How long for 44 m? Give ns.,,,,,,short,147 ns tol=0.5,1,Twice the distance takes twice the time.,Waves,,,,,How does time change with distance?
+c-01,Match each organelle to its job.,Energy,Proteins,,,,match,1:A;2:B,2,Mitochondria make ATP; ribosomes build proteins.,Cells,,,,Mitochondrion;Ribosome,Start with the one you know.
+f-01,What does f(3) return?,6,9,12,27,,single,B,1,It squares its argument.,Functions,,f,"Look at ![the function](images/code.svg).",,Follow the return line.
+f-02,What does f(-2) return?,-4,4,0,-2,,single,B,1,A negative squared is positive.,Functions,,f,,,What sign does the result have?`
 
 describe('reading an attempt through MCP', () => {
   it('gives typed answers, working, matches, traps and the source', async () => {
@@ -326,21 +328,21 @@ describe('maths and graphs in quizzes Claude writes', () => {
   it('refuses maths written as plain text, and accepts graphs and charts Tally can draw', async () => {
     const { db, bio, tool } = setup()
     writePermissions(db, { createQuiz: true })
-    const plain = 'question,option_a,option_b,type,correct\n"Solve x^2 = 4 for positive x.",2,4,single,A\n'
+    const plain = 'question,option_a,option_b,type,correct,hint\n"Solve x^2 = 4 for positive x.",2,4,single,A,Undo the square.\n'
     const refused = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'Plain', csv: plain })
     expect(refused.isError).toBe(true)
     expect(refused.text).toMatch(/CSV row 2 \(question\): "x\^2" looks like maths written as plain text/)
     expect(listDrafts(db, bio.id)).toHaveLength(0)
 
-    const badGraph = 'question,option_a,option_b,type,correct\n"Where is the root?\n\n```graph\ny = x - \n```",$x = 1$,$x = 0$,single,A\n'
+    const badGraph = 'question,option_a,option_b,type,correct,hint\n"Where is the root?\n\n```graph\ny = x - \n```",$x = 1$,$x = 0$,single,A,Look at the axis.\n'
     const refusedGraph = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'Bad graph', csv: badGraph })
     expect(refusedGraph.isError).toBe(true)
     expect(refusedGraph.text).toMatch(/In the graph, line 1/)
 
     const good = [
-      'question,option_a,option_b,type,correct',
-      '"Where does $y = x - 1$ cross the $x$-axis?\n\n```graph\nx: -1..3\ny = x - 1\n```",$x = 1$,$x = -1$,single,A',
-      '"Which day sold most?\n\n```chart\nbar\nMon: 3\nTue: 5\n```",Mon,Tue,single,B'
+      'question,option_a,option_b,type,correct,hint',
+      '"Where does $y = x - 1$ cross the $x$-axis?\n\n```graph\nx: -1..3\ny = x - 1\n```",$x = 1$,$x = -1$,single,A,What is $y$ on that axis?',
+      '"Which day sold most?\n\n```chart\nbar\nMon: 3\nTue: 5\n```",Mon,Tue,single,B,Find the tallest bar.'
     ].join('\n')
     const ok = await tool('create_quiz_from_csv', { module: 'Cell Biology', title: 'Graphs', csv: good })
     expect(ok.isError).toBe(false)
@@ -350,7 +352,7 @@ describe('maths and graphs in quizzes Claude writes', () => {
     const json = await tool('create_quiz', {
       module: 'Cell Biology',
       title: 'Fixed',
-      questions: [{ type: 'single', question: 'What is sqrt(16)?', options: ['4', '8', '2', '16', '256'], correct: ['A'], explanation: 'Since 4^2 = 16.', topic: 'Roots' }]
+      questions: [{ type: 'single', question: 'What is sqrt(16)?', options: ['4', '8', '2', '16', '256'], correct: ['A'], explanation: 'Since 4^2 = 16.', topic: 'Roots', hint: 'Which number times itself makes it?' }]
     })
     expect(json.isError).toBe(false)
     const csv = db.prepare('SELECT csv_text FROM quiz_drafts WHERE title = ?').pluck().get('Fixed') as string
