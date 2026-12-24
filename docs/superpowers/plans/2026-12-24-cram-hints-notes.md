@@ -60,7 +60,7 @@
 
 Rules: rounds of 8 questions. Round 1: weakest first. Later rounds: this session's questions whose latest answer was not right come first, then the next weakest not yet asked in this session. A session ends when time is up or nothing is left to ask. Groups stay whole. Each round is a practice attempt in the module's bank quiz with `settings.cram` set, `feedback: 'each'`.
 
-- [ ] Failing tests: `round 1 asks the 8 weakest`; `a missed question comes back next round, a right one doesn't`; `a question missed then right is in fixed, not stillWeak`; `an unanswered question in a submitted round counts as missed`; `a round written while time ran out still counts, and more is false`; `an unfinished round is offered as inProgressAttemptId`; `topics limit every round`; `groups stay whole`
+- [ ] Failing tests: `round 1 asks the 8 weakest`; `a missed question comes back next round, a right one doesn't`; `a question missed then right is in fixed, not stillWeak`; `stopping early leaves the questions never answered out of the round and out of the record`; `a round written while time ran out still counts, and more is false`; `an unfinished round is offered as inProgressAttemptId`; `topics limit every round`; `groups stay whole`
 - [ ] Implement, all green, then UI: choices dialog, clock counting the session down, between-rounds page, end page with fixed, still weak, "Another round" and a study pack link
 - [ ] Commit
 

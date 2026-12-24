@@ -6,7 +6,7 @@ import { setHintsOn } from '../../src/main/services/attempts'
 import { cramStatus, nextRound, startCram } from '../../src/main/services/cram'
 import { archiveModule, createModule } from '../../src/main/services/modules'
 import { commitImport } from '../../src/main/services/quizzes'
-import { startSet } from '../../src/main/services/study'
+import { historyByKey, startSet } from '../../src/main/services/study'
 import { settingsSchema } from '../../src/main/ipc/attemptSettings'
 import { cramLabel, retrySettings } from '../../src/shared/cram'
 import type { AttemptSettings, CramRequest } from '../../src/shared/types'
@@ -80,7 +80,7 @@ describe('cram', () => {
     expect(s.settings).toMatchObject({ feedback: 'each', practice: true, timeLimitMinutes: null })
     expect(s.settings.cram).toMatchObject({ round: 1, minutes: 45, topics: [] })
     expect(db.prepare('SELECT kind FROM quizzes WHERE id = ?').pluck().get(s.quizId)).toBe('bank')
-    attempts.submitAttempt(db, id)
+    finish(id)
     expect(attempts.getResult(db, id).attempt.quizTitle).toBe('Cram, round 1')
   })
 
@@ -135,12 +135,29 @@ describe('cram', () => {
     expect(s.cram.round).toBe(2)
   })
 
-  it('an unanswered question in a submitted round counts as missed', () => {
+  it('stopping early leaves the questions never answered out of the round and out of the record', () => {
     quiz(range(1, 10))
     const r1 = startCram(db, req())
-    finish(r1, [], ['q4'])
-    expect(list(cramStatus(db, r1).stillWeak)).toEqual(['q4'])
-    expect(keys(nextRound(db, r1))[0]).toBe('q4')
+    finish(r1, ['q2'], ['q4', 'q8'])
+    const s = cramStatus(db, r1)
+    expect(list(s.stillWeak)).toEqual(['q2'])
+    expect(s).toMatchObject({ asked: 6, rounds: [{ attemptId: r1, right: 5, questions: 6 }] })
+    expect(historyByKey(db, moduleId).has('q4')).toBe(false)
+    const result = attempts.getResult(db, r1)
+    expect(result.questions).toHaveLength(6)
+    expect(db.prepare('SELECT display_position FROM responses WHERE attempt_id = ? ORDER BY 1').pluck().all(r1)).toEqual([1, 2, 3, 4, 5, 6])
+    expect(result.attempt.marksAvailable).toBe(6)
+    expect(result.attempt.percentage).toBeCloseTo(83.33, 1)
+    // They are still to be asked: after the missed one, with the rest.
+    expect(keys(nextRound(db, r1))).toEqual(expect.arrayContaining(['q2', 'q4', 'q8', 'q9', 'q10']))
+  })
+
+  it('a round stopped before any answer counts for nothing', () => {
+    quiz(range(1, 10))
+    const r1 = startCram(db, req())
+    attempts.submitAttempt(db, r1)
+    expect(cramStatus(db, r1)).toMatchObject({ rounds: [], asked: 0, stillWeak: [], inProgressAttemptId: null, more: true })
+    expect(historyByKey(db, moduleId).size).toBe(0)
   })
 
   it('a round written while time ran out still counts, and more is false', () => {

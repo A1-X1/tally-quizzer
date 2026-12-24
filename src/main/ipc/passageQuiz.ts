@@ -4,7 +4,7 @@ import { PASSAGE_QUIZ_TOOLS } from '../claudeCode'
 import { runClaudeTask } from '../claudeRun'
 import { requireDb } from '../context'
 import { nowIso } from '../db/connection'
-import { writePermissions } from '../mcp/permissions'
+import { allowPages, writePermissions } from '../mcp/permissions'
 import { draftUids, newDraft, planQuiz } from '../services/passageQuiz'
 import { UserError } from '../services/rows'
 import { handle } from './handle'
@@ -23,7 +23,8 @@ const request: z.ZodType<PassageQuizRequest> = z
 /** Have Claude Code write the quiz, and find the draft it saved. */
 async function make(req: PassageQuizRequest): Promise<QuizDraftRow> {
   const { db } = requireDb()
-  const { prompt } = planQuiz(db, req)
+  const { prompt, pages } = planQuiz(db, req)
+  allowPages(db, req.materialId, pages)
   const before = draftUids(db)
   const since = nowIso()
   const saved = (): QuizDraftRow | null => newDraft(requireDb().db, req.materialId, before, since)
@@ -43,7 +44,9 @@ async function make(req: PassageQuizRequest): Promise<QuizDraftRow> {
 
 export function registerPassageQuizIpc(): void {
   handle('passages:quizPrompt', request, (req) => {
-    const { prompt, title, material, cut } = planQuiz(requireDb().db, req)
+    const { db } = requireDb()
+    const { prompt, title, material, cut, pages } = planQuiz(db, req)
+    allowPages(db, req.materialId, pages)
     return { prompt, title, material, cut }
   })
   handle('passages:quiz', request, make)

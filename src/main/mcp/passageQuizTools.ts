@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { MAX_CSV_BYTES } from '../../shared/api'
 import { MAX_QUIZ_COUNT, MAX_QUIZ_PAGES } from '../../shared/passageQuizPrompt'
 import { quizGuide, savePassageQuiz } from '../services/passageQuiz'
+import { UserError } from '../services/rows'
+import { mayReadPages } from './permissions'
 import type { ToolDef } from './toolTypes'
 
 const where = {
@@ -18,7 +20,15 @@ export const PASSAGE_QUIZ_TOOL_DEFS: ToolDef[] = [
     input: z.object(where),
     needs: 'studyHelp',
     readOnly: true,
-    run: ({ db }, a) => quizGuide(db, a.material_id as number, a.pages as number[])
+    run: ({ db }, a) => {
+      const [id, pages] = [a.material_id as number, a.pages as number[]]
+      if (!mayReadPages(db, id, pages)) {
+        throw new UserError(
+          'Reading study materials is turned off in Tally, so only pages the student asked for a quiz on can be read. Ask them to use Quiz me on the page in Tally, or to turn on Read study materials in Settings.'
+        )
+      }
+      return quizGuide(db, id, pages)
+    }
   },
   {
     name: 'save_passage_quiz',

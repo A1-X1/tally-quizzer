@@ -65,3 +65,35 @@ export function recordConnection(db: DB, client: string): void {
 export function lastConnection(db: DB): { at: string | null; client: string | null } {
   return { at: get(db, 'mcp_last_seen') ?? null, client: get(db, 'mcp_last_client') ?? null }
 }
+
+/**
+ * Pages the student asked for a quiz on. With "Read study materials" off, Claude may read these
+ * and nothing else, for a day: long enough to paste a prompt into Claude Desktop later.
+ */
+const PAGES_KEY = 'mcp_quiz_pages'
+const PAGES_FOR_MS = 24 * 3600_000
+
+interface AllowedPages {
+  materialId: number
+  pages: number[]
+  at: number
+}
+
+function allowedPages(db: DB, now: Date): AllowedPages[] {
+  try {
+    const v = JSON.parse(get(db, PAGES_KEY) ?? '[]') as AllowedPages[]
+    return v.filter((x) => now.getTime() - x.at < PAGES_FOR_MS)
+  } catch {
+    return []
+  }
+}
+
+export function allowPages(db: DB, materialId: number, pages: number[], now: Date = new Date()): void {
+  set(db, PAGES_KEY, JSON.stringify([...allowedPages(db, now), { materialId, pages, at: now.getTime() }].slice(-50)))
+}
+
+export function mayReadPages(db: DB, materialId: number, pages: number[], now: Date = new Date()): boolean {
+  if (readPermissions(db).materials) return true
+  const ok = new Set(allowedPages(db, now).flatMap((x) => (x.materialId === materialId ? x.pages : [])))
+  return pages.every((p) => ok.has(p))
+}

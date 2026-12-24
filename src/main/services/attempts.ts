@@ -808,11 +808,37 @@ export function tick(db: DB, req: TickRequest): void {
   tx()
 }
 
+/**
+ * A cram round can be stopped part-way. Questions the student never got to say nothing about
+ * what they know, so they leave the round instead of counting as wrong. Returns how many stay.
+ */
+function dropUnreached(db: DB, id: number): number {
+  db.prepare(
+    `DELETE FROM responses WHERE attempt_id = ? AND answered_at IS NULL AND revealed_at IS NULL AND unsure = 0
+       AND TRIM(COALESCE(working, '')) = ''`
+  ).run(id)
+  const left = db.prepare('SELECT id FROM responses WHERE attempt_id = ? ORDER BY display_position').pluck().all(id) as number[]
+  const place = db.prepare('UPDATE responses SET display_position = ? WHERE id = ?')
+  left.forEach((r, i) => place.run(i + 1, r))
+  db.prepare(
+    `UPDATE attempts SET marks_available = (SELECT COALESCE(SUM(q.marks), 0) FROM responses r JOIN questions q ON q.id = r.question_id
+       WHERE r.attempt_id = attempts.id) WHERE id = ?`
+  ).run(id)
+  return left.length
+}
+
 export function submitAttempt(db: DB, id: number, now: string = nowIso()): void {
-  const a = loadAttempt(db, id)
+  let a = loadAttempt(db, id)
   requireInProgress(a)
-  const { responses, options } = loadResponses(db, id)
   const tx = db.transaction(() => {
+    if ((JSON.parse(a.settings_json) as AttemptSettings).cram) {
+      if (dropUnreached(db, id) === 0) {
+        abandonAttempt(db, id)
+        return
+      }
+      a = loadAttempt(db, id)
+    }
+    const { responses, options } = loadResponses(db, id)
     let awarded = 0
     const upd = db.prepare('UPDATE responses SET is_correct = ?, marks_awarded = ? WHERE id = ?')
     for (const r of responses) {

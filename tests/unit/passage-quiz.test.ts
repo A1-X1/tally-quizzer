@@ -9,7 +9,7 @@ import { approveDraft, createDraft, discardDraft, draftCsv, listDrafts } from '.
 import { resolveSource } from '../../src/main/services/sources'
 import { draftUids, makePrompt, newDraft, planQuiz } from '../../src/main/services/passageQuiz'
 import { callTool, toolList } from '../../src/main/mcp/tools'
-import { writePermissions } from '../../src/main/mcp/permissions'
+import { allowPages, writePermissions } from '../../src/main/mcp/permissions'
 import { claudeCodeArgs, PASSAGE_QUIZ_TOOLS, runClaudeCode } from '../../src/main/claudeCode'
 import { listPages, MAX_PASSAGE_CHARS, MAX_QUIZ_PAGES } from '../../src/shared/passageQuizPrompt'
 import type { PassageQuizRequest } from '../../src/shared/types'
@@ -167,6 +167,21 @@ describe('passage_quiz_guide', () => {
     const r = await tool('passage_quiz_guide', { material_id: id, pages: [1, 2, 3, 4] })
     expect(r.text.length).toBeLessThan(60_000)
     expect(r.json().pages.every((p: { cut?: boolean; text: string }) => p.cut === true && p.text.length > 1000)).toBe(true)
+  })
+
+  it('with study materials switched off, gives only the pages the student asked about, for a day', async () => {
+    const { db, id, tool } = await setup()
+    writePermissions(db, { materials: false })
+    const guide = (pages: number[]) => tool('passage_quiz_guide', { material_id: id, pages })
+    expect((await guide([2])).text).toMatch(/turned off/)
+    allowPages(db, id, [2], new Date(Date.now() - 25 * 3600_000))
+    expect((await guide([2])).text).toMatch(/turned off/)
+    allowPages(db, id, [2])
+    allowPages(db, id, [4])
+    expect((await guide([2, 4])).isError).toBe(false)
+    const other = await guide([1, 2])
+    expect(other.isError).toBe(true)
+    expect(other.text).not.toContain('Membranes')
   })
 
   it('needs only the study help permission', async () => {

@@ -26,7 +26,7 @@ export function CramTimeUp({ secondsLeft, unanswered, busy, onStop }: { secondsL
         <div className="cram-up" data-testid="cram-time-up">
           <p>
             <strong>Time’s up.</strong> Your answers are saved. Finish this round, or stop now
-            {unanswered ? ` and count ${unanswered === 1 ? 'the question' : `the ${unanswered} questions`} left as missed` : ''}.
+            {unanswered ? ` and leave out the ${unanswered === 1 ? 'question' : `${unanswered} questions`} you haven’t answered` : ''}.
           </p>
           <div className="cram-up-actions">
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFinishing(true)} data-testid="cram-finish-round">
