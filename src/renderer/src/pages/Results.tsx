@@ -1,3 +1,6 @@
+import { SourceLink } from '../components/SourceLink'
+import { ExplainMistake } from '../components/ExplainMistake'
+import { AttemptStudyPack } from '../components/StudyPacks'
 import { useEffect, useRef, useState } from 'react'
 import type { AiStatus, AttemptResult, ReviewQuestion } from '../../../shared/types'
 import { MarkEditor, MarkingTable } from '../components/Marking'
@@ -162,6 +165,7 @@ export function ResultsPage({ id }: { id: number }) {
               <dd className="num">{data.best ? `${Math.round(data.best.percentage)}%` : <span className="faint">—</span>}</dd>
             </div>
           </dl>
+          <AttemptStudyPack moduleId={a.moduleId} attemptId={a.id} />
           <div className="result-actions">
             {data.wrongCount > 0 ? (
               <button type="button" className="btn btn-primary" onClick={practise} disabled={busy}>
@@ -448,6 +452,8 @@ function ReviewItem({
           </p>
         </div>
       ) : null}
+      <SourceLink attemptId={attemptId} question={q} />
+      {!q.isCorrect ? <ExplainMistake attemptId={attemptId} question={q} onResult={onUpdated} /> : null}
       <QuestionHistory q={q} />
     </li>
   )

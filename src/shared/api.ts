@@ -1,4 +1,11 @@
 import type {
+  ViewerTarget,
+  ViewerDocument,
+  SourceLocation,
+  PackScope,
+  PackQuizChoice,
+  StudyPack,
+  StudyPackRow,
   ExportFormat,
   ModuleSettings,
   StartSetRequest,
@@ -164,6 +171,18 @@ export interface IpcContract {
   'claude:markWithCode': [{ attemptId: number }, ClaudeMarkResult]
   'claude:cancelMark': [void, void]
   'claude:allowMarking': [void, ClaudeStatus]
+  'claude:allowStudyHelp': [void, ClaudeStatus]
+  'viewer:open': [ViewerTarget, ViewerDocument]
+  'viewer:save': [ViewerTarget, { path: string } | null]
+  'viewer:source': [{ attemptId: number; questionId: number }, SourceLocation | null]
+  'packs:choices': [{ moduleId: number }, PackQuizChoice[]]
+  'packs:list': [{ moduleId: number }, StudyPackRow[]]
+  'packs:get': [{ id: number }, StudyPack]
+  'packs:prompt': [PackScope, { prompt: string }]
+  'packs:make': [PackScope, StudyPackRow]
+  'packs:remove': [{ id: number }, void]
+  'mistakes:prompt': [{ attemptId: number; questionId: number; similar: boolean }, { prompt: string }]
+  'mistakes:explain': [{ attemptId: number; questionId: number; similar: boolean }, AttemptResult]
   'drafts:list': [{ moduleId: number | null }, QuizDraftRow[]]
   'drafts:preview': [{ id: number }, { draft: QuizDraftRow; preview: ImportPreview }]
   'drafts:approve': [{ id: number; title: string }, ImportResult]
@@ -291,6 +310,18 @@ export const CHANNELS = [
   'claude:markWithCode',
   'claude:cancelMark',
   'claude:allowMarking',
+  'claude:allowStudyHelp',
+  'viewer:open',
+  'viewer:save',
+  'viewer:source',
+  'packs:choices',
+  'packs:list',
+  'packs:get',
+  'packs:prompt',
+  'packs:make',
+  'packs:remove',
+  'mistakes:prompt',
+  'mistakes:explain',
   'drafts:list',
   'drafts:preview',
   'drafts:approve',

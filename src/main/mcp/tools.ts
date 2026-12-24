@@ -14,6 +14,11 @@ import { MAX_CSV_BYTES } from '../../shared/api'
 import type { CsvIssue } from '../../shared/types'
 import { readPermissions } from './permissions'
 import { QUIZ_CSV_GUIDE } from './guides'
+import { PACK_TOOL_DEFS } from './packTools'
+import { MISTAKE_TOOL_DEFS } from './mistakeTools'
+import { ToolError, type ToolContext, type ToolDef } from './toolTypes'
+
+export { ToolError, type ToolContext, type ToolDef }
 
 /**
  * The tools Claude can call. Every tool reads or writes through the same services the app
@@ -21,32 +26,13 @@ import { QUIZ_CSV_GUIDE } from './guides'
  * permissions the student sets in Tally, checked on every call.
  */
 
-export interface ToolContext {
-  db: DB
-  dataDir: string
-  /** Name of the connected Claude app, recorded as the author of drafts. */
-  client: string
-}
-
-export interface ToolDef {
-  name: string
-  title: string
-  description: string
-  input: z.ZodObject
-  /** The permission this tool needs, or null when it is always allowed. */
-  needs: keyof McpPermissions | null
-  readOnly: boolean
-  run: (ctx: ToolContext, args: Record<string, unknown>) => unknown
-}
-
-export class ToolError extends Error {}
-
 const PERMISSION_NAMES: Record<keyof McpPermissions, string> = {
   progress: 'Read your attempts and scores',
   materials: 'Read study materials',
   createQuiz: 'Create quizzes',
   addMaterial: 'Add study materials',
-  markAnswers: 'Mark written answers'
+  markAnswers: 'Mark written answers',
+  studyHelp: 'Make study packs and explain mistakes'
 }
 
 const moduleRef = z
@@ -691,7 +677,9 @@ export const TOOLS: ToolDef[] = [
         still_unmarked: r.needsMarking
       }
     }
-  }
+  },
+  ...PACK_TOOL_DEFS,
+  ...MISTAKE_TOOL_DEFS
 ]
 
 /** Run one tool call: check permission and input, then the tool. Errors are returned as text for Claude. */

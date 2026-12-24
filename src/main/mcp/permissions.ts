@@ -11,10 +11,11 @@ const KEYS: Record<keyof McpPermissions, string> = {
   materials: 'mcp_materials',
   createQuiz: 'mcp_create_quiz',
   addMaterial: 'mcp_add_material',
-  markAnswers: 'mcp_mark_answers'
+  markAnswers: 'mcp_mark_answers',
+  studyHelp: 'mcp_study_help'
 }
 
-export const DEFAULT_PERMISSIONS: McpPermissions = { progress: true, materials: true, createQuiz: false, addMaterial: false, markAnswers: false }
+export const DEFAULT_PERMISSIONS: McpPermissions = { progress: true, materials: true, createQuiz: false, addMaterial: false, markAnswers: false, studyHelp: false }
 
 function get(db: DB, key: string): string | undefined {
   return db.prepare('SELECT value FROM settings WHERE key = ?').pluck().get(key) as string | undefined

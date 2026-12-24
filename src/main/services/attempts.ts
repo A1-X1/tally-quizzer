@@ -22,6 +22,7 @@ import {
   type ModuleColour,
   type QuestionFeedback,
   type QuestionType,
+  type MistakeExplanation,
   type ReviewQuestion,
   type AttemptTiming,
   type MarkPoint,
@@ -88,12 +89,23 @@ interface RawResponse {
   written_answer: string | null
   /** Short answers: the working shown, marked against the mark scheme if the final answer is wrong. */
   working: string | null
+  /** Claude's explanation of the mistake (MistakeExplanation). */
+  mistake_json: string | null
   marking_json: string | null
   marked_by: string | null
   q_version_id: number
   qkey: string | null
   source: string | null
   traps_json: string | null
+}
+
+function mistakeOf(json: string | null): MistakeExplanation | null {
+  if (!json) return null
+  try {
+    return JSON.parse(json) as MistakeExplanation
+  } catch {
+    return null
+  }
 }
 
 interface RawOption {
@@ -985,6 +997,7 @@ export function getResult(db: DB, id: number): AttemptResult {
       acceptedAnswers: r.type === 'short' ? answersOf(r).map((x) => describeAnswer(x, r.answer_rules)) : null,
       key: r.qkey ?? `q${r.question_id}`,
       source: r.source,
+      mistake: mistakeOf(r.mistake_json),
       traps: jsonStrings(r.traps_json),
       ...scheduleOf(history, r.qkey ?? `q${r.question_id}`)
     }

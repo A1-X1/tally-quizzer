@@ -15,6 +15,8 @@ import { Recovery } from './pages/Recovery'
 import { ResultsPage } from './pages/Results'
 import { SettingsPage } from './pages/Settings'
 import { TakeQuiz } from './pages/TakeQuiz'
+import { ViewerPage } from './pages/Viewer'
+import { PrintPack } from './pages/PrintPack'
 import { UploadPage } from './pages/Upload'
 import { Welcome } from './pages/Welcome'
 import { Onboarding } from './pages/Onboarding'
@@ -102,6 +104,8 @@ function Shell({ onDataChanged, upgrade }: { onDataChanged: () => void; upgrade:
     }
   }, [route])
 
+  // Only the hidden window that makes a study pack's PDF opens this.
+  if (route.name === 'print') return <PrintPack id={route.id} part={route.part} />
   if (onboarded === null) return <Loading />
   if (!onboarded) {
     return (
@@ -136,6 +140,9 @@ function Shell({ onDataChanged, upgrade }: { onDataChanged: () => void; upgrade:
         {route.name === 'history' && <HistoryPage initialModule={route.moduleId} initialQuiz={route.quizId} />}
         {route.name === 'help' && <HelpPage section={route.section} />}
         {route.name === 'settings' && <SettingsPage onDataChanged={onDataChanged} section={route.section ?? null} />}
+        {route.name === 'view' && (
+          <ViewerPage target={route.target} page={route.page} find={route.find} key={`${route.target.kind}-${route.target.id}`} />
+        )}
         {route.name === 'upload' && (
           <UploadPage
             initialModule={route.moduleId}

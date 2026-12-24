@@ -6,6 +6,9 @@ import './styles/base.css'
 import './styles/shell.css'
 import './styles/components.css'
 import './styles/pages.css'
+import './styles/viewer.css'
+import './styles/packs.css'
+import './styles/mistakes.css'
 import { App } from './App'
 
 const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches

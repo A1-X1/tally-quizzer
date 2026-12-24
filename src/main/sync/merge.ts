@@ -220,6 +220,13 @@ export function mergeInto(local: DB, other: DB): MergeReport {
       report.drafts++
     }
 
+    // 6b. Study packs: made once and never edited.
+    for (const p of all(other, 'SELECT * FROM study_packs')) {
+      const moduleId = moduleMap.get(Number(p.module_id))
+      if (!alive(p) || moduleId === undefined || localIdByUid('study_packs', p.uid) !== undefined) continue
+      insert(local, 'study_packs', p, { module_id: moduleId })
+    }
+
     // 7. Attempts and their responses.
     const touchedQuizzes = new Set<number>()
     const attemptMap = new Map<number, number>()
@@ -254,6 +261,13 @@ export function mergeInto(local: DB, other: DB): MergeReport {
           copyResponses(a.id, existing.id)
           touchedQuizzes.add(quizId)
           report.updatedAttempts++
+        } else {
+          // The same attempt on both sides: keep explanations of mistakes made on the other one.
+          for (const r of all(other, 'SELECT question_id, mistake_json FROM responses WHERE attempt_id = ? AND mistake_json IS NOT NULL', a.id)) {
+            const qid = questionMap.get(Number(r.question_id))
+            if (qid !== undefined)
+              local.prepare('UPDATE responses SET mistake_json = ? WHERE attempt_id = ? AND question_id = ? AND mistake_json IS NULL').run(r.mistake_json, existing.id, qid)
+          }
         }
         continue
       }
