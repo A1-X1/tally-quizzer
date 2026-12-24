@@ -80,8 +80,7 @@ describe('MCP server protocol', () => {
       'add_material', 'create_module',
       'unmarked_answers', 'save_marking',
       'study_pack_brief', 'save_study_pack', 'get_mistake', 'save_mistake_explanation',
- 'passage_quiz_guide',
- 'save_passage_quiz'
+      'get_passage', 'save_passage_answer', 'passage_quiz_guide', 'save_passage_quiz'
     ])
     expect(tools.every((t) => t.inputSchema.type === 'object')).toBe(true)
     expect(tools.find((t) => t.name === 'create_quiz')?.annotations.readOnlyHint).toBe(false)

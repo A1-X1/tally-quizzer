@@ -161,7 +161,7 @@ export function mistakeBrief(db: DB, attemptId: number, questionId: number): Rec
 }
 
 /** What is wrong with a piece of explanation text, as lines Claude can act on. */
-function textProblems(field: string, text: string): string[] {
+export function textProblems(field: string, text: string): string[] {
   const out = graphProblems(text).map((p) => `${field}: ${p.message} ${p.fix}`)
   const pm = findPlainMaths(text)
   if (pm) out.push(`${field}: "${pm.sample}" looks like maths written as plain text. Write maths in LaTeX between dollar signs, such as $x^2$.`)

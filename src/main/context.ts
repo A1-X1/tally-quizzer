@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { DB } from './db/connection'
 import type { BootState, ThemePreference, UpgradeNotice } from '../shared/types'
 import { openDataFolder, readConfig, writeConfig, createBackup, writeMirror, mirrorFile } from './storage'
+import { sweepAsks } from './services/passages'
 import { allVersionsForMirror } from './services/quizzes'
 
 /** Process-wide state owned by the main process. */
@@ -83,6 +84,11 @@ let startupBackupDone = false
 export async function afterOpen(): Promise<void> {
   if (!ctx.db || !ctx.dataDir) return
   const { db, dataDir } = { db: ctx.db, dataDir: ctx.dataDir }
+  try {
+    sweepAsks(db)
+  } catch (e) {
+    console.warn('Could not clear unanswered questions:', e)
+  }
   if (!startupBackupDone) {
     startupBackupDone = true
     try {
