@@ -165,6 +165,18 @@ describe('exam countdown', () => {
     })
   })
 
+  it('quick "I don\'t know" presses don\'t set the pace', () => {
+    const { db } = freshDb()
+    const m = newModule(db, 'M')
+    const q = quiz(db, m, 'One', ['a:S', 'b:S', 'c:S', 'd:S', 'e:S', 'f:S', 'g:S', 'h:S'])
+    take(db, q, DAY1, { seconds: [40, 40, 40, 40, 40, 1, 1, 1] })
+    db.prepare('UPDATE responses SET unsure = 1 WHERE time_spent_seconds = 1').run()
+    db.prepare('UPDATE responses SET time_spent_seconds = 60 WHERE id IN (SELECT id FROM responses WHERE unsure = 0 LIMIT 3)').run()
+    setExam(db, m, '2026-12-22', NOW)
+    const c = countdown(db, m, NOW)!
+    expect(c.seconds).toBe(60 * c.toGo)
+  })
+
   it('no estimate under 5 timed answers', () => {
     const { db } = freshDb()
     const m = newModule(db, 'M')

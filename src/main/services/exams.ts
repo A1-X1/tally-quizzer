@@ -27,7 +27,7 @@ function paceOfModule(db: DB, moduleId: number): number | null {
   const times = db
     .prepare(
       `SELECT r.time_spent_seconds FROM responses r JOIN attempts a ON a.id = r.attempt_id JOIN quizzes q ON q.id = a.quiz_id
-       WHERE q.module_id = ? AND a.status = 'submitted' AND r.answered_at IS NOT NULL AND r.time_spent_seconds > 0
+       WHERE q.module_id = ? AND a.status = 'submitted' AND r.answered_at IS NOT NULL AND r.unsure = 0 AND r.time_spent_seconds > 0
        ORDER BY r.time_spent_seconds`
     )
     .pluck()
