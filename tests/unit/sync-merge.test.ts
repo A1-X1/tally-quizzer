@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { openDatabase, type DB } from '../../src/main/db/connection'
 import { mergeInto } from '../../src/main/sync/merge'
 import { createModule, deleteModule } from '../../src/main/services/modules'
-import { saveAnswer, startAttempt, submitAttempt, getSession, abandonAttempt, tick } from '../../src/main/services/attempts'
+import { saveAnswer, saveMatch, startAttempt, submitAttempt, getSession, abandonAttempt, tick } from '../../src/main/services/attempts'
 import { createDraft, approveDraft } from '../../src/main/services/drafts'
 import { deleteQuiz } from '../../src/main/services/quizzes'
 import { startSet, historyByKey } from '../../src/main/services/study'
@@ -52,6 +52,21 @@ const count = (db: DB, sql: string, ...args: unknown[]): number =>
     .get(...(args as never[])) as number
 
 describe('combining two computers', () => {
+  it('keeps matching answers, blanks included, when the options are numbered differently', async () => {
+    const { db: home } = freshDb()
+    const laptop = await cloneOf(home)
+    seedQuiz(home) // takes the option ids the laptop's quiz has
+    const { quizId } = seedQuiz(laptop, 'question,option_a,option_b,type,correct,items\nMatch,p,q,match,1:A;2:B;3:B,x;y;z', 'Pairs')
+    const id = startAttempt(laptop, { quizId, settings: { ...SETTINGS }, practiceFromAttemptId: null, replaceInProgress: false })
+    const q = getSession(laptop, id).questions[0]
+    saveMatch(laptop, { attemptId: id, questionId: q.id, answer: [q.options[1].id, null, q.options[0].id] })
+
+    mergeInto(home, laptop)
+    const merged = home.prepare('SELECT id FROM attempts').pluck().get() as number
+    const there = getSession(home, merged).questions[0]
+    expect(there.matchAnswer).toEqual([there.options[1].id, null, there.options[0].id])
+  })
+
   it('keeps every attempt from both, numbers them by when they finished, and is safe to repeat', async () => {
     const { db: home } = freshDb()
     const { quizId } = seedQuiz(home)

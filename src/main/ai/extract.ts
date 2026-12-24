@@ -44,12 +44,29 @@ async function docxText(bytes: Uint8Array): Promise<string> {
   return res.value
 }
 
+/** The slide files in the order the presentation shows them; empty if it doesn't say. */
+async function slideOrder(zip: { file(name: string): { async(type: 'string'): Promise<string> } | null }): Promise<string[]> {
+  const deck = (await zip.file('ppt/presentation.xml')?.async('string')) ?? ''
+  const rels = (await zip.file('ppt/_rels/presentation.xml.rels')?.async('string')) ?? ''
+  const attr = (tag: string, name: string): string => new RegExp(`\\s${name}\\s*=\\s*"([^"]*)"`).exec(tag)?.[1] ?? ''
+  const targets = new Map(
+    [...rels.matchAll(/<Relationship\s[^>]*>/g)].map(([tag]) => {
+      const target = attr(tag, 'Target')
+      return [attr(tag, 'Id'), target.startsWith('/') ? target.slice(1) : `ppt/${target}`]
+    })
+  )
+  return [...deck.matchAll(/<p:sldId\s[^>]*>/g)].map(([tag]) => targets.get(attr(tag, 'r:id')) ?? '')
+}
+
 async function pptxText(bytes: Uint8Array): Promise<string> {
   const JSZip = (await import('jszip')).default
   const zip = await JSZip.loadAsync(bytes)
-  const slides = Object.keys(zip.files)
+  const made = Object.keys(zip.files)
     .filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f))
     .sort((a, b) => Number(/(\d+)\.xml$/.exec(a)?.[1]) - Number(/(\d+)\.xml$/.exec(b)?.[1]))
+  // The files are numbered as the slides were made; the deck lists the order they are shown in.
+  const shown = (await slideOrder(zip)).filter((f) => made.includes(f))
+  const slides = shown.length === made.length ? shown : made
   const out: string[] = []
   for (const [i, f] of slides.entries()) {
     const xml = await zip.files[f].async('string')

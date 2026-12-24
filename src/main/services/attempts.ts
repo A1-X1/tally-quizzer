@@ -3,6 +3,7 @@ import { nowIso } from '../db/connection'
 import { effectiveMode, markMatch, markOptionMarks, markQuestion, markShortAnswer, percentage, shuffle, type MarkOutcome } from '../marking'
 import { blankMarking, markingTotal } from '../ai/mark'
 import { describeAnswer } from '../../shared/answers'
+import { MAX_TICK_SECONDS } from '../../shared/api'
 import { readQuizSettings } from './quizSettings'
 import { paceSeconds } from '../../shared/study'
 import { prefixImagePath, prefixImagePaths } from '../../shared/assets'
@@ -119,6 +120,8 @@ interface RawOption {
   pinned: number
 }
 
+export { MAX_TICK_SECONDS }
+
 /** Every column a response needs, with its question's. */
 const RESPONSE_SELECT = `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json,
   q.answers_json, q.image, q.scoring, q.group_key, q.group_stem, q.items_json, q.match_json AS q_match_json, q.answer_rules,
@@ -137,9 +140,6 @@ function attemptMode(a: RawAttempt): MarkingMode {
   }
   return a.marking_mode
 }
-
-/** Hard ceiling on a single active-time tick, so a stuck renderer cannot inflate time. */
-export const MAX_TICK_SECONDS = 30
 
 function loadAttempt(db: DB, id: number): RawAttempt {
   const a = db.prepare('SELECT * FROM attempts WHERE id = ?').get(id) as RawAttempt | undefined
@@ -191,7 +191,7 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
     questionIds = db
       .prepare(
         `SELECT r.question_id FROM responses r JOIN questions q ON q.id = r.question_id
-         WHERE r.attempt_id = ? AND COALESCE(r.is_correct, 0) = 0 ORDER BY q.position`
+         WHERE r.attempt_id = ? AND COALESCE(r.is_correct, 0) = 0 ORDER BY q.quiz_version_id, q.position`
       )
       .pluck()
       .all(src.id) as number[]
@@ -445,18 +445,23 @@ function correctMatchOf(r: RawResponse, opts: RawOption[]): number[] {
   return jsonStrings(r.q_match_json).map((l) => byLabel.get(l) ?? -1)
 }
 
-/** Where each response sits in its group, by display order (groups are always consecutive). */
-function groupsOf(responses: RawResponse[]): Map<number, QuestionGroup> {
+/**
+ * Where each response sits in its group, by display order (groups are always consecutive).
+ * Names belong to a version: two quizzes in one practice set can both have a group "t".
+ */
+function groupsOf(responses: RawResponse[], versionId: number): Map<number, QuestionGroup> {
+  const keyOf = (r: RawResponse | undefined): string | null =>
+    !r?.group_key ? null : r.q_version_id === versionId ? r.group_key : `v${r.q_version_id}:${r.group_key}`
   const out = new Map<number, QuestionGroup>()
   let i = 0
   while (i < responses.length) {
-    const key = responses[i].group_key
+    const key = keyOf(responses[i])
     if (!key) {
       i++
       continue
     }
     let j = i
-    while (j < responses.length && responses[j].group_key === key) j++
+    while (j < responses.length && keyOf(responses[j]) === key) j++
     const stem = responses.slice(i, j).find((r) => r.group_stem)?.group_stem ?? null
     for (let k = i; k < j; k++) out.set(responses[k].question_id, { key, stem, index: k - i + 1, size: j - i })
     i = j
@@ -590,7 +595,7 @@ export function getSession(db: DB, id: number): AttemptSession {
   const { responses, options } = loadResponses(db, id)
   const assets = attemptAssets(db, a, responses, options)
   const mode = attemptMode(a)
-  const groups = groupsOf(responses)
+  const groups = groupsOf(responses, a.quiz_version_id)
   const questions: SessionQuestion[] = responses.map((r) => {
     const opts = orderedOptions(r, options)
     const items = r.type === 'match' ? jsonStrings(r.items_json) : []
@@ -944,7 +949,7 @@ export function getResult(db: DB, id: number): AttemptResult {
   const { responses, options } = loadResponses(db, id)
   const assets = attemptAssets(db, a, responses, options)
   const mode = attemptMode(a)
-  const groups = groupsOf(responses)
+  const groups = groupsOf(responses, a.quiz_version_id)
   const moduleId = (db.prepare('SELECT module_id FROM quizzes WHERE id = ?').get(a.quiz_id) as { module_id: number }).module_id
   const history = historyByKey(db, moduleId)
   const settings: AttemptSettings = { ...(JSON.parse(a.settings_json) as AttemptSettings), marking: mode }
@@ -1066,6 +1071,7 @@ export function topicHistory(db: DB, quizId: number, topics: string[]): AttemptR
        JOIN responses r ON r.attempt_id = a.id
        JOIN questions q ON q.id = r.question_id
        WHERE a.quiz_id = ? AND a.status = 'submitted' AND a.attempt_number IS NOT NULL AND q.topic IS NOT NULL
+         AND NOT ${pendingMarkingSql()}
        GROUP BY a.id, q.topic
        ORDER BY a.attempt_number`
     )

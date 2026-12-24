@@ -365,4 +365,6 @@ export const REPO_NAME = 'tally-quizzer'
 export const REPO_URL = `https://github.com/${REPO_OWNER}/${REPO_NAME}`
 export const RELEASES_URL = `${REPO_URL}/releases`
 export const MAX_CSV_BYTES = 2 * 1024 * 1024
+/** The most active seconds one tick of an attempt's clock may report, so a stuck window cannot inflate time. */
+export const MAX_TICK_SECONDS = 30
 export const MAX_QUESTIONS = 500

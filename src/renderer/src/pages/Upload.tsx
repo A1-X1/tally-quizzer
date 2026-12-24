@@ -11,6 +11,7 @@ import { QuestionPreview, SCORING_HINT, SCORING_LABEL } from '../components/Ques
 import { QuizAssetsProvider } from '../components/RichText'
 import { Empty, ErrorNote, Field, Loading, Swatch, Toggle, useLoad, useToast } from '../components/ui'
 import { fmtMarks, plural } from '../lib/format'
+import { quizTitled, titleFor } from '../lib/importTitle'
 import { go, href } from '../lib/router'
 
 type Loaded = { filename: string; text: string; assets?: QuizAssets; settings?: { name: string; text: string } | null }
@@ -67,7 +68,7 @@ export function UploadPage({
       .then((p) => {
         if (!live) return
         setPreview(p)
-        setTitle(p.suggestedTitle)
+        setTitle(titleFor(file, p.suggestedTitle, aiInfo && { filename: aiInfo.filename, title: aiInfo.preview.suggestedTitle }, base))
         setMode('version')
       })
       .catch((e: unknown) => live && setError(errorMessage(e)))
@@ -79,9 +80,8 @@ export function UploadPage({
 
   const titleMatch = useMemo(() => {
     if (!preview) return null
-    const t = title.trim().toLowerCase()
-    return preview.moduleQuizzes.find((q) => q.title.toLowerCase() === t) ?? null
-  }, [preview, title])
+    return quizTitled(preview.moduleQuizzes, title, base?.quizId ?? null)
+  }, [preview, title, base])
 
   const accept = async (f: File): Promise<void> => {
     setError(null)
@@ -245,7 +245,7 @@ export function UploadPage({
                 base={base}
                 onGenerated={(r) => {
                   setAiInfo(r)
-                  setFile({ filename: r.filename, text: r.csv })
+                  setFile({ filename: r.filename, text: r.csv, assets: r.preview.assets })
                 }}
               />
             ) : null}

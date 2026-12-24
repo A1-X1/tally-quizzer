@@ -90,7 +90,8 @@ function applyRule(rules: Partial<AnswerRules>, name: string, arg: string | unde
 }
 
 const NUMBER_RE = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i
-const NUM_UNIT = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*([A-Za-zµμΩ°%/][A-Za-z0-9µμΩ°%/^·.\-²³]*)$/
+// "/s" is a unit, but the "/2" of 1/2 is not: a fraction is compared as written.
+const NUM_UNIT = /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(?!\/\s*\d)([A-Za-zµμΩ°%/][A-Za-z0-9µμΩ°%/^·.\-²³]*)$/
 const LOGIC_SYMBOLS = /[∨∧→↔¬⊕]/
 
 /**

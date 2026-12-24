@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
 import type { McpPermissions } from '../../shared/types'
@@ -14,6 +15,20 @@ const KEYS: Record<keyof McpPermissions, string> = {
   markAnswers: 'mcp_mark_answers',
   studyHelp: 'mcp_study_help'
 }
+
+/**
+ * What the app may ask to change, one switch or several. Written with every key of
+ * McpPermissions required, so a new permission doesn't compile until it is added here too.
+ */
+const SWITCHES: Record<keyof McpPermissions, z.ZodBoolean> = {
+  progress: z.boolean(),
+  materials: z.boolean(),
+  createQuiz: z.boolean(),
+  addMaterial: z.boolean(),
+  markAnswers: z.boolean(),
+  studyHelp: z.boolean()
+}
+export const permissionsSchema = z.object(SWITCHES).partial().strict()
 
 export const DEFAULT_PERMISSIONS: McpPermissions = { progress: true, materials: true, createQuiz: false, addMaterial: false, markAnswers: false, studyHelp: false }
 

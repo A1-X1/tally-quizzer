@@ -70,6 +70,16 @@ function mapIds(json: unknown, map: Map<number, number>): string {
   }
 }
 
+/** The options matched to each item: a blank stays null, so the answers keep their places. */
+function mapMatches(json: unknown, map: Map<number, number>): string | null {
+  if (json === null || json === undefined) return null
+  try {
+    return JSON.stringify((JSON.parse(String(json)) as (number | null)[]).map((i) => (i === null ? null : (map.get(i) ?? null))))
+  } catch {
+    return null
+  }
+}
+
 export function mergeInto(local: DB, other: DB): MergeReport {
   const report: MergeReport = {
     modules: 0,
@@ -239,7 +249,8 @@ export function mergeInto(local: DB, other: DB): MergeReport {
           attempt_id: localAttempt,
           question_id: qid,
           option_order_json: mapIds(r.option_order_json, optionMap),
-          selected_option_ids_json: mapIds(r.selected_option_ids_json, optionMap)
+          selected_option_ids_json: mapIds(r.selected_option_ids_json, optionMap),
+          match_json: mapMatches(r.match_json, optionMap)
         })
       }
     }

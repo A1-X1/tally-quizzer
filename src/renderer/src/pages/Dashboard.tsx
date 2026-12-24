@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { Dashboard as DashboardData, DashboardPatterns, DateRange } from '../../../shared/types'
-import { api, errorMessage } from '../api'
+import type { Dashboard as DashboardData, DashboardPatterns, DateRange, QuestionType, TopicStat } from '../../../shared/types'
+import { api, errorCode, errorMessage } from '../api'
 import { AttemptsTable } from '../components/AttemptsTable'
 import { Icon } from '../components/Icon'
 import { LineChart } from '../components/LineChart'
@@ -239,9 +239,48 @@ function WeekCard({ d }: { d: DashboardData }) {
   )
 }
 
-/** The weakest topic, and a quiz to practise it with. */
+const PRACTICE_COUNT = 10
+
+/** Start a practice set on one topic, from every quiz in its module; offers to replace an unfinished one. */
+function usePractise(topic: TopicStat | undefined): { start: (replace?: boolean) => Promise<void>; busy: boolean; error: string | null; clash: boolean } {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [clash, setClash] = useState(false)
+  const start = async (replace = false): Promise<void> => {
+    if (!topic) return
+    setBusy(true)
+    setError(null)
+    setClash(false)
+    try {
+      const s = await api('attempts:startSet', {
+        moduleId: topic.moduleId,
+        quizId: null,
+        kind: 'bank',
+        count: PRACTICE_COUNT,
+        topics: [topic.topic],
+        sources: [],
+        traps: [],
+        weightWeak: false,
+        practice: true,
+        showPace: false,
+        replaceInProgress: replace
+      })
+      go({ name: 'attempt', id: s.id })
+    } catch (e) {
+      if (errorCode(e) === 'IN_PROGRESS') {
+        setError(`You have an unfinished practice set in ${topic.moduleName}. Finish it first, or start this one instead.`)
+        setClash(true)
+      } else setError(errorMessage(e))
+      setBusy(false)
+    }
+  }
+  return { start, busy, error, clash }
+}
+
+/** The weakest topic, and a practice set on it. */
 function ReviseNext({ d }: { d: DashboardData }) {
   const topic = [...d.topics].filter((t) => t.answered > 0).sort((a, b) => a.percentage - b.percentage)[0]
+  const run = usePractise(topic)
   if (!topic) {
     return (
       <section className="card revise-card" aria-labelledby="revise-h">
@@ -256,7 +295,6 @@ function ReviseNext({ d }: { d: DashboardData }) {
       </section>
     )
   }
-  const quizId = d.missed.find((m) => m.topic === topic.topic && m.moduleName === topic.moduleName)?.quizId ?? null
   return (
     <section className="card revise-card" aria-labelledby="revise-h">
       <h2 id="revise-h" className="revise-h">Revise next</h2>
@@ -265,10 +303,15 @@ function ReviseNext({ d }: { d: DashboardData }) {
         {topic.moduleName}. You scored {fmtPct(topic.percentage)} on it, {fmtNumber(topic.awarded)} of {plural(topic.available, 'mark')} across{' '}
         {plural(topic.answered, 'question')}.
       </p>
+      {run.error ? (
+        <p className="revise-error" role="alert">
+          {run.error}
+        </p>
+      ) : null}
       <div className="revise-actions">
-        <a className="btn btn-on-dark" href={quizId ? href({ name: 'quiz', id: quizId }) : href({ name: 'module', id: topic.moduleId })}>
-          {quizId ? 'Practise it' : 'Open the module'}
-        </a>
+        <button type="button" className="btn btn-on-dark" onClick={() => void run.start(run.clash)} disabled={run.busy} data-testid="practise-topic">
+          {run.clash ? 'Start this one instead' : 'Practise it'}
+        </button>
         <a className="btn btn-on-dark-ghost" href="#needs-h" onClick={(e) => {
           e.preventDefault()
           document.getElementById('needs-h')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -624,6 +667,14 @@ function Spread({ p }: { p: DashboardPatterns }) {
   )
 }
 
+const TYPE_LABEL: Record<QuestionType, string> = {
+  single: 'Choose one',
+  multi: 'Select all',
+  written: 'Written',
+  short: 'Short answer',
+  match: 'Matching'
+}
+
 function TimeSections({ p }: { p: DashboardPatterns }) {
   const [heatMetric, setHeatMetric] = useState<'time' | 'attempts'>('time')
   const [moduleView, setModuleView] = useState<'bars' | 'donut'>('bars')
@@ -767,7 +818,7 @@ function TimeSections({ p }: { p: DashboardPatterns }) {
             )}
           </div>
           <div className="viz-cell">
-            <h3 className="mini-h">Choose one versus select all</h3>
+            <h3 className="mini-h">By question type</h3>
             {p.types.length === 0 ? (
               <p className="muted small">Answer some questions to compare.</p>
             ) : (
@@ -777,7 +828,7 @@ function TimeSections({ p }: { p: DashboardPatterns }) {
                   max={100}
                   rows={p.types.map((t) => ({
                     key: `a-${t.type}`,
-                    label: t.type === 'single' ? 'Choose one' : 'Select all',
+                    label: TYPE_LABEL[t.type],
                     sub: 'accuracy',
                     value: t.accuracy,
                     display: `${Math.round(t.accuracy)}%`,
@@ -788,7 +839,7 @@ function TimeSections({ p }: { p: DashboardPatterns }) {
                   label="Seconds per question by question type"
                   rows={p.types.map((t) => ({
                     key: `t-${t.type}`,
-                    label: t.type === 'single' ? 'Choose one' : 'Select all',
+                    label: TYPE_LABEL[t.type],
                     sub: `${fmtNumber(t.answered)} answered`,
                     value: t.perQuestion,
                     display: `${t.perQuestion}s`,
