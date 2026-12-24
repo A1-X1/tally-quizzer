@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { MAX_MARK_NOTE } from '../../../shared/marks'
 import { MARK_COLOURS, type DocMark, type DocSelection, type MarkColour, type PassageQuizRequest, type ViewerDocument } from '../../../shared/types'
-import { api, errorMessage } from '../api'
+import { api, errorCode, errorMessage } from '../api'
 import { groupMarks, runsIn, samePlace, selectionParts, type MarkGroup, type PageAt } from '../lib/selection'
 import { Icon } from './Icon'
 import { AskPanel, PassageQuizDialog } from './Passages'
@@ -32,7 +32,7 @@ export interface MarksState {
   /** Delete a highlight with its questions, or `only` one of the questions. */
   remove: (mark: MarkGroup, only?: DocMark) => Promise<boolean>
   /** The last mark deleted, while it can still be put back. */
-  deleted: DocMark | null
+  deleted: MarkGroup | null
   undo: () => void
   ask: (parts: DocSelection[]) => void
   quiz: (from: PassageQuizRequest['from'], passages: PassageQuizRequest['passages']) => void
@@ -46,14 +46,16 @@ export function useDocMarks(materialId: number | null, doc: ViewerDocument | nul
   const [all, setAll] = useState<DocMark[]>([])
   const list = useMemo(() => groupMarks(all, asPdf || !doc ? null : doc.pages.map((p) => p.text)), [all, asPdf, doc])
   const [error, setError] = useState<string | null>(null)
-  const [deleted, setDeleted] = useState<DocMark | null>(null)
+  const [deleted, setDeleted] = useState<MarkGroup | null>(null)
   const [asking, setAsking] = useState<{ selection: DocSelection; label: string } | null>(null)
   const [quizzing, setQuizzing] = useState<{ request: Omit<PassageQuizRequest, 'count'>; label: string } | null>(null)
 
   // Only the latest answer counts: a slow list must not undo what was done meanwhile.
   const asked = useRef(0)
+  /** The material on show. Notes being saved, and answers from Claude, can arrive after it has changed. */
+  const showing = useRef(materialId)
   const reload = useCallback(() => {
-    if (materialId === null) return
+    if (materialId === null || showing.current !== materialId) return
     const n = ++asked.current
     api('marks:list', { materialId })
       .then((l) => {
@@ -66,11 +68,13 @@ export function useDocMarks(materialId: number | null, doc: ViewerDocument | nul
       })
   }, [materialId])
   const changed = (next: (l: DocMark[]) => DocMark[]): void => {
+    if (showing.current !== materialId) return
     asked.current++
     setAll(next)
   }
 
   useEffect(() => {
+    showing.current = materialId
     setAll([])
     setError(null)
     setDeleted(null)
@@ -83,7 +87,7 @@ export function useDocMarks(materialId: number | null, doc: ViewerDocument | nul
       asked.current++
       window.removeEventListener('focus', reload)
     }
-  }, [reload])
+  }, [reload, materialId])
 
   useEffect(() => {
     if (!deleted) return
@@ -134,6 +138,15 @@ export function useDocMarks(materialId: number | null, doc: ViewerDocument | nul
         }
         return true
       } catch (e) {
+        // Deleted on another computer while a note was being written: keep the note, on a new highlight.
+        if (change.note?.trim() && errorCode(e) === 'NOT_FOUND') {
+          const { page, text, rects, colour } = mark
+          const kept = await api('marks:add', { materialId, page, text, rects, colour, note: change.note }).catch(() => null)
+          if (kept) {
+            changed((l) => [...l.filter((x) => x.id !== mark.id), kept])
+            return true
+          }
+        }
         toast(errorMessage(e), 'bad')
         reload()
         return false
@@ -156,11 +169,14 @@ export function useDocMarks(materialId: number | null, doc: ViewerDocument | nul
     deleted,
     undo: () => {
       if (!deleted) return
-      const { materialId: of, page, text, rects, colour, note } = deleted
       setDeleted(null)
-      api('marks:add', { materialId: of, page, text, rects, colour, note })
-        .then((m) => changed((l) => [...l, m]))
-        .catch((e: unknown) => toast(errorMessage(e), 'bad'))
+      // The same words can have been highlighted on two computers, each with a note.
+      for (const x of deleted.members) {
+        const { page, text, rects, colour } = x
+        api('marks:add', { materialId, page, text, rects, colour, note: x.id === deleted.id ? deleted.note : x.note })
+          .then((m) => changed((l) => [...l, m]))
+          .catch((e: unknown) => toast(errorMessage(e), 'bad'))
+      }
     },
     ask: (parts) => {
       if (!parts[0]) return
@@ -473,7 +489,7 @@ export function MarkTools({ marks, materialId, box, surface, off = false }: { ma
 // ---------------------------------------------------------------------------
 // Changing one
 
-/** Colour, note and delete. The note is saved when the box closes, however it closes. */
+/** Colour, note and delete. The note is saved at each pause in typing and when the box closes, however it closes. */
 function MarkEditor({ mark, marks, focus, answer = false, onClose }: { mark: MarkGroup; marks: MarksState; focus: boolean; answer?: boolean; onClose: () => void }) {
   const [note, setNote] = useState(mark.note)
   const [sure, setSure] = useState(false)
@@ -504,6 +520,17 @@ function MarkEditor({ mark, marks, focus, answer = false, onClose }: { mark: Mar
     // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   )
+  useEffect(() => {
+    // An emptied note waits for the box to close: it may be about to be written again.
+    const t = note.trim() ? window.setTimeout(() => void save(), 400) : 0
+    const now = (): void => void save()
+    window.addEventListener('beforeunload', now)
+    return () => {
+      window.clearTimeout(t)
+      window.removeEventListener('beforeunload', now)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [note])
   const close = async (): Promise<void> => {
     if (await save()) onClose()
   }
@@ -528,7 +555,7 @@ function MarkEditor({ mark, marks, focus, answer = false, onClose }: { mark: Mar
       </div>
       {sure ? (
         <Sure
-          text={mark.asked.length === 1 ? 'Delete this highlight and Claude’s answer? You can’t undo this.' : `Delete this highlight and Claude’s ${mark.asked.length} answers? You can’t undo this.`}
+          text={`Delete this highlight${note.trim() ? ', your note' : ''} and Claude’s ${mark.asked.length === 1 ? 'answer' : `${mark.asked.length} answers`}? You can’t undo this.`}
           onDelete={() => void remove()}
           onKeep={() => setSure(false)}
         />
@@ -590,7 +617,7 @@ function Asked({ mark, marks }: { mark: MarkGroup; marks: MarksState }) {
           </button>
         ) : null}
       </div>
-      {sure === m.id ? <Sure text="Delete this question and its answer? You can’t undo this." onDelete={() => void marks.remove(mark, m)} onKeep={() => setSure(null)} /> : null}
+      {sure === m.id ? <Sure text={`Delete this question${m.note ? ', its answer and your note' : ' and its answer'}? You can’t undo this.`} onDelete={() => void marks.remove(mark, m)} onKeep={() => setSure(null)} /> : null}
       {m.answer === null ? (
         <p className="mark-waiting">No answer yet.</p>
       ) : (
