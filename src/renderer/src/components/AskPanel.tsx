@@ -213,7 +213,7 @@ function Panel({ selection, label, onSaved, onRemoved, onClose }: Props) {
           </ClaudeButton>
         ) : null}
         <label className="ask-label small" htmlFor="ask-question">
-          {answers.length ? 'Ask a follow-up' : 'Or ask your own question'}
+          {busy || answers.length ? 'Ask a follow-up' : 'Or ask your own question'}
         </label>
         <form className="ask-row" onSubmit={submit}>
           <textarea

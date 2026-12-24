@@ -99,6 +99,19 @@
   margin: 0;
 }
 
+/* Beside the spinner, with the buttons on a line of their own when they don't fit. */
+.ask-form .claude-marking {
+  gap: 4px 10px;
+}
+
+.ask-form .claude-marking > .spinner {
+  flex: none;
+}
+
+.ask-form .claude-marking > span:not(.spinner) {
+  flex: 1 1 60%;
+}
+
 .ask-long {
   color: var(--bad-text);
 }
