@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { excerpt, fold, highlightParts, plainLine } from '../../src/shared/searchText'
+import { excerpt, fold, highlightParts, plainLine, queryWords } from '../../src/shared/searchText'
 
 const marked = (text: string, q: string): string =>
   highlightParts(text, q)
@@ -61,6 +61,14 @@ describe('highlightParts', () => {
   })
   it('treats pattern characters as plain ones', () => {
     expect(marked('a.b (c) [d]', '(c) .')).toBe('a[.]b [(c)] [d]')
+  })
+})
+
+describe('queryWords', () => {
+  it('takes words that JavaScript objects have built in as plain words', () => {
+    for (const w of ['constructor', '__proto__', '\\constructor']) expect(queryWords(w)[0]).toContain(w)
+    expect(marked('A constructor makes an object', 'constructor')).toBe('A [constructor] makes an object')
+    expect(plainLine('$\\constructor x$')).toBe('constructor x')
   })
 })
 
