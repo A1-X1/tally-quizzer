@@ -2,11 +2,13 @@ import fs from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { DB } from '../../src/main/db/connection'
 import * as attempts from '../../src/main/services/attempts'
+import { setHintsOn } from '../../src/main/services/attempts'
 import { cramStatus, nextRound, startCram } from '../../src/main/services/cram'
 import { archiveModule, createModule } from '../../src/main/services/modules'
 import { commitImport } from '../../src/main/services/quizzes'
 import { startSet } from '../../src/main/services/study'
-import { cramLabel } from '../../src/shared/cram'
+import { settingsSchema } from '../../src/main/ipc/attemptSettings'
+import { cramLabel, retrySettings } from '../../src/shared/cram'
 import type { AttemptSettings, CramRequest } from '../../src/shared/types'
 import { freshDb } from './helpers'
 
@@ -76,7 +78,6 @@ describe('cram', () => {
     expect(s.isPractice).toBe(true)
     expect(s.quizTitle).toBe('Cram, round 1')
     expect(s.settings).toMatchObject({ feedback: 'each', practice: true, timeLimitMinutes: null })
-    expect(s.settings.hints).toBeUndefined()
     expect(s.settings.cram).toMatchObject({ round: 1, minutes: 45, topics: [] })
     expect(db.prepare('SELECT kind FROM quizzes WHERE id = ?').pluck().get(s.quizId)).toBe('bank')
     attempts.submitAttempt(db, id)
@@ -239,6 +240,48 @@ describe('cram', () => {
     finish(r1)
     expect(list(cramStatus(db, r1).stillWeak)).toEqual(['s1'])
     expect(keys(nextRound(db, r1))).toEqual(['s1'])
+  })
+
+  it('what was missed in a round can be retried, apart from the session', () => {
+    quiz(range(1, 12))
+    const r1 = startCram(db, req({ topics: ['Logic'] }))
+    finish(r1, ['q1', 'q2'])
+    const result = attempts.getResult(db, r1)
+    // The renderer can't make a cram round of its own.
+    expect(settingsSchema.safeParse(result.settings).success).toBe(false)
+    const sent = settingsSchema.parse(retrySettings(result.settings))
+    const retry = attempts.startAttempt(db, { quizId: result.attempt.quizId, settings: sent, practiceFromAttemptId: r1, replaceInProgress: false })
+    expect(keys(retry)).toEqual(['q1', 'q2'])
+    expect(settingsOf(retry).cram).toBeUndefined()
+    expect(attempts.getSession(db, retry).quizTitle).toBe('Retry: mistakes from a cram round')
+    finish(retry)
+    expect(cramStatus(db, r1)).toMatchObject({ rounds: [{ attemptId: r1 }], asked: 8 })
+    expect(list(cramStatus(db, r1).stillWeak)).toEqual(['q1', 'q2'])
+  })
+
+  it('“I don’t know” counts as missed: still weak, and back next round', () => {
+    quiz(range(1, 12))
+    const r1 = startCram(db, req())
+    answer(r1)
+    const q3 = attempts.getSession(db, r1).questions.find((q) => keyOf(q.id) === 'q3')!
+    attempts.setUnsure(db, r1, q3.id, true)
+    attempts.revealAnswer(db, r1, q3.id)
+    attempts.submitAttempt(db, r1)
+    const s = cramStatus(db, r1)
+    expect(list(s.stillWeak)).toEqual(['q3'])
+    expect(s.rounds[0]).toMatchObject({ right: 7, questions: 8 })
+    const r2 = nextRound(db, r1)
+    expect(keys(r2)[0]).toBe('q3')
+    expect(attempts.getSession(db, r2).questions[0].unsure).toBe(false)
+  })
+
+  it('follows the student’s hint setting', () => {
+    quiz(range(1, 12))
+    const r1 = startCram(db, req())
+    expect(settingsOf(r1).hints).toBe(false)
+    finish(r1)
+    setHintsOn(db, true)
+    expect(settingsOf(nextRound(db, r1)).hints).toBe(true)
   })
 
   it('sessions are kept apart', () => {

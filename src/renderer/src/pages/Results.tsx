@@ -2,6 +2,7 @@ import { SourceLink, SourcePanel } from '../components/SourceLink'
 import { ExplainMistake } from '../components/ExplainMistake'
 import { AttemptStudyPack } from '../components/StudyPacks'
 import { useEffect, useRef, useState } from 'react'
+import { retrySettings } from '../../../shared/cram'
 import type { AiStatus, AttemptResult, ReviewQuestion } from '../../../shared/types'
 import { MarkEditor, MarkingTable } from '../components/Marking'
 import { MarkWithClaude } from '../components/Claude'
@@ -43,12 +44,10 @@ export function ResultsPage({ id }: { id: number }) {
 
   const practise = async (): Promise<void> => {
     setBusy(true)
-    // A retry stands on its own: it is not another round of the cram session it came from.
-    const { cram: _cram, ...again } = s
     try {
       const session = await api('attempts:start', {
         quizId: a.quizId,
-        settings: { ...again, timeLimitMinutes: null },
+        settings: retrySettings(s),
         practiceFromAttemptId: a.id,
         replaceInProgress: false
       })
