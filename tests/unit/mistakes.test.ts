@@ -138,7 +138,7 @@ describe('get_mistake', () => {
     expect((await tool('save_mistake_explanation', { attempt_id: attemptId, question_id: q.ok, ...good })).text).toMatch(/full marks/)
     writePermissions(db, { studyHelp: false })
     for (const name of ['get_mistake', 'save_mistake_explanation']) {
-      expect((await tool(name, { attempt_id: attemptId, question_id: q.sq, ...good })).text).toMatch(/Make study packs and explain mistakes/)
+      expect((await tool(name, { attempt_id: attemptId, question_id: q.sq, ...good })).text).toMatch(/Make study packs, explain mistakes and answer questions/)
     }
     expect(toolList().find((t) => t.name === 'get_mistake')?.annotations.readOnlyHint).toBe(true)
   })

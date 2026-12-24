@@ -376,9 +376,9 @@ const PERMISSIONS: {
   },
   {
     key: "studyHelp",
-    label: "Make study packs and explain mistakes",
+    label: "Make study packs, explain mistakes and answer questions",
     description:
-      "Claude can read the questions you got wrong and save study packs and explanations. Pressing Make study pack or Explain with Claude turns this on.",
+      "Claude can read the questions you got wrong and the material you ask about, and save study packs, explanations, answers and draft quizzes. Pressing one of Tally’s Claude buttons for these turns this on.",
   },
 ];
 

@@ -1008,7 +1008,7 @@ export interface McpPermissions {
   createQuiz: boolean
   addMaterial: boolean
   markAnswers: boolean
-  /** Make study packs and explain mistakes. */
+  /** Make study packs, explain mistakes, answer questions about materials and quiz you on them. */
   studyHelp: boolean
 }
 

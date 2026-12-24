@@ -102,6 +102,8 @@ const APP_SECTIONS: typeof APP_PAGES = [
   { title: 'Import errors', detail: 'Help', href: '#/help/errors', words: 'csv problems fix' },
   { title: 'Graphs and charts', detail: 'Help', href: '#/help/graphs', words: 'plot draw' },
   { title: 'Quiz settings files', detail: 'Help', href: '#/help/settings', words: 'json preset exam' },
+  { title: 'Last-minute revision', detail: 'Help', href: '#/help/revise', words: 'cram hints dont know exam date topic map search shortcut' },
+  { title: 'Reading and notes', detail: 'Help', href: '#/help/reading', words: 'highlight ask claude quiz page pdf' },
   { title: 'Sets, review and export', detail: 'Help', href: '#/help/study', words: 'practice mistakes weakest' },
   { title: 'Create quizzes with AI', detail: 'Help', href: '#/help/ai', words: 'claude chatgpt prompt generate' },
   { title: 'Data and devices', detail: 'Help', href: '#/help/data', words: 'backup restore move computer folder' }

@@ -34,7 +34,7 @@ const PERMISSION_NAMES: Record<keyof McpPermissions, string> = {
   createQuiz: 'Create quizzes',
   addMaterial: 'Add study materials',
   markAnswers: 'Mark written answers',
-  studyHelp: 'Make study packs and explain mistakes'
+  studyHelp: 'Make study packs, explain mistakes and answer questions'
 }
 
 const moduleRef = z

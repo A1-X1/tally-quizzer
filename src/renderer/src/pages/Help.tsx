@@ -17,6 +17,8 @@ const SECTIONS = [
   { id: 'errors', label: 'Import errors' },
   { id: 'graphs', label: 'Graphs and charts' },
   { id: 'settings', label: 'Quiz settings files' },
+  { id: 'revise', label: 'Last-minute revision' },
+  { id: 'reading', label: 'Reading and notes' },
   { id: 'study', label: 'Sets, review and export' },
   { id: 'ai', label: 'Create quizzes with AI' },
   { id: 'data', label: 'Data and devices' }
@@ -107,6 +109,7 @@ const COLUMNS: { name: string; required: boolean; rule: string }[] = [
   { name: 'topic', required: false, rule: 'A short subtopic name, used for the per-topic breakdown and for picking practice sets.' },
   { name: 'source', required: false, rule: 'Where the question comes from, such as 2023 paper Q4. Shown in review; sets can be drawn from chosen sources.' },
   { name: 'traps', required: false, rule: 'The mistakes the question is built to catch, separated by semicolons: off-by-one;sign error. Wrong answers list them under Traps fallen for.' },
+  { name: 'hint', required: false, rule: 'A nudge towards the idea or first step that doesn’t give the answer away, up to 300 characters. You only see hints if you turn them on in Settings.' },
   { name: 'image', required: false, rule: 'An image above the question: a web address, or a path relative to the CSV such as images/fig1.png (import a .zip of the CSV and its images).' },
   {
     name: 'option_marks',
@@ -422,6 +425,48 @@ export function HelpPage({ section }: { section: string | null }) {
               <span className="mono">{'{ "scoring": "partial", "time_limit": 120, "show_pace": true }'}</span>. Keys: scoring, time_limit, time_warning,
               shuffle_options, warn_unanswered, show_pace. You can change any of them later in the quiz’s settings.
             </p>
+          </section>
+
+          <section id="help-revise" className="help-section" aria-labelledby="h-revise">
+            <h2 id="h-revise">Last-minute revision</h2>
+            <ul className="help-list">
+              <li>
+                <strong>Cram</strong> on a module page: choose 15, 30, 45 or 60 minutes, or no limit. Short rounds ask your weakest questions first and show each answer straight away. Questions you miss come back until you get them right. At the end, see what you fixed and what is still weak.
+              </li>
+              <li>
+                <strong>I don’t know</strong> (or the <kbd>?</kbd> key) scores zero and marks the question as weak, and Claude explains the idea from the start. Changed your mind? Answer it, or press it again, any time before the answer is shown.
+              </li>
+              <li>
+                <strong>Hints</strong> are off until you turn on Show hints in Settings, or for one attempt when you start it. A hint doesn’t change your mark, but a right answer with one doesn’t move the question towards Secure. Quizzes Claude makes have a hint for every question.
+              </li>
+              <li>
+                <strong>Topic map</strong> on a module page shows each topic as weak, learning, secure or not seen. Press one to practise up to 20 of its questions, weakest first. Questions need a topic to appear on it.
+              </li>
+              <li>
+                <strong>Exam date</strong> on a module page shows the days left, how many questions aren’t secure yet, and about how long one pass takes at your pace, once you’ve answered 5. Coming exams are on the dashboard. A date never locks or schedules anything.
+              </li>
+              <li>
+                <strong>Search</strong> with Ctrl+K (Cmd+K on a Mac) finds modules, quizzes, questions, words inside materials, study packs, notes and pages. It never shows answers or hints, and is off while you take a quiz.
+              </li>
+            </ul>
+          </section>
+
+          <section id="help-reading" className="help-section" aria-labelledby="h-reading">
+            <h2 id="h-reading">Reading and notes</h2>
+            <ul className="help-list">
+              <li>
+                <strong>Highlight</strong> by selecting text in a material and picking a colour, and add a note if you like. The Notes list jumps to each one. Highlights are saved in Tally, not in the file, and sync between your computers.
+              </li>
+              <li>
+                <strong>Ask Claude</strong> about selected text: press Explain this, or type your own question. The answer appears beside the page and is kept with your notes. Claude reads the text, so it can’t see pictures or diagrams.
+              </li>
+              <li>
+                <strong>Quiz me</strong> on selected text, a page or your highlights: choose how many questions, and Claude writes a draft quiz that waits in the module. Each question links back to its page.
+              </li>
+              <li>
+                These need text you can select. Scanned pages are pictures, so they don’t work there.
+              </li>
+            </ul>
           </section>
 
           <section id="help-study" className="help-section" aria-labelledby="h-study">
