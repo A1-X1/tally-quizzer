@@ -124,6 +124,10 @@ describe('short answers', () => {
   it('compares as text when either side is not a number', () => {
     expect(answerMatches('1/2', '0.5')).toBe(false)
     expect(answerMatches('1/2', '1/2')).toBe(true)
+    // A fraction is not a number with a unit, so its top half alone is wrong.
+    expect(answerMatches('1', '1/2')).toBe(false)
+    expect(answerMatches('3', '3/4')).toBe(false)
+    expect(answerMatches('5', '5 /s')).toBe(true)
     expect(answerMatches('5 cm', '5')).toBe(false)
   })
 

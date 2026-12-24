@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { DB } from '../db/connection'
-import type { AiModel, GenerateRequest, GenerateResult, ParsedQuestion, SourceFile } from '../../shared/types'
+import type { AiModel, GenerateRequest, GenerateResult, ParsedQuestion, QuizAssets, SourceFile } from '../../shared/types'
 import { previewImport } from '../services/quizzes'
 import { getModule } from '../services/modules'
 import * as attempts from '../services/attempts'
@@ -11,6 +11,7 @@ import { combineSources, extractSource, type ExtractedSource } from './extract'
 import { buildGenerationMessages, buildRepairMessages, generatedToCsv, keepValidRows, questionsToCsv } from './generate'
 import { materialSources } from '../services/materials'
 import { validateQuizCsv } from '../csv/validate'
+import { MAX_QUESTIONS } from '../../shared/api'
 import { buildMarkingMessages, parseMarking } from './mark'
 
 const sources = new Map<string, ExtractedSource>()
@@ -116,15 +117,26 @@ export async function generate(db: DB, req: GenerateRequest): Promise<GenerateRe
   // Extending: keep the latest version's questions and ask for different ones.
   let existing: ParsedQuestion[] = []
   let baseTitle: string | null = null
+  let assets: QuizAssets | undefined
   if (req.extendQuizId !== null) {
     const q = db
       .prepare(
-        `SELECT q.title, q.module_id, v.csv_text FROM quizzes q JOIN quiz_versions v ON v.quiz_id = q.id
+        `SELECT q.title, q.module_id, v.id AS version_id, v.csv_text FROM quizzes q JOIN quiz_versions v ON v.quiz_id = q.id
          WHERE q.id = ? ORDER BY v.version_no DESC LIMIT 1`
       )
-      .get(req.extendQuizId) as { title: string; module_id: number; csv_text: string } | undefined
+      .get(req.extendQuizId) as { title: string; module_id: number; version_id: number; csv_text: string } | undefined
     if (!q || q.module_id !== req.moduleId) throw new UserError('That quiz is not in this module.')
-    existing = validateQuizCsv(q.csv_text, { images: 'any' }).questions
+    const v = validateQuizCsv(q.csv_text, { images: 'any' })
+    if (!v.ok) {
+      // Saved before a rule was added. Going on would leave its questions out of the new version.
+      const e = v.errors[0]
+      throw new UserError(
+        `“${q.title}” can't take new questions yet: its file breaks a rule Tally has now. ${e.row ? `In row ${e.row}: ` : ''}${e.message} ${e.fix} Then import the fixed file as a new version.`
+      )
+    }
+    if (v.questions.length >= MAX_QUESTIONS) throw new UserError(`“${q.title}” already has ${MAX_QUESTIONS} questions, the most a quiz can hold. Make a new quiz instead.`)
+    existing = v.questions
+    assets = attempts.versionAssets(db, q.version_id)
     baseTitle = q.title
   }
 
@@ -160,12 +172,17 @@ export async function generate(db: DB, req: GenerateRequest): Promise<GenerateRe
     const seen = new Set(existing.map((x) => x.prompt.trim().toLowerCase()))
     const novel = fresh.filter((x) => !seen.has(x.prompt.trim().toLowerCase()))
     if (novel.length === 0) throw new UserError('The AI only repeated questions the quiz already has. Try again or change the topic.', 'AI')
-    csv = questionsToCsv([...existing, ...novel])
-    added = novel.length
+    const room = novel.slice(0, MAX_QUESTIONS - existing.length)
+    csv = questionsToCsv([...existing, ...room])
+    added = room.length
   }
   const title = baseTitle ?? ((result.title || req.topic).replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 80) || 'AI quiz')
   const filename = `${title}.csv`
-  const preview = previewImport(db, req.moduleId, filename, csv)
+  const preview = previewImport(db, req.moduleId, filename, csv, assets)
+  if (!preview.ok && assets) {
+    // The new questions passed on their own, so the fault is in what the quiz already had.
+    throw new UserError(`The new questions could not be added to “${title}”. ${preview.errors[0].message} ${preview.errors[0].fix}`)
+  }
   if (!preview.ok || preview.questionCount === 0) {
     throw new UserError('The AI did not produce any usable questions. Try again, give a clearer topic, or choose a different model.', 'AI')
   }

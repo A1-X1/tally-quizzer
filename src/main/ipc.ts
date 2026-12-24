@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { MAX_CSV_BYTES, RELEASES_URL } from '../shared/api'
+import { MAX_CSV_BYTES, MAX_TICK_SECONDS, RELEASES_URL } from '../shared/api'
 import { MAX_ASSET_BYTES, MAX_IMAGE_BYTES } from '../shared/assets'
 import { MAX_ZIP_BYTES, readCsvWithImages, unpackQuizZip } from './csv/bundle'
 import { MODULE_COLOURS, type HistoryFilter, type ImportResult, type MaterialRow } from '../shared/types'
@@ -44,7 +44,7 @@ import * as analytics from './services/analytics'
 import * as materials from './services/materials'
 import * as drafts from './services/drafts'
 import { claudeStatus, installInDesktop, openClaudeDesktop, removeFromDesktop } from './claude'
-import { writePermissions } from './mcp/permissions'
+import { permissionsSchema, writePermissions } from './mcp/permissions'
 import { MARKING_TOOLS } from './claudeCode'
 import { markingPrompt } from '../shared/claudeMarking'
 import { UserError } from './services/rows'
@@ -58,6 +58,7 @@ import { aiSettings, forgetKey, loadKey, saveKey, setAiMarking, setModel } from 
 import { verifyKey } from './ai/openrouter'
 import { MAX_SOURCE_BYTES, SOURCE_EXTENSIONS } from './ai/extract'
 import type { DB } from './db/connection'
+import { remember } from './sync/refind'
 import { sync } from './sync/service'
 import { handle } from './ipc/handle'
 import { registerViewerIpc } from './ipc/viewer'
@@ -425,17 +426,11 @@ export function registerIpc(): void {
     async (req) => {
       // Take newer progress from another computer first. A new copy can number things
       // differently, so the quiz is found again by its uid.
-      const uidOf = (table: 'quizzes' | 'attempts', rowId: number | null): string | null =>
-        rowId === null ? null : ((requireDb().db.prepare(`SELECT uid FROM ${table} WHERE id = ?`).pluck().get(rowId) as string | undefined) ?? null)
-      const quizUid = uidOf('quizzes', req.quizId)
-      const practiceUid = uidOf('attempts', req.practiceFromAttemptId)
+      const quiz = remember(requireDb().db, 'quizzes', req.quizId)
+      const practice = remember(requireDb().db, 'attempts', req.practiceFromAttemptId)
       await sync.beforeQuiz()
       const { db } = requireDb()
-      const idOf = (table: 'quizzes' | 'attempts', uid: string | null, fallback: number | null): number | null =>
-        uid === null ? fallback : ((db.prepare(`SELECT id FROM ${table} WHERE uid = ?`).pluck().get(uid) as number | undefined) ?? fallback)
-      const quizId = idOf('quizzes', quizUid, req.quizId) as number
-      const practiceFromAttemptId = idOf('attempts', practiceUid, req.practiceFromAttemptId)
-      const attemptId = attempts.startAttempt(db, { ...req, quizId, practiceFromAttemptId })
+      const attemptId = attempts.startAttempt(db, { ...req, quizId: quiz(db), practiceFromAttemptId: practice(db) })
       sync.noteQuizActivity()
       return attempts.getSession(db, attemptId)
     }
@@ -501,7 +496,7 @@ export function registerIpc(): void {
       .object({
         attemptId: id,
         questionId: id.nullable(),
-        seconds: z.number().min(0).max(attempts.MAX_TICK_SECONDS),
+        seconds: z.number().min(0).max(MAX_TICK_SECONDS),
         position: z.number().int().min(0).max(10000),
         visit: z.boolean().optional()
       })
@@ -545,9 +540,11 @@ export function registerIpc(): void {
       })
       .strict(),
     async (req) => {
+      const mod = remember(requireDb().db, 'modules', req.moduleId)
+      const quiz = remember(requireDb().db, 'quizzes', req.quizId)
       await sync.beforeQuiz()
       const { db } = requireDb()
-      const attemptId = study.startSet(db, req)
+      const attemptId = study.startSet(db, { ...req, moduleId: mod(db), quizId: quiz(db) })
       sync.noteQuizActivity()
       return attempts.getSession(db, attemptId)
     }
@@ -792,7 +789,7 @@ export function registerIpc(): void {
   handle('claude:status', null, () => claudeStatus(requireDb().db))
   handle(
     'claude:setPermissions',
-    z.object({ progress: z.boolean(), materials: z.boolean(), createQuiz: z.boolean(), addMaterial: z.boolean(), markAnswers: z.boolean(), studyHelp: z.boolean() }).partial().strict(),
+    permissionsSchema,
     (req) => {
       const { db } = requireDb()
       writePermissions(db, req)

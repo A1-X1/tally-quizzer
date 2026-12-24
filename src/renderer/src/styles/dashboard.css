@@ -1,0 +1,9 @@
+/* Dashboard: what "Practise it" says when it can't start, on the dark card. */
+.revise-card button:focus-visible {
+  outline-color: var(--dark-card-ink);
+}
+
+.revise-error {
+  color: var(--dark-card-ink);
+  font-weight: 500;
+}

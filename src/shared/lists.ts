@@ -46,8 +46,15 @@ export function joinList(items: readonly string[]): string {
   return items.map((s) => s.replace(/;/g, (m, off: number, str: string) => (insideMaths(str, off) ? m : '\\;'))).join(';')
 }
 
+/** Whether a position falls inside $…$ or $$…$$, counted the way splitList does. */
 function insideMaths(s: string, at: number): boolean {
-  let n = 0
-  for (let i = 0; i < at; i++) if (s[i] === '$' && s[i - 1] !== '\\') n++
-  return n % 2 === 1
+  let inside = false
+  for (let i = 0; i < at; i++) {
+    if (s[i] === '\\' && s[i + 1] === '$') i++
+    else if (s[i] === '$') {
+      if (s[i + 1] === '$') i++
+      inside = !inside
+    }
+  }
+  return inside
 }

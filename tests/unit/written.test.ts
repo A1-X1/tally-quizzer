@@ -92,7 +92,8 @@ describe('AI output normalisation', () => {
     const v = validateQuizCsv(g.csv)
     expect(v.questions.map((q) => q.type)).toEqual(['single', 'written'])
     expect(v.questions[1].marks).toBe(3)
-    expect(v.questions[0].explanation).toBe('x (Source: notes.pdf, page 2)')
+    expect(v.questions[0]).toMatchObject({ explanation: 'x', source: 'notes.pdf, page 2' })
+    expect(v.questions[1].source).toBeNull()
   })
 
   it('repairs common deviations: fences, option objects, text answers, numbers, trailing commas, type synonyms', () => {

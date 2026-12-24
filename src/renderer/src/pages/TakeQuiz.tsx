@@ -8,6 +8,7 @@ import { QuestionImage, QuizAssetsProvider, RichText } from '../components/RichT
 import { Dialog, ErrorNote, Loading, Swatch, useToast } from '../components/ui'
 import { fmtClock, fmtDuration, fmtMarks, plural } from '../lib/format'
 import { go } from '../lib/router'
+import { sendSeconds, TypedSaves } from '../lib/saves'
 
 const FLUSH_EVERY = 5
 /** More than this between two ticks of the clock means the computer was asleep: not counted. */
@@ -57,6 +58,7 @@ export function TakeQuiz({ id }: { id: number }) {
   const indexRef = useRef(0)
   const sessionRef = useRef<AttemptSession | null>(null)
   const submittedRef = useRef(false)
+  const [saves] = useState(() => new TypedSaves())
 
   useEffect(() => {
     api('attempts:session', { id })
@@ -82,12 +84,9 @@ export function TakeQuiz({ id }: { id: number }) {
     if (!s || pending.current <= 0) return
     const seconds = pending.current
     pending.current = 0
-    const q = s.questions[indexRef.current] as SessionQuestion | undefined
-    try {
-      await api('attempts:tick', { attemptId: s.id, questionId: q ? q.id : null, seconds, position: indexRef.current })
-    } catch {
-      pending.current += seconds
-    }
+    const position = indexRef.current
+    const q = s.questions[position] as SessionQuestion | undefined
+    pending.current += await sendSeconds(seconds, (n) => api('attempts:tick', { attemptId: s.id, questionId: q ? q.id : null, seconds: n, position }))
   }, [])
 
   // The clock runs while the quiz is open, also when Tally is in the background (as an exam's
@@ -204,6 +203,7 @@ export function TakeQuiz({ id }: { id: number }) {
       if (!s || q.feedback) return
       setChecking(true)
       try {
+        await saves.flush()
         const fb: QuestionFeedback = await api('attempts:reveal', { attemptId: s.id, questionId: q.id })
         updateQuestion(q.id, { feedback: fb })
       } catch (e) {
@@ -215,7 +215,7 @@ export function TakeQuiz({ id }: { id: number }) {
         setChecking(false)
       }
     },
-    [toast]
+    [toast, saves]
   )
 
   const toggleFlag = useCallback(
@@ -233,10 +233,10 @@ export function TakeQuiz({ id }: { id: number }) {
   const submit = useCallback(async (): Promise<void> => {
     const s = sessionRef.current
     if (!s || submittedRef.current) return
-    setSubmitting(true)
-    await flush()
     submittedRef.current = true
+    setSubmitting(true)
     try {
+      await Promise.all([saves.flush(), flush()])
       await api('attempts:submit', { id: s.id })
       go({ name: 'result', id: s.id }, true)
     } catch (e) {
@@ -244,7 +244,7 @@ export function TakeQuiz({ id }: { id: number }) {
       setSubmitting(false)
       toast(errorMessage(e), 'bad')
     }
-  }, [flush, toast])
+  }, [flush, toast, saves])
 
   // Time limit: submit automatically when the active-time budget is spent.
   const limit = session?.settings.timeLimitMinutes ? session.settings.timeLimitMinutes * 60 : null
@@ -491,6 +491,7 @@ export function TakeQuiz({ id }: { id: number }) {
                 key={q.id}
                 q={q}
                 attemptId={session.id}
+                saves={saves}
                 onChange={(text) => updateQuestion(q.id, { writtenAnswer: text })}
                 onSaveState={setSaveState}
               />
@@ -500,6 +501,7 @@ export function TakeQuiz({ id }: { id: number }) {
                 key={q.id}
                 q={q}
                 attemptId={session.id}
+                saves={saves}
                 onChange={(text) => updateQuestion(q.id, { writtenAnswer: text })}
                 onSaveState={setSaveState}
               />
@@ -733,7 +735,13 @@ export function TakeQuiz({ id }: { id: number }) {
               className="btn btn-ghost btn-danger"
               onClick={async () => {
                 submittedRef.current = true
-                await api('attempts:abandon', { id: session.id })
+                try {
+                  await api('attempts:abandon', { id: session.id })
+                } catch (e) {
+                  submittedRef.current = false
+                  toast(errorMessage(e), 'bad')
+                  return
+                }
                 toast('Attempt discarded.', 'info')
                 go(session.settings.set ? { name: 'module', id: session.moduleId } : { name: 'quiz', id: session.quizId }, true)
               }}
@@ -747,7 +755,7 @@ export function TakeQuiz({ id }: { id: number }) {
               type="button"
               className="btn btn-primary"
               onClick={async () => {
-                await flush()
+                await Promise.all([saves.flush(), flush()])
                 go({ name: 'dashboard' })
               }}
               data-testid="save-exit"
@@ -770,22 +778,23 @@ export function TakeQuiz({ id }: { id: number }) {
 function WrittenAnswer({
   q,
   attemptId,
+  saves,
   onChange,
   onSaveState
 }: {
   q: SessionQuestion
   attemptId: number
+  saves: TypedSaves
   onChange: (text: string) => void
   onSaveState: (s: 'saved' | 'saving' | 'error') => void
 }) {
   const [text, setText] = useState(q.writtenAnswer)
   const locked = !!q.feedback
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const latest = useRef(text)
+  const key = `answer-${q.id}`
   const save = useCallback(
-    (value: string) => {
+    (value: string): Promise<void> => {
       onSaveState('saving')
-      api('attempts:answerWritten', { attemptId, questionId: q.id, text: value })
+      return api('attempts:answerWritten', { attemptId, questionId: q.id, text: value })
         .then(() => onSaveState('saved'))
         .catch(() => onSaveState('error'))
     },
@@ -794,12 +803,9 @@ function WrittenAnswer({
   useEffect(
     () => () => {
       // Save immediately when leaving the question.
-      if (timer.current) {
-        clearTimeout(timer.current)
-        save(latest.current)
-      }
+      void saves.flush(key)
     },
-    [save]
+    [saves, key]
   )
   const words = text.trim() ? text.trim().split(/\s+/).length : 0
   return (
@@ -818,14 +824,9 @@ function WrittenAnswer({
         onChange={(e) => {
           const v = e.target.value
           setText(v)
-          latest.current = v
           onChange(v)
           onSaveState('saving')
-          if (timer.current) clearTimeout(timer.current)
-          timer.current = setTimeout(() => {
-            timer.current = null
-            save(v)
-          }, 600)
+          saves.queue(key, () => save(v), 600)
         }}
         data-testid="written-input"
       />
@@ -899,22 +900,23 @@ function WrittenFeedback({ q, aiMarking }: { q: SessionQuestion; aiMarking: bool
 function ShortAnswer({
   q,
   attemptId,
+  saves,
   onChange,
   onSaveState
 }: {
   q: SessionQuestion
   attemptId: number
+  saves: TypedSaves
   onChange: (text: string) => void
   onSaveState: (s: 'saved' | 'saving' | 'error') => void
 }) {
   const [text, setText] = useState(q.writtenAnswer)
   const locked = !!q.feedback
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const latest = useRef(text)
+  const key = `answer-${q.id}`
   const save = useCallback(
-    (value: string) => {
+    (value: string): Promise<void> => {
       onSaveState('saving')
-      api('attempts:answerWritten', { attemptId, questionId: q.id, text: value })
+      return api('attempts:answerWritten', { attemptId, questionId: q.id, text: value })
         .then(() => onSaveState('saved'))
         .catch(() => onSaveState('error'))
     },
@@ -922,25 +924,18 @@ function ShortAnswer({
   )
   useEffect(
     () => () => {
-      if (timer.current) {
-        clearTimeout(timer.current)
-        save(latest.current)
-      }
+      // Save immediately when leaving the question.
+      void saves.flush(key)
     },
-    [save]
+    [saves, key]
   )
   const fb = q.feedback
   const inputRef = useRef<HTMLInputElement | null>(null)
   const change = (v: string): void => {
     setText(v)
-    latest.current = v
     onChange(v)
     onSaveState('saving')
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(() => {
-      timer.current = null
-      save(v)
-    }, 500)
+    saves.queue(key, () => save(v), 500)
   }
   // Where the cursor goes after a symbol is inserted. Placed as soon as the new text is in the
   // box, before any key typed next is handled (a later frame could move it after that typing).
@@ -1003,7 +998,7 @@ function ShortAnswer({
       <span className="faint small">
         Worth {fmtMarks(q.marks)} {q.marks === 1 ? 'mark' : 'marks'}. Case and spacing do not matter; for logic, v ^ -&gt; &lt;-&gt; ~ work as well as the symbols. Press <kbd>Esc</kbd> to leave the box.
       </span>
-      {q.takesWorking ? <WorkingBox q={q} attemptId={attemptId} onSaveState={onSaveState} /> : null}
+      {q.takesWorking ? <WorkingBox q={q} attemptId={attemptId} saves={saves} onSaveState={onSaveState} /> : null}
     </div>
   )
 }
@@ -1012,20 +1007,21 @@ function ShortAnswer({
 function WorkingBox({
   q,
   attemptId,
+  saves,
   onSaveState
 }: {
   q: SessionQuestion
   attemptId: number
+  saves: TypedSaves
   onSaveState: (s: 'saved' | 'saving' | 'error') => void
 }) {
   const [text, setText] = useState(q.working)
   const locked = !!q.feedback
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const latest = useRef(text)
+  const key = `working-${q.id}`
   const save = useCallback(
-    (value: string) => {
+    (value: string): Promise<void> => {
       onSaveState('saving')
-      api('attempts:saveWorking', { attemptId, questionId: q.id, text: value })
+      return api('attempts:saveWorking', { attemptId, questionId: q.id, text: value })
         .then(() => onSaveState('saved'))
         .catch(() => onSaveState('error'))
     },
@@ -1033,12 +1029,10 @@ function WorkingBox({
   )
   useEffect(
     () => () => {
-      if (timer.current) {
-        clearTimeout(timer.current)
-        save(latest.current)
-      }
+      // Save immediately when leaving the question.
+      void saves.flush(key)
     },
-    [save]
+    [saves, key]
   )
   return (
     <div className="working">
@@ -1056,13 +1050,8 @@ function WorkingBox({
         onChange={(e) => {
           const v = e.target.value
           setText(v)
-          latest.current = v
           onSaveState('saving')
-          if (timer.current) clearTimeout(timer.current)
-          timer.current = setTimeout(() => {
-            timer.current = null
-            save(v)
-          }, 600)
+          saves.queue(key, () => save(v), 600)
         }}
         data-testid="working-input"
       />

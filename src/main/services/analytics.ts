@@ -61,23 +61,26 @@ function series(db: DB, moduleId: number | null, from: string | null): ScorePoin
 }
 
 export function missedQuestions(db: DB, moduleId: number | null, limit = 6): MissedQuestion[] {
-  // Questions are grouped by quiz and prompt so that re-uploaded versions accumulate.
-  return db
+  // A question is followed by its id across versions and quizzes of a module, however it is
+  // worded. With one MAX, SQLite takes the other columns from that row: the latest answer.
+  const rows = db
     .prepare(
-      `SELECT q.id AS quizId, q.title AS quizTitle, m.name AS moduleName, qu.prompt, MAX(qu.topic) AS topic,
-              COUNT(*) AS seen, SUM(COALESCE(r.is_correct, 0) = 0) AS missed
+      `SELECT q.id AS quizId, q.title AS quizTitle, m.name AS moduleName, qu.prompt, qu.topic,
+              COUNT(*) AS seen, SUM(COALESCE(r.is_correct, 0) = 0) AS missed, MAX(a.submitted_at) AS latest
        FROM responses r
        JOIN attempts a ON a.id = r.attempt_id
        JOIN questions qu ON qu.id = r.question_id
        JOIN quizzes q ON q.id = a.quiz_id
        JOIN modules m ON m.id = q.module_id
        WHERE ${OFFICIAL} AND ${VISIBLE} AND (@moduleId IS NULL OR m.id = @moduleId)
-       GROUP BY q.id, qu.prompt
+         AND NOT ${pendingMarkingSql('r', 'qu')}
+       GROUP BY m.id, COALESCE(qu.qkey, 'q' || qu.id)
        HAVING missed > 0
        ORDER BY (CAST(missed AS REAL) / seen) DESC, missed DESC, seen DESC
        LIMIT @limit`
     )
-    .all({ moduleId, limit }) as MissedQuestion[]
+    .all({ moduleId, limit }) as (MissedQuestion & { latest: string })[]
+  return rows.map(({ latest: _, ...q }) => q)
 }
 
 export function topicStats(db: DB, moduleId: number | null): TopicStat[] {
@@ -92,6 +95,7 @@ export function topicStats(db: DB, moduleId: number | null): TopicStat[] {
        JOIN modules m ON m.id = q.module_id
        WHERE ${OFFICIAL} AND ${VISIBLE} AND qu.topic IS NOT NULL
          AND (@moduleId IS NULL OR m.id = @moduleId)
+         AND NOT ${pendingMarkingSql('r', 'qu')}
        GROUP BY m.id, qu.topic`
     )
     .all({ moduleId }) as Omit<TopicStat, 'percentage'>[]
@@ -139,7 +143,8 @@ export function dashboard(db: DB, moduleId: number | null, range: DateRange, now
   const totals = db
     .prepare(
       `SELECT COUNT(DISTINCT a.id) AS attempts,
-              COALESCE(SUM(CASE WHEN r.selected_option_ids_json <> '[]' THEN 1 ELSE 0 END), 0) AS answered
+              COALESCE(SUM(CASE WHEN r.selected_option_ids_json <> '[]' OR TRIM(COALESCE(r.written_answer, '')) <> ''
+                                 OR r.match_json GLOB '*[0-9]*' THEN 1 ELSE 0 END), 0) AS answered
        FROM attempts a JOIN quizzes q ON q.id = a.quiz_id JOIN modules m ON m.id = q.module_id
        LEFT JOIN responses r ON r.attempt_id = a.id
        WHERE ${OFFICIAL} AND ${VISIBLE}`
@@ -339,6 +344,7 @@ export function topicTime(db: DB, moduleId: number | null, quizId: number | null
        WHERE ${OFFICIAL} AND ${VISIBLE} AND qu.topic IS NOT NULL
          AND (@moduleId IS NULL OR m.id = @moduleId)
          AND (@quizId IS NULL OR q.id = @quizId)
+         AND NOT ${pendingMarkingSql('r', 'qu')}
        GROUP BY m.id, qu.topic
        ORDER BY seconds DESC`
     )
@@ -404,6 +410,7 @@ export function patterns(db: DB, moduleId: number | null, now: Date = new Date()
          FROM responses r JOIN attempts a ON a.id = r.attempt_id JOIN questions qu ON qu.id = r.question_id
          JOIN quizzes q ON q.id = a.quiz_id JOIN modules m ON m.id = q.module_id
          WHERE ${OFFICIAL} AND ${VISIBLE} AND (@moduleId IS NULL OR m.id = @moduleId)
+           AND NOT ${pendingMarkingSql('r', 'qu')}
          GROUP BY qu.type ORDER BY qu.type DESC`
       )
       .all({ moduleId }) as { type: QuestionType; answered: number; seconds: number; awarded: number; available: number }[]
@@ -448,30 +455,31 @@ export function quizTiming(db: DB, quizId: number): QuizTiming {
     .prepare('SELECT id FROM quiz_versions WHERE quiz_id = ? ORDER BY version_no DESC LIMIT 1')
     .pluck()
     .get(quizId) as number | undefined
-  const perPrompt = new Map(
+  const waiting = pendingMarkingSql('r', 'qu')
+  const perKey = new Map(
     (
       db
         .prepare(
-          `SELECT qu.prompt, COUNT(*) AS seen, AVG(r.time_spent_seconds) AS secs,
-                  SUM(COALESCE(r.marks_awarded, 0)) AS awarded, SUM(qu.marks) AS available
+          `SELECT COALESCE(qu.qkey, 'q' || qu.id) AS key, COUNT(*) AS seen, AVG(r.time_spent_seconds) AS secs,
+                  SUM(COALESCE(r.marks_awarded, 0)) AS awarded, SUM(CASE WHEN ${waiting} THEN 0 ELSE qu.marks END) AS available
            FROM responses r JOIN attempts a ON a.id = r.attempt_id JOIN questions qu ON qu.id = r.question_id
-           WHERE a.quiz_id = ? AND ${OFFICIAL} GROUP BY qu.prompt`
+           WHERE a.quiz_id = ? AND ${OFFICIAL} GROUP BY key`
         )
-        .all(quizId) as { prompt: string; seen: number; secs: number; awarded: number; available: number }[]
-    ).map((r) => [r.prompt, r])
+        .all(quizId) as { key: string; seen: number; secs: number; awarded: number; available: number }[]
+    ).map((r) => [r.key, r])
   )
   const questions = latest
     ? (
         db
-          .prepare('SELECT position, prompt, topic, type FROM questions WHERE quiz_version_id = ? ORDER BY position')
-          .all(latest) as { position: number; prompt: string; topic: string | null; type: QuestionType }[]
-      ).map((q) => {
-        const s = perPrompt.get(q.prompt)
+          .prepare(`SELECT COALESCE(qkey, 'q' || id) AS key, position, prompt, topic, type FROM questions WHERE quiz_version_id = ? ORDER BY position`)
+          .all(latest) as { key: string; position: number; prompt: string; topic: string | null; type: QuestionType }[]
+      ).map(({ key, ...q }) => {
+        const s = perKey.get(key)
         return {
           ...q,
           seen: s?.seen ?? 0,
           perQuestion: s ? r1(s.secs) : null,
-          accuracy: s ? percentage(s.awarded, s.available) : null
+          accuracy: s && s.available > 0 ? percentage(s.awarded, s.available) : null
         }
       })
     : []
