@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ANSWER_MAX, passageBrief, saveAnswer } from '../services/passages'
 import { PASSAGE_QUIZ_TOOL_DEFS } from './passageQuizTools'
+import { readPermissions } from './permissions'
 import type { ToolDef } from './toolTypes'
 
 const mark_id = z.number().int().positive()
@@ -14,7 +15,8 @@ export const PASSAGE_TOOL_DEFS: ToolDef[] = [
     input: z.object({ mark_id }),
     needs: 'studyHelp',
     readOnly: true,
-    run: ({ db }, a) => passageBrief(db, a.mark_id as number)
+    // With "Read study materials" off, only the page asked about.
+    run: ({ db }, a) => ({ ...passageBrief(db, a.mark_id as number), ...(readPermissions(db).materials ? {} : { page_before: null, page_after: null }) })
   },
   {
     name: 'save_passage_answer',

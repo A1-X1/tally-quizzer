@@ -377,11 +377,15 @@ export function resolveSource(q: SourceQuestion, materials: SourceMaterial[], ma
   })
   const match = (from: Candidate[]): Candidate | null => clearMatch(query, from, idf, df, all.length)
 
+  const tidy = (s: string): string => fold(s).replace(/\s+/g, ' ').trim()
   for (const cite of citationsOf(q)) {
+    // Exactly the name of the one material it was made from, which may be only "Notes", or end in "page 3".
+    const own = made.only ? materials.find((m) => m.id === made.ids[0]) : undefined
+    const exact = own && [own.label, ...(own.aliases ?? [])].some((n) => tidy(n) === tidy(cite)) ? own : null
     // The whole citation may be a material's name, even one like "Slides 3".
     const whole = namedMaterial(cite, materials, made)
-    const { name, page } = parseCitation(cite)
-    const material = namedMaterial(name, materials, made) ?? (page !== null && telling(nameWords(name)).length ? null : whole)
+    const { name, page } = exact ? { name: cite, page: null } : parseCitation(cite)
+    const material = exact ?? namedMaterial(name, materials, made) ?? (page !== null && telling(nameWords(name)).length ? null : whole)
     if (material) {
       const own = all.filter((c) => c.material.id === material.id)
       const cited = page === null ? undefined : own.find((c) => c.page.page === page)
