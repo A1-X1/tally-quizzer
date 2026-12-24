@@ -2,6 +2,7 @@ import { SourceLink, SourcePanel } from '../components/SourceLink'
 import { ExplainMistake } from '../components/ExplainMistake'
 import { AttemptStudyPack } from '../components/StudyPacks'
 import { useEffect, useRef, useState } from 'react'
+import { retrySettings } from '../../../shared/cram'
 import type { AiStatus, AttemptResult, ReviewQuestion } from '../../../shared/types'
 import { MarkEditor, MarkingTable } from '../components/Marking'
 import { MarkWithClaude } from '../components/Claude'
@@ -46,7 +47,7 @@ export function ResultsPage({ id }: { id: number }) {
     try {
       const session = await api('attempts:start', {
         quizId: a.quizId,
-        settings: { ...s, timeLimitMinutes: null },
+        settings: retrySettings(s),
         practiceFromAttemptId: a.id,
         replaceInProgress: false
       })
@@ -174,6 +175,11 @@ export function ResultsPage({ id }: { id: number }) {
               <button type="button" className="btn btn-primary" onClick={practise} disabled={busy}>
                 Retry the {data.wrongCount === 1 ? 'one' : data.wrongCount} you got wrong
               </button>
+            ) : null}
+            {s.cram ? (
+              <a className="btn btn-secondary" href={href({ name: 'cram', attemptId: a.id })} data-testid="back-to-cram">
+                Back to your cram session
+              </a>
             ) : null}
             {a.quizKind === 'bank' ? (
               <a className={data.wrongCount > 0 ? 'btn btn-secondary' : 'btn btn-primary'} href={href({ name: 'module', id: a.moduleId })}>

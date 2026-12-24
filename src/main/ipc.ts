@@ -65,6 +65,7 @@ import { registerViewerIpc } from './ipc/viewer'
 import { registerPacksIpc } from './ipc/packs'
 import { registerMistakesIpc } from './ipc/mistakes'
 import { registerHintsIpc } from './ipc/hints'
+import { settingsSchema } from './ipc/attemptSettings'
 import { registerCramIpc } from './ipc/cram'
 import { registerSearchIpc } from './ipc/search'
 import { registerTopicsIpc } from './ipc/topics'
@@ -96,29 +97,6 @@ const moduleInput = z
     code: nullableText(40),
     colour: z.enum(MODULE_COLOURS),
     description: nullableText(2000)
-  })
-  .strict()
-
-const settingsSchema = z
-  .object({
-    shuffleQuestions: z.boolean(),
-    shuffleOptions: z.boolean(),
-    feedback: z.enum(['end', 'each']),
-    timeLimitMinutes: z.number().int().min(1).max(600).nullable(),
-    marking: z.enum(['strict', 'partial', 'moodle', 'custom']),
-    aiMarking: z.boolean().optional(),
-    questionTypes: z.enum(['all', 'choice', 'written']).optional(),
-    timeWarning: z.boolean().optional(),
-    practice: z.boolean().optional(),
-    warnUnanswered: z.boolean().nullable().optional(),
-    showPace: z.boolean().optional(),
-    // Sent back when retrying the questions missed in an attempt; the pace is worked out again.
-    paceSeconds: z.number().nullable().optional(),
-    hints: z.boolean().optional(),
-    set: z
-      .object({ kind: z.enum(['bank', 'mistakes', 'review']), label: z.string().max(500), quizId: z.number().int().positive().nullable() })
-      .strict()
-      .optional()
   })
   .strict()
 

@@ -1,0 +1,180 @@
+/* ----- Cram: choosing the time ----- */
+.cram-times {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.cram-time {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 84px;
+  padding: 8px 4px;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition:
+    background var(--dur) var(--ease),
+    border-color var(--dur) var(--ease);
+}
+
+.cram-time:hover:not(:disabled),
+.cram-time:focus-visible {
+  border-color: var(--accent);
+  background: var(--accent-tint);
+}
+
+.cram-time:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.cram-time-n {
+  font-family: var(--font-display);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--ink);
+}
+
+.cram-time-none {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.cram-topics summary {
+  width: fit-content;
+  max-width: 100%;
+  cursor: pointer;
+  color: var(--accent-text);
+}
+
+.cram-topics .chips {
+  max-height: 140px;
+  margin: 10px 0 0;
+  padding: 3px;
+  overflow-y: auto;
+}
+
+/* The hidden legend keeps its 1px: .chips gives legends the full width, which would widen the dialog. */
+.cram-topics .chips legend {
+  width: 1px;
+}
+
+.cram-clash {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius-m);
+  background: var(--flag-soft);
+  color: var(--ink);
+}
+
+.cram-clash-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* ----- Time ran out during a round: stays in view above the question ----- */
+.cram-up-slot {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.cram-up {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 20px;
+  padding: 12px var(--gutter);
+  border-bottom: 1px solid var(--rule-card);
+  background: var(--flag-soft);
+  color: var(--ink);
+}
+
+.cram-up-actions {
+  display: flex;
+  gap: 8px;
+}
+
+/* ----- Between and after the rounds ----- */
+.cram {
+  max-width: 960px;
+}
+
+.cram-head {
+  margin-bottom: 28px;
+}
+
+.cram-where {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-bottom: 6px;
+}
+
+.cram-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.cram-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0 10px;
+}
+
+.cram-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 0 20px;
+}
+
+.cram-count {
+  margin-left: 4px;
+}
+
+.cram-count-weak {
+  color: var(--bad-text);
+}
+
+.cram-count-fixed {
+  color: var(--good-text);
+}
+
+/* A long prompt is cut by height: cutting its text could break the maths in it. */
+.cram-prompt {
+  min-width: 0;
+  max-height: 3lh;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.cram-questions .tag {
+  flex: none;
+}
+
+.cram-rounds .muted {
+  margin-left: 10px;
+}
+
+.cram-rounds li:last-child,
+.cram-questions li:last-child {
+  border-bottom: 0;
+}

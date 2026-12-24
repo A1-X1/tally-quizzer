@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AttemptSession, MatchAnswer, QuestionFeedback, SessionQuestion } from '../../../shared/types'
 import { api, errorCode, errorMessage } from '../api'
+import { CramTimeUp, useCramClock } from '../components/CramClock'
 import { Icon } from '../components/Icon'
 import { MarkingTable } from '../components/Marking'
 import { GroupStem, MatchChoices, OptionMarks, SCORING_LABEL } from '../components/QuestionView'
@@ -318,7 +319,7 @@ export function TakeQuiz({ id }: { id: number }) {
     try {
       await Promise.all([saves.flush(), flush()])
       await api('attempts:submit', { id: s.id })
-      go({ name: 'result', id: s.id }, true)
+      go(s.settings.cram ? { name: 'cram', attemptId: s.id } : { name: 'result', id: s.id }, true)
     } catch (e) {
       submittedRef.current = false
       setSubmitting(false)
@@ -344,6 +345,16 @@ export function TakeQuiz({ id }: { id: number }) {
       toast(`${Math.ceil(left / 60)} minutes left.`, 'info')
     }
   }, [elapsed, limit, warnOn, toast])
+
+  // Cram: the session's clock never submits by itself, and a round with every answer checked is
+  // finished as soon as the student moves on, without asking "Ready to submit?".
+  const cram = session?.settings.cram
+  const cramLeft = useCramClock(cram)
+  const roundChecked = !!cram && session.questions.every((x) => x.feedback)
+  const roundDone = roundChecked && index >= session.questions.length
+  useEffect(() => {
+    if (roundDone) void submit()
+  }, [roundDone, submit])
 
   // Keyboard controls.
   useEffect(() => {
@@ -420,7 +431,7 @@ export function TakeQuiz({ id }: { id: number }) {
   const unanswered = session.questions.filter((x) => !isAnswered(x))
   const writtenToMark = session.settings.aiMarking ? session.questions.filter((x) => x.type === 'written' && x.writtenAnswer.trim() && !x.feedback?.written?.marking).length : 0
   const flagged = session.questions.filter((x) => x.flagged)
-  const remaining = limit !== null ? Math.max(0, limit - elapsed) : null
+  const remaining = limit !== null ? Math.max(0, limit - elapsed) : cramLeft
   // Blank answers: worth a warning when a guess can't cost marks; no nagging when wrong ticks do.
   const blanks = session.settings.warnUnanswered ?? null
   const pace = session.settings.showPace && session.settings.paceSeconds ? session.settings.paceSeconds : null
@@ -462,7 +473,7 @@ export function TakeQuiz({ id }: { id: number }) {
           <Icon name="clock" size={16} />
           <span className="num">{fmtClock(remaining ?? elapsed)}</span>
         </div>
-        <button
+        {cramLeft === null ? <button
           type="button"
           className="btn btn-ghost btn-sm take-pause"
           onClick={togglePause}
@@ -470,7 +481,7 @@ export function TakeQuiz({ id }: { id: number }) {
           data-testid="pause"
         >
           <Icon name={paused ? 'play' : 'pause'} size={14} /> {paused ? 'Resume' : 'Pause'}
-        </button>
+        </button> : null}
         {paceGap !== null ? (
           <span
             className={paceGap >= 0 ? 'take-pace is-on' : 'take-pace is-behind'}
@@ -500,6 +511,7 @@ export function TakeQuiz({ id }: { id: number }) {
           </button>
         </section>
       ) : null}
+      {cram ? <CramTimeUp secondsLeft={cramLeft} unanswered={unanswered.length} busy={submitting} onStop={() => void submit()} /> : null}
       <div className="take-body" hidden={paused}>
         <nav className={total > 30 ? 'navigator is-compact' : 'navigator'} aria-label="Questions">
           {total >= 20 ? (
@@ -708,7 +720,7 @@ export function TakeQuiz({ id }: { id: number }) {
                 </button>
               ) : (
                 <button type="button" className="btn btn-primary btn-lg question-next" onClick={() => goTo(index + 1)} data-testid="next">
-                  {index === total - 1 ? 'Review answers' : 'Next question'}
+                  {index === total - 1 ? (roundChecked ? 'Finish round' : 'Review answers') : 'Next question'}
                 </button>
               )}
             </footer>
@@ -799,7 +811,7 @@ export function TakeQuiz({ id }: { id: number }) {
                 disabled={submitting}
                 data-testid="submit"
               >
-                {submitting ? (writtenToMark ? 'Marking written answers…' : 'Submitting…') : 'Submit attempt'}
+                {submitting ? (writtenToMark ? 'Marking written answers…' : 'Submitting…') : cram ? 'Finish round' : 'Submit attempt'}
               </button>
             </div>
           </section>
@@ -855,7 +867,7 @@ export function TakeQuiz({ id }: { id: number }) {
                   return
                 }
                 toast('Attempt discarded.', 'info')
-                go(session.settings.set ? { name: 'module', id: session.moduleId } : { name: 'quiz', id: session.quizId }, true)
+                go(cram && cram.round > 1 ? { name: 'cram', attemptId: session.id } : session.settings.set ? { name: 'module', id: session.moduleId } : { name: 'quiz', id: session.quizId }, true)
               }}
             >
               Discard attempt
@@ -879,7 +891,7 @@ export function TakeQuiz({ id }: { id: number }) {
       >
         <p>
           Your answers are saved as you go. Save and exit to resume later from the dashboard, or discard the attempt
-          so it is not counted.
+          so it is not counted.{cramLeft ? ' Your cram time keeps running while you are away.' : ''}
         </p>
       </Dialog>
     </div>
