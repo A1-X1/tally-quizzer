@@ -269,7 +269,8 @@ export function trapCounts(db: DB, attemptId: number, moduleId: number): TrapCou
     for (const r of rows) for (const t of jsonList(r.traps_json)) m.set(t, (m.get(t) ?? 0) + 1)
     return m
   }
-  const wrong = `COALESCE(r.is_correct, 0) = 0 AND NOT ${pendingMarkingSql('r', 'qu')} AND qu.traps_json IS NOT NULL`
+  // "I don't know" isn't falling for a trap.
+  const wrong = `COALESCE(r.is_correct, 0) = 0 AND r.unsure = 0 AND NOT ${pendingMarkingSql('r', 'qu')} AND qu.traps_json IS NOT NULL`
   const here = count(
     db.prepare(`SELECT qu.traps_json FROM responses r JOIN questions qu ON qu.id = r.question_id WHERE r.attempt_id = ? AND ${wrong}`).all(attemptId) as {
       traps_json: string | null
@@ -288,7 +289,7 @@ export function moduleTrapTotals(db: DB, moduleId: number): Map<string, number> 
     .prepare(
       `SELECT qu.traps_json FROM responses r JOIN attempts a ON a.id = r.attempt_id JOIN quizzes q ON q.id = a.quiz_id
        JOIN questions qu ON qu.id = r.question_id
-       WHERE q.module_id = ? AND a.status = 'submitted' AND COALESCE(r.is_correct, 0) = 0
+       WHERE q.module_id = ? AND a.status = 'submitted' AND COALESCE(r.is_correct, 0) = 0 AND r.unsure = 0
          AND NOT ${pendingMarkingSql('r', 'qu')} AND qu.traps_json IS NOT NULL`
     )
     .all(moduleId) as { traps_json: string | null }[]

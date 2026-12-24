@@ -7,7 +7,7 @@ import { answerRows, formatAnswers } from '../../src/main/services/exportData'
 import { mistakeBrief } from '../../src/main/services/mistakes'
 import { brief } from '../../src/main/services/packs'
 import { quizDetail } from '../../src/main/services/quizzes'
-import { historyByKey, startSet } from '../../src/main/services/study'
+import { historyByKey, startSet, studyOverview } from '../../src/main/services/study'
 import { strengthOf } from '../../src/shared/study'
 import type { AttemptSettings, QuestionHistoryEntry } from '../../src/shared/types'
 import { freshDb, seedQuiz } from './helpers'
@@ -229,6 +229,27 @@ describe('"I don\'t know"', () => {
     attempts.submitAttempt(db, id)
     expect(inResult(db, id, ids.si)).toMatchObject({ unsure: false, isCorrect: true })
     expect(() => attempts.setUnsure(db, id, ids.ma, true)).toThrow(/finished/)
+  })
+})
+
+describe('traps', () => {
+  it('"I don\'t know" is not falling for a trap; a wrong answer is', () => {
+    const { db, quizId, moduleId, ids } = setup()
+    db.prepare(`UPDATE questions SET traps_json = '["sign error"]' WHERE qkey IN ('si', 'mu')`).run()
+    const traps = () => brief(db, { moduleId, quizIds: [quizId], attemptId: null, answers: 'all', topics: [], maxSlides: 10, practice: false }).stats.traps
+    const take = (wrong: boolean): number => {
+      const id = start(db, quizId)
+      attempts.setUnsure(db, id, ids.si, true)
+      if (wrong) answer(db, id, ids.mu, false)
+      else answer(db, id, ids.mu)
+      attempts.submitAttempt(db, id)
+      return id
+    }
+    expect(attempts.getResult(db, take(false)).traps).toEqual([])
+    expect(studyOverview(db, moduleId).traps).toEqual([])
+    expect(traps()).toEqual([])
+    expect(attempts.getResult(db, take(true)).traps).toEqual([{ trap: 'sign error', here: 1, total: 1 }])
+    expect(traps()).toEqual([{ trap: 'sign error', count: 1 }])
   })
 })
 

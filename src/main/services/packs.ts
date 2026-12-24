@@ -42,6 +42,7 @@ interface Answer {
   pending: boolean
   seconds: number
   topic: string
+  /** The question's traps; none for "I don't know", which isn't falling for one. */
   traps: string[]
 }
 
@@ -70,7 +71,7 @@ function moduleAnswers(db: DB, moduleId: number): Answer[] {
     .prepare(
       `SELECT r.id AS responseId, COALESCE(qu.qkey, 'q' || qu.id) AS key, a.id AS attemptId, q.id AS quizId, q.kind,
               COALESCE(r.marks_awarded, 0) AS awarded, qu.marks, COALESCE(r.is_correct, 0) AS correct,
-              ${pendingMarkingSql('r', 'qu')} AS pending, r.time_spent_seconds AS seconds, qu.topic, qu.traps_json AS traps
+              ${pendingMarkingSql('r', 'qu')} AS pending, r.time_spent_seconds AS seconds, qu.topic, CASE WHEN r.unsure = 0 THEN qu.traps_json END AS traps
        FROM responses r
        JOIN attempts a ON a.id = r.attempt_id
        JOIN quizzes q ON q.id = a.quiz_id
