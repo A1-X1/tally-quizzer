@@ -242,18 +242,23 @@ export function MaterialsSection({ moduleId, archived }: { moduleId: number; arc
                           </button>
                         </form>
                       ) : (
-                        <button
-                          type="button"
-                          className="label-btn"
-                          title="Rename"
-                          onClick={() => {
-                            setEditing(m.id)
-                            setLabel(m.label)
-                          }}
-                        >
-                          {m.label}
-                          <Icon name="edit" size={13} />
-                        </button>
+                        <span className="material-name">
+                          <a className="material-open" href={href({ name: 'view', target: { kind: 'material', id: m.id }, page: null, find: null })} data-testid="material-open">
+                            {m.label}
+                          </a>
+                          <button
+                            type="button"
+                            className="icon-btn material-rename"
+                            title="Rename"
+                            aria-label={`Rename ${m.label}`}
+                            onClick={() => {
+                              setEditing(m.id)
+                              setLabel(m.label)
+                            }}
+                          >
+                            <Icon name="edit" size={13} />
+                          </button>
+                        </span>
                       )}
                     </td>
                     <td>
@@ -276,6 +281,9 @@ export function MaterialsSection({ moduleId, archived }: { moduleId: number; arc
                       )}
                     </td>
                     <td className="td-action nowrap">
+                      <a className="btn btn-ghost btn-sm" aria-label={`Open ${m.label}`} href={href({ name: 'view', target: { kind: 'material', id: m.id }, page: null, find: null })}>
+                        Open
+                      </a>
                       {m.hasCopy ? (
                         <button type="button" className="icon-btn" title="Show file" aria-label={`Show ${m.label} in folder`} onClick={() => void api('materials:show', { id: m.id }).catch((e: unknown) => toast(errorMessage(e), 'bad'))}>
                           <Icon name="folder" size={16} />

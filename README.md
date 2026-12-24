@@ -304,7 +304,7 @@ Both use your own Claude plan: in the background if Claude Code is installed and
 
 ### Viewing materials
 
-Click a material to open it in Tally. PDFs have search, zoom, thumbnails, selectable text, rotation and a full-window presentation mode. Word, PowerPoint and text files show as text. Original files stay on the computer you added them on; on a synced computer without the file, Tally shows its text.
+Click a material to open it in Tally. PDFs have search, zoom, thumbnails, selectable text, rotation and a full-window presentation mode. Word, PowerPoint and text files show as text. With sync, original files reach your other computers only if **Include study material files** is on in the sync settings; without the file, Tally shows its text.
 
 **Open the source** on a question in your results shows the page it came from beside the question. If the question doesn't name a page, Tally finds the closest one by its words, and shows no button when nothing matches clearly.
 

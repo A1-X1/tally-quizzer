@@ -1,6 +1,7 @@
 import { defineConfig } from 'electron-vite'
 import react from '@vitejs/plugin-react'
-import { resolve } from 'node:path'
+import fs from 'node:fs'
+import { join, resolve } from 'node:path'
 import type { Plugin } from 'vite'
 import { CSP } from './src/main/window-csp'
 import pkg from './package.json'
@@ -12,6 +13,35 @@ function cspMeta(): Plugin {
     apply: 'build',
     transformIndexHtml(html) {
       return html.replace('<head>', `<head>\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`)
+    }
+  }
+}
+
+/**
+ * Files PDF.js fetches while it reads a PDF: character maps, the 14 fonts a PDF may use without
+ * containing them, and image decoders. The decoders are the plain JavaScript ones, because the
+ * Content Security Policy does not allow WebAssembly. Served from the app itself, at pdfjs/.
+ */
+function pdfjsFiles(): Plugin {
+  const from = resolve(__dirname, 'node_modules/pdfjs-dist')
+  const wanted: [string, RegExp][] = [
+    ['cmaps', /./],
+    ['standard_fonts', /./],
+    ['wasm', /_nowasm_fallback\.js$|^LICENSE_(?:PDFJS_)?(?:JBIG2|OPENJPEG)$/]
+  ]
+  const files = wanted.flatMap(([dir, keep]) => fs.readdirSync(join(from, dir)).filter((f) => keep.test(f)).map((f) => `${dir}/${f}`))
+  return {
+    name: 'tally-pdfjs-files',
+    generateBundle() {
+      for (const f of files) this.emitFile({ type: 'asset', fileName: `pdfjs/${f}`, source: fs.readFileSync(join(from, f)) })
+    },
+    configureServer(server) {
+      server.middlewares.use('/pdfjs/', (req, res, next) => {
+        const f = (req.url ?? '').replace(/^\//, '').replace(/\?.*$/, '')
+        if (!files.includes(f)) return next()
+        res.setHeader('Content-Type', f.endsWith('.js') ? 'text/javascript' : 'application/octet-stream')
+        res.end(fs.readFileSync(join(from, f)))
+      })
     }
   }
 }
@@ -44,7 +74,7 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(__dirname, 'src/renderer'),
-    plugins: [react(), cspMeta()],
+    plugins: [react(), cspMeta(), pdfjsFiles()],
     build: {
       rollupOptions: { input: { index: resolve(__dirname, 'src/renderer/index.html') } },
       assetsInlineLimit: 0
