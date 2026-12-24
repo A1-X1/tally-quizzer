@@ -82,8 +82,12 @@ test('notes on a material are never lost, and stay with their own document', asy
   await page.evaluate(() => (location.hash = '#/view/material/1'))
   await ready(page)
   await startNote(page, 'crosses a membrane', 'typed, then closed')
+  const shut = page.waitForEvent('close')
   const gone = r.app.waitForEvent('close')
   await r.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].close()).catch(() => undefined)
+  await shut
+  // On a Mac, Tally stays open without a window.
+  if (process.platform === 'darwin') await r.app.evaluate(({ app }) => app.quit()).catch(() => undefined)
   await gone
   r = await launch(env, extra)
   page = r.page
@@ -133,6 +137,9 @@ test('notes on a material are never lost, and stay with their own document', asy
   await page.getByTestId('submit').click()
   await expect(page.getByTestId('result-pct')).toBeVisible()
   await call(page, 'marks:add', { materialId: 2, page: 1, text: 'Mitochondria', rects: [{ x: 0.1, y: 0.1, w: 0.1, h: 0.02 }], colour: 'green', note: '' })
+  // A question's source is looked up as it comes near the view, which on a small screen takes scrolling.
+  await page.getByTestId('explain-similar').first().scrollIntoViewIfNeeded()
+  await expect(page.getByTestId('open-source')).toHaveCount(2)
   await page.getByTestId('open-source').first().click()
   await ready(page)
   await select(page, 'Salt stays')
