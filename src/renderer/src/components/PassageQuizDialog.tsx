@@ -188,6 +188,9 @@ export function PassageQuizDialog({
                   return made.current !== null
                 }}
                 onDone={finish}
+                onStop={() => {
+                  waiting.current = null
+                }}
                 disabled={!plan}
                 testId="page-quiz-start"
               />

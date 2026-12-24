@@ -1,7 +1,7 @@
 import type { DB } from '../db/connection'
-import { OPTIONAL_COLUMNS } from '../csv/validate'
 import type { CsvIssue, ParsedQuestion, PassageQuizRequest, QuizDraftRow } from '../../shared/types'
 import { markdownImageSources } from '../../shared/assets'
+import { HINT_FOR_CLAUDE } from '../../shared/hints'
 import { GRAPH_RULE, LATEX_RULE } from '../../shared/latex'
 import { clampCount, listPages, MAX_PASSAGE_CHARS, MAX_QUIZ_COUNT, MAX_QUIZ_PAGES, passageQuizPrompt, type PageUnit } from '../../shared/passageQuizPrompt'
 import { CSV_QUOTING_RULE, FULL_COLUMNS, FULL_HEADER } from '../../shared/prompts'
@@ -146,19 +146,18 @@ export const makePrompt = (db: DB, req: PassageQuizRequest): string => planQuiz(
 // ---------------------------------------------------------------------------
 // What Claude is given
 
-/** Whether quizzes can hold hints: true once the CSV parser reads the column. */
-const HINTS = (OPTIONAL_COLUMNS as readonly string[]).includes('hint')
-const HINT_COLUMN = "- hint: a nudge for a student who is stuck: the idea to use or where to start. It must not give the answer away, name the right option or repeat its words. Every question needs one, 300 characters at most."
+const HEADER = FULL_HEADER.split(',')
+  .filter((c) => c !== 'id' && c !== 'image')
+  .join(',')
 
-const HEADER = [...FULL_HEADER.split(',').filter((c) => !['id', 'image', 'hint'].includes(c)), ...(HINTS ? ['hint'] : [])].join(',')
-
-const CSV_GUIDE = `Header (leave out columns you don't use, except question, type, correct${HINTS ? ', source and hint' : ' and source'}):
+const CSV_GUIDE = `Header (leave out columns you don't use, except question, type, correct, source and hint):
 ${HEADER}
 Columns:
 ${FULL_COLUMNS.split('\n')
-  .filter((l) => !/^- (id|image|source|hint):/.test(l))
+  .filter((l) => !/^- (id|image|source):/.test(l))
   .join('\n')}
-- source: exactly the source given with the page the question comes from. One page per question.${HINTS ? `\n${HINT_COLUMN}` : ''}
+- source: exactly the source given with the page the question comes from. One page per question.
+- ${HINT_FOR_CLAUDE}
 - written questions are allowed too: leave the options and correct empty, and fill two more columns, model_answer and mark_scheme.
 - ${CSV_QUOTING_RULE}`
 
@@ -201,9 +200,6 @@ export function quizGuide(db: DB, materialId: number, asked: number[]): Record<s
 // ---------------------------------------------------------------------------
 // Saving
 
-/** Whether a question lacks the hint it needs. What a hint may say is checked by hintProblem in shared/hints. */
-export const hintMissing = (q: Pick<ParsedQuestion, 'hint'>): boolean => !q.hint?.trim()
-
 const issueLine = (e: CsvIssue): string => `${e.row ? `CSV row ${e.row}` : 'The CSV'}${e.column ? ` (${e.column})` : ''}: ${e.message} ${e.fix}`.trim()
 const same = (s: string): string => tidyName(s).toLowerCase()
 
@@ -219,7 +215,6 @@ function questionProblems(q: ParsedQuestion, sources: string[]): string[] {
   if (q.image || markdownImageSources([q.groupStem ?? '', q.prompt, q.explanation ?? '', ...q.options.map((o) => o.text), ...(q.items ?? [])].join('\n')).length) {
     out.push(`CSV row ${q.row}: this quiz can't have pictures. Describe it in words, or use a graph or chart block.`)
   }
-  if (HINTS && hintMissing(q)) out.push(`CSV row ${q.row} (hint): this is empty. Give a nudge that doesn't give the answer away.`)
   return out
 }
 
