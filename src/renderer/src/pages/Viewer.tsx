@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PackPart, ViewerDocument, ViewerTarget } from '../../../shared/types'
 import { api, errorCode, errorMessage } from '../api'
 import { Icon } from '../components/Icon'
+import { useDocMarks } from '../components/DocMarks'
 import { PdfViewer, type Jump, type PdfProblem } from '../components/PdfViewer'
 import { TextPages } from '../components/TextPages'
 import { ErrorNote, Loading, Segmented, useToast } from '../components/ui'
@@ -79,6 +80,9 @@ export function DocumentViewer({
   const trouble = problem?.key === key ? problem.kind : null
   const onProblem = useCallback((kind: PdfProblem) => setProblem({ key, kind }), [key])
   const note = trouble ? `${PROBLEMS[trouble]}${doc?.pages.length ? ' This is the text Tally read from it.' : ' Try opening the original file in another app.'}` : doc?.note
+  const asPdf = !!doc?.pdf && !trouble
+  const materialId = target.kind === 'material' ? target.id : null
+  const { marks, ask, quiz } = useDocMarks(materialId, doc, asPdf)
   const docKey = doc ? `${key}:${doc.filename}` : key
 
   return (
@@ -119,12 +123,19 @@ export function DocumentViewer({
             </p>
           ) : null}
           {doc.pdf && !trouble ? (
-            <PdfViewer key={key} data={doc.pdf} docKey={docKey} jump={jump} compact={compact} onPage={onPage} onProblem={onProblem} />
+            <div className="viewer-with-ask">
+              <PdfViewer key={key} data={doc.pdf} docKey={docKey} jump={jump} compact={compact} materialId={materialId} marks={marks} onPage={onPage} onProblem={onProblem} />
+              {ask}
+            </div>
           ) : doc.pages.length ? (
-            <TextPages key={key} pages={doc.pages} docKey={docKey} jump={jump} compact={compact} onPage={onPage} />
+            <div className="viewer-with-ask">
+              <TextPages key={key} pages={doc.pages} docKey={docKey} jump={jump} compact={compact} materialId={materialId} marks={marks} onPage={onPage} />
+              {ask}
+            </div>
           ) : note ? null : (
             <p className="viewer-note">There is nothing to show for this document.</p>
           )}
+          {quiz}
         </>
       )}
     </div>

@@ -1,0 +1,516 @@
+/* ------------------------------------------------------------------ */
+/* Highlights and notes on materials                                   */
+/* ------------------------------------------------------------------ */
+
+:root {
+  --mark-yellow: #ffe37a;
+  --mark-green: #b3ecbd;
+  --mark-blue: #b3d9ff;
+  --mark-pink: #ffc2dc;
+}
+
+/* Behind light text: deep enough to read it, bright enough to tell apart. */
+:root[data-theme='dark'],
+.viewer-dark-pages .mark-layer {
+  --mark-yellow: #665200;
+  --mark-green: #1b5a31;
+  --mark-blue: #1c4c86;
+  --mark-pink: #7b2552;
+}
+
+/* A light page stays light in the dark theme, unless the reader asks for dark pages. */
+.viewer:not(.viewer-dark-pages) .mark-layer,
+.note,
+.mark-dot {
+  --mark-yellow: #ffe37a;
+  --mark-green: #b3ecbd;
+  --mark-blue: #b3d9ff;
+  --mark-pink: #ffc2dc;
+}
+
+.mark-yellow {
+  --mark: var(--mark-yellow);
+}
+.mark-green {
+  --mark: var(--mark-green);
+}
+.mark-blue {
+  --mark: var(--mark-blue);
+}
+.mark-pink {
+  --mark: var(--mark-pink);
+}
+
+/* On a PDF: over the picture of the page, under its text layer. */
+.mark-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  forced-color-adjust: none;
+  mix-blend-mode: multiply;
+}
+
+.viewer-dark-pages .mark-layer {
+  mix-blend-mode: screen;
+}
+
+.mark-layer i {
+  position: absolute;
+  border-radius: 2px;
+  background: var(--mark);
+}
+
+/* A line under the words says there is a note. It turns with the page. */
+.mark-layer {
+  --line-x: 0px;
+  --line-y: -2px;
+}
+.mark-layer[data-turned='90'] {
+  --line-x: 2px;
+  --line-y: 0px;
+}
+.mark-layer[data-turned='180'] {
+  --line-y: 2px;
+}
+.mark-layer[data-turned='270'] {
+  --line-x: -2px;
+  --line-y: 0px;
+}
+
+.mark-layer .is-noted i {
+  box-shadow: inset var(--line-x) var(--line-y) color-mix(in srgb, var(--mark) 45%, #14171f);
+}
+
+.viewer-dark-pages .mark-layer .is-noted i {
+  box-shadow: inset var(--line-x) var(--line-y) color-mix(in srgb, var(--mark) 45%, #fff);
+}
+
+.mark-layer .is-flashing i {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  animation: mark-flash 600ms var(--ease-out) 2;
+}
+
+@keyframes mark-flash {
+  from {
+    outline-offset: 9px;
+    outline-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark-layer .is-flashing i {
+    animation: none;
+  }
+}
+
+/* On a page of text. */
+::highlight(mark-yellow) {
+  background-color: var(--mark-yellow);
+}
+::highlight(mark-green) {
+  background-color: var(--mark-green);
+}
+::highlight(mark-blue) {
+  background-color: var(--mark-blue);
+}
+::highlight(mark-pink) {
+  background-color: var(--mark-pink);
+}
+::highlight(mark-noted) {
+  text-decoration: underline 2px color-mix(in srgb, var(--ink) 55%, transparent);
+}
+::highlight(mark-flash) {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.viewer-scroll.over-mark,
+.viewer-scroll.over-mark .textLayer :is(span, br) {
+  cursor: pointer;
+}
+
+/* ----- The menu beside selected text, and the box a highlight opens ----- */
+
+.mark-menu,
+.mark-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  border: 1px solid var(--rule-card);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+}
+
+.mark-menu {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: max-content;
+  max-width: calc(100% - 12px);
+  padding: 4px;
+  border-radius: var(--radius-m);
+  user-select: none;
+}
+
+.mark-menu-colours {
+  display: flex;
+  margin-right: 4px;
+  padding-right: 5px;
+  border-right: 1px solid var(--rule-2);
+}
+
+.mark-colour {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+}
+
+.mark-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--mark);
+  box-shadow: inset 0 0 0 1px rgb(20 23 31 / 0.28);
+  color: #14171f;
+  forced-color-adjust: none;
+}
+
+.mark-action {
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 560;
+  white-space: nowrap;
+}
+
+.mark-colour:hover,
+.mark-action:hover {
+  background: var(--bg-sunk);
+}
+
+.mark-colour:focus-visible,
+.mark-action:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.mark-card {
+  width: 320px;
+  max-width: calc(100% - 12px);
+  max-height: calc(100% - 12px);
+  overflow-y: auto;
+  padding: 10px 12px 12px;
+  border-radius: var(--radius-m);
+}
+
+.mark-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mark-editor-colours {
+  display: flex;
+  align-items: center;
+  margin-left: -5px;
+}
+
+.mark-delete {
+  width: 32px;
+  height: 32px;
+}
+
+.mark-note {
+  width: 100%;
+  min-height: 68px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+  resize: vertical;
+}
+
+.mark-note:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.mark-editor-foot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mark-sure p {
+  margin: 0 0 8px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.mark-asked {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.mark-question {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.mark-waiting {
+  margin: 2px 0 0;
+  color: var(--ink-3);
+}
+
+.mark-asked summary {
+  padding: 3px 0;
+  color: var(--ink-3);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.mark-asked .rich-table,
+.mark-asked .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.mark-undo {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100% - 20px);
+  padding: 5px 5px 5px 14px;
+  border: 1px solid var(--rule-card);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-pop);
+  font-size: 14px;
+  transform: translateX(-50%);
+}
+
+.mark-undo .btn {
+  color: var(--accent-text);
+}
+
+/* ----- The list in the side panel ----- */
+
+.viewer-side-tabs .segmented button {
+  padding: 0 9px;
+  font-size: 13px;
+}
+
+.viewer-side.is-notes {
+  width: 290px;
+}
+
+.notes {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.notes-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 12px 16px;
+}
+
+.notes-scroll:focus {
+  outline: none;
+}
+
+.notes h3 {
+  margin: 12px 0 6px;
+  font-family: var(--font-text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--ink-3);
+}
+
+.notes h3.is-current {
+  color: var(--accent-text);
+}
+
+.notes ul {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+}
+
+.note {
+  padding: 8px 8px 8px 12px;
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  box-shadow: inset 5px 0 var(--mark), 0 0 0 1px var(--rule-card);
+}
+
+.note-quote {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.note-quote:hover .note-words {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--ink-4);
+}
+
+.note-words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.note-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.note-text {
+  flex: 1;
+  min-width: 0;
+  margin: 4px 0 2px;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-edit {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  color: var(--ink-3);
+}
+
+.note .mark-editor {
+  margin-top: 6px;
+}
+
+.notes-foot {
+  flex: none;
+  padding: 10px 12px;
+  border-top: 1px solid var(--rule-card);
+}
+
+.notes-foot .btn {
+  width: 100%;
+}
+
+.notes-none {
+  padding: 18px 16px;
+  color: var(--ink-3);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.notes-none p {
+  margin: 0 0 8px;
+}
+
+.notes-none .notes-none-title {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ----- Asking Claude, beside the page ----- */
+
+.viewer-with-ask {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+
+.viewer-ask {
+  flex: none;
+  width: 340px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  border-left: 1px solid var(--rule-card);
+  background: var(--surface);
+}
+
+.is-compact .viewer-with-ask {
+  flex-direction: column;
+}
+
+.is-compact .viewer-ask {
+  width: auto;
+  max-height: 50%;
+  border-top: 1px solid var(--rule-card);
+  border-left: 0;
+}
+
+@media (max-width: 1240px) {
+  .quiz-page {
+    width: 34px;
+    padding: 0;
+  }
+  .quiz-page span {
+    display: none;
+  }
+
+  /* The page needs the room more than the panel on its other side does. */
+  .viewer-with-ask:has(> .viewer-ask) .viewer-side {
+    display: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .viewer-side.is-notes {
+    width: 250px;
+  }
+  .viewer-screen .viewer-ask {
+    width: 300px;
+  }
+}

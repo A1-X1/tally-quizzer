@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { EventBus, PDFFindController, PDFViewer as PdfJsViewer, PDFLinkService } from 'pdfjs-dist/web/pdf_viewer.mjs'
+import type { DocMark } from '../../../shared/types'
 import { api } from '../api'
 import { loadPdfjs, pdfOptions, type PDFDocumentLoadingTask, type PDFDocumentProxy } from '../lib/pdfjs'
+import { PdfMarks } from '../lib/pdfMarks'
 import { placeIn, rememberPlace, saveViewerPrefs, viewerPrefs } from '../lib/viewerMemory'
+import { MarkTools, NotesList, QuizPageButton, type MarksState, type Surface } from './DocMarks'
 import { PdfSide, type OutlineItem } from './PdfSide'
 import { Loading, useToast } from './ui'
 import { BarButton, FindBar, NO_FIND, PageControl, shortcut, useViewerKeys, ViewerIcon, type FindState } from './ViewerBar'
@@ -30,6 +33,7 @@ interface Engine {
   bus: EventBus
   links: PDFLinkService
   finder: PDFFindController
+  marks: PdfMarks
 }
 
 const PRESENT = { off: 1, changing: 2, on: 3 }
@@ -65,6 +69,8 @@ export function PdfViewer({
   jump,
   compact,
   presentable = true,
+  materialId = null,
+  marks = null,
   onPage,
   onProblem
 }: {
@@ -74,6 +80,9 @@ export function PdfViewer({
   jump: Jump
   compact: boolean
   presentable?: boolean
+  /** The material this is, with its highlights. Null for study packs, which have none. */
+  materialId?: number | null
+  marks?: MarksState | null
   onPage?: (page: number) => void
   onProblem: (problem: PdfProblem) => void
 }) {
@@ -199,7 +208,10 @@ export function PdfViewer({
       if (signal.aborted) return
       setPassword(null)
       const v = viewer
-      engine.current = { pdf, viewer: v, bus, links, finder }
+      const drawn = new PdfMarks(v, pagesBox)
+      engine.current = { pdf, viewer: v, bus, links, finder, marks: drawn }
+      for (const event of ['pagerendered', 'textlayerrendered']) bus.on(event, (ev: { pageNumber: number }) => drawn.draw(ev.pageNumber))
+      for (const event of ['scalechanging', 'rotationchanging']) bus.on(event, () => drawn.drawAll())
 
       const place = latest.current.compact ? null : placeIn(latest.current.docKey)
       let save = 0
@@ -271,6 +283,48 @@ export function PdfViewer({
     went.current = jumpN
     void goTo(latest.current.jump, null)
   }, [jumpN, ready, goTo])
+
+  // ----- Highlights -----
+  const list = marks?.list
+  useEffect(() => {
+    if (ready && list) engine.current?.marks.set(list)
+  }, [ready, list])
+  const surface = useMemo<Surface>(
+    () => ({
+      pages: () => engine.current?.marks.pages() ?? [],
+      boxes: (m) => engine.current?.marks.boxes(m) ?? [],
+      at: (x, y) => engine.current?.marks.at(x, y) ?? []
+    }),
+    []
+  )
+  const flash = useRef(0)
+  useEffect(() => () => window.clearTimeout(flash.current), [])
+  const showMark = (m: DocMark): void => {
+    const e = engine.current
+    const box = container.current
+    if (!e || !box) return
+    settling.current = null
+    if (e.viewer.currentPageNumber !== m.page) e.viewer.currentPageNumber = Math.min(e.viewer.pagesCount, m.page)
+    const scroll = (): void => {
+      const boxes = e.marks.boxes(m)
+      if (boxes.length === 0) return
+      const view = box.getBoundingClientRect()
+      box.scrollTop += boxes[0].top - view.top - view.height / 3
+      const left = Math.min(...boxes.map((b) => b.left))
+      if (left < view.left || left > view.right - 60) box.scrollLeft += left - view.left - 40
+    }
+    // One made on plain text is looked for once the page has been drawn.
+    e.marks.onFound = (found) => {
+      if (found.id === m.id) scroll()
+    }
+    scroll()
+    e.marks.flash(m)
+    window.clearTimeout(flash.current)
+    flash.current = window.setTimeout(() => {
+      e.marks.onFound = () => undefined
+      if (engine.current === e) e.marks.flash(null)
+    }, 2400)
+  }
 
   // ----- Keep "fit width" and the like true as the space changes; stay sharp across displays -----
   useEffect(() => {
@@ -467,6 +521,8 @@ export function PdfViewer({
       return true
     }
     if (mod || e.altKey || typing) return false
+    // With text selected, Shift and an arrow select more of it.
+    if (e.shiftKey && key.startsWith('Arrow') && ends()[0] !== null) return false
     settling.current = null
     if (presenting) {
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(key) && !e.shiftKey) turn(1)
@@ -559,7 +615,7 @@ export function PdfViewer({
           {!compact ? (
             <BarButton
               icon="side"
-              label={side ? 'Hide pages' : 'Show pages'}
+              label={marks ? (side ? 'Hide pages and notes' : 'Show pages and notes') : side ? 'Hide pages' : 'Show pages'}
               pressed={side}
               onClick={() => {
                 saveViewerPrefs({ side: !side })
@@ -582,6 +638,7 @@ export function PdfViewer({
             </button>
           ) : null}
           <span className="viewer-gap" />
+          {marks && !compact ? <QuizPageButton marks={marks} page={page} /> : null}
           <div className="viewer-group">
             <BarButton icon="minus" label="Zoom out" hint={shortcut('−')} onClick={() => zoomBy(-1)} disabled={zoom.scale <= MIN_ZOOM} testId="viewer-zoom-out" />
             <select
@@ -686,6 +743,7 @@ export function PdfViewer({
             onOutline={(dest) => {
               if (dest) void engine.current?.links.goToDestination(dest as never)
             }}
+            notes={marks ? <NotesList marks={marks} page={page} onShow={showMark} /> : null}
           />
         ) : side && !compact && !presenting ? (
           <div className="viewer-side" />
@@ -706,6 +764,7 @@ export function PdfViewer({
           >
             <div className="pdfViewer" ref={inner} />
           </div>
+          {ready && marks && materialId !== null ? <MarkTools marks={marks} materialId={materialId} box={container} surface={surface} off={presenting} /> : null}
           {!ready && !password ? <Loading label="Opening the document" /> : null}
           {password ? <PasswordForm wrong={password.wrong} onSubmit={password.submit} onSkip={() => onProblem('locked')} /> : null}
         </div>
