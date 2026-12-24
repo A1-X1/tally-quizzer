@@ -212,6 +212,10 @@ describe('hintProblem', () => {
     ['a wrong option ruled out', pick('Q?', ['x1', 'y1', 'z1'], 'You can rule out option C.')],
     ['pick B', pick('Q?', ['x1', 'y1'], 'Pick B.', [1])],
     ['B is correct', pick('Q?', ['x1', 'y1'], 'B is correct.', [1])],
+    ['A and C are both right', pick('Q?', ['x1', 'y1', 'z1'], 'A and C are both right.', [0, 2])],
+    ['a sum worked out to the answer', short('What is $\\binom{5}{2}$?', ['10'], '$\\frac{5 \\times 4}{2} = 10$.')],
+    ['a power worked out', short('Bits in a byte?', ['8'], 'It equals $2^3 = 8$.')],
+    ['there are 8', short('Bits in a byte?', ['8'], 'There are 8.')],
     ['only the letter', pick('Q?', ['x1', 'y1'], 'B', [1])],
     ['not B', pick('Q?', ['x1', 'y1', 'z1'], 'Not C, and not B.')],
     ["isn't B", pick('Q?', ['x1', 'y1'], "The answer isn't B.")],
@@ -253,6 +257,10 @@ describe('hintProblem', () => {
     expect(hintProblem(match('Is it the ribosome or the nucleus that makes proteins?'))).toBeNull()
     expect(hintProblem(match('The ribosome makes proteins.'))).toMatch(/gives away/)
     expect(hintProblem(match('1:A, then the rest.'))).toMatch(/gives away/)
+    // Every pair in one sentence names several of each, but isn't a comparison.
+    expect(hintProblem(match('The ribosome makes proteins and the nucleus is DNA storage.'))).toMatch(/gives away/)
+    expect(hintProblem(match('Mitochondrion → energy, ribosome → proteins.'))).toMatch(/gives away/)
+    expect(hintProblem(match('Compare the ribosome and the nucleus: which holds DNA storage and which makes proteins'))).toBeNull()
   })
 
   it('checks a written question against its model answer and marking points', () => {

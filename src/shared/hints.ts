@@ -166,6 +166,9 @@ function states(text: string, a: Answer, question: string): boolean {
     `\\b(answers?|solutions?|result|total|output|value|(?<=\\bthe )\\p{L}{3,})(?: here| of [^,.;]{1,20}?)?${is}\\s*${soft}${it}${end}`,
     `\\b(?:so|therefore|thus|hence|gives?|giving|makes|get|gets|leaves)(?: it| you| you get)?(?: is)? ${it}${end}`,
     `(?:^|[,;:] |\\b(?:so|because|that) )(?:it|this|(?:the|this) statement)(?:'s| is| are| will be| must be)? ${soft}${it}${end}`,
+    `\\bthere(?:'s| is| are) ${soft}${it}${end}`,
+    // A sum worked out to the end: 2^3=8.
+    `[\\d)][×÷/^+-]\\(?[\\d.()×÷/^+-]*=${it}${end}`,
     `(?:^|[\\s(])${it} (?:is|are) (?:the )?(?:(?:only )?(?:correct|right)(?: (?:answer|option|choice|one))?${end}|answer\\b)`
   ].map((f) => new RegExp(f, 'u'))
   return text.split(/(?<=[.!?])\s+/).some(
@@ -195,7 +198,7 @@ function optionLetter(hint: string, asked: string, labels: readonly string[]): s
   const forms = [
     { re: new RegExp(`\\b(?:options?|choices?|answers?)(?:${IS}\\s+|\\s*[:=]\\s*|\\s+)(?:options?\\s+|choices?\\s+|letters?\\s+)?${LETTER}`, 'gi'), endOnly: false },
     { re: new RegExp(`\\b(?:(?:pick|choose|select|tick|go for|not)\\s+|correct\\s*[:=]\\s*)${LETTER}`, 'gi'), endOnly: true },
-    { re: new RegExp(`(?:^|[\\s(])${LETTER}\\s+(?:is|are)\\s+(?:the\\s+)?(?:correct|right|wrong|incorrect)\\b`, 'gi'), endOnly: false }
+    { re: new RegExp(`(?:^|[\\s(])${LETTER}\\s+(?:is|are)\\s+(?:both\\s+|all\\s+|the\\s+)?(?:correct|right|wrong|incorrect)\\b`, 'gi'), endOnly: false }
   ]
   for (const { re, endOnly } of forms) {
     for (const m of text.matchAll(re)) {
@@ -221,6 +224,13 @@ function givesMatch(text: string, q: ParsedQuestion): boolean {
   for (const m of text.matchAll(/(?<![\w.])(\d+)\s*(?:[:=→]|-| goes with | matches | is )\s*(?:option )?([a-z])(?!\w)/g)) {
     if (q.matches?.[Number(m[1]) - 1] === m[2].toUpperCase()) return true
   }
+  // "The nucleus is DNA storage", "ribosome → proteins".
+  const says = (i: number): boolean => {
+    const [item, option] = [items[i], options[right(i)]]
+    if (!item || !option || item.common || option.common) return false
+    return new RegExp(`(?<![\\p{L}\\p{N}])${escape(item.text)}(?: is | are | means | matches | goes with |[=→:-] ?)(?:a |an |the )?${escape(option.text)}(?![\\p{L}\\p{N}])`, 'u').test(text)
+  }
+  if (items.some((_, i) => says(i))) return true
   // Naming one item and only its own choice pairs them; several of either is a comparison.
   return text.split(/(?<=[.!?;])\s+/).some((s) => {
     if (s.endsWith('?')) return false
