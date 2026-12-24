@@ -202,6 +202,8 @@ export interface QuizVersionInfo {
   writtenCount: number
   shortCount: number
   matchCount: number
+  /** Questions with a hint. */
+  hintCount: number
   topics: string[]
 }
 
@@ -610,7 +612,7 @@ export interface ReviewQuestion {
   /** The question's id across imports, where it comes from and the traps it sets. */
   key: string
   source: string | null
-  /** The question's hint, and whether it was used here. */
+  /** The hint if it was used here; one that wasn't is never sent. */
   hint: string | null
   hintUsed: boolean
   /** Answered "I don't know". */

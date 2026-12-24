@@ -309,7 +309,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'get_attempt',
     title: 'Get one attempt in full',
-    description: 'One finished attempt question by question: what the student answered (options chosen, typed answer and working, or matches), whether it was right, the right answer, time spent, marks for written answers, the mistakes (traps) each question is built to catch, and where it comes from.',
+    description: 'One finished attempt question by question: what the student answered (options chosen, typed answer and working, or matches), whether it was right, the right answer, time spent, marks for written answers, whether they used a hint or pressed "I do not know" (rather than answering wrong), the mistakes (traps) each question is built to catch, and where it comes from.',
     input: z.object({ attempt_id: z.number().int().positive() }),
     needs: 'progress',
     readOnly: true,
@@ -333,6 +333,8 @@ export const TOOLS: ToolDef[] = [
           right: q.isCorrect,
           marks: `${q.marksAwarded} of ${q.marks}`,
           seconds: Math.round(q.timeSpent),
+          ...(q.unsure ? { said_i_dont_know: true } : {}),
+          ...(q.hintUsed ? { used_a_hint: true } : {}),
           ...(q.group?.stem ? { shared_stem: q.group.stem } : {}),
           ...(q.type === 'written' || q.type === 'short'
             ? {

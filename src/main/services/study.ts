@@ -34,7 +34,7 @@ export function historyByKey(db: DB, moduleId: number, now: Date = new Date()): 
   const rows = db
     .prepare(
       `SELECT COALESCE(qu.qkey, 'q' || qu.id) AS key, a.id AS attemptId, a.submitted_at AS at, COALESCE(r.marks_awarded, 0) AS awarded,
-              qu.marks AS marks, COALESCE(r.is_correct, 0) AS correct
+              qu.marks AS marks, COALESCE(r.is_correct, 0) AS correct, r.hint_used AS hinted, r.unsure
        FROM responses r
        JOIN attempts a ON a.id = r.attempt_id
        JOIN quizzes q ON q.id = a.quiz_id
@@ -44,11 +44,19 @@ export function historyByKey(db: DB, moduleId: number, now: Date = new Date()): 
          AND a.submitted_at <= ?
        ORDER BY a.submitted_at, a.id`
     )
-    .all(moduleId, now.toISOString()) as { key: string; attemptId: number; at: string; awarded: number; marks: number; correct: number }[]
+    .all(moduleId, now.toISOString()) as { key: string; attemptId: number; at: string; awarded: number; marks: number; correct: number; hinted: number; unsure: number }[]
   const out = new Map<string, QuestionHistoryEntry[]>()
   for (const r of rows) {
     const list = out.get(r.key) ?? []
-    list.push({ attemptId: r.attemptId, at: r.at, awarded: Math.round(r.awarded * 10000) / 10000, marks: r.marks, isCorrect: r.correct === 1 })
+    list.push({
+      attemptId: r.attemptId,
+      at: r.at,
+      awarded: Math.round(r.awarded * 10000) / 10000,
+      marks: r.marks,
+      isCorrect: r.correct === 1,
+      ...(r.hinted === 1 ? { hinted: true } : {}),
+      ...(r.unsure === 1 ? { unsure: true } : {})
+    })
     out.set(r.key, list)
   }
   return out

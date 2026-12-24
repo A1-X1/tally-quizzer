@@ -20,6 +20,30 @@ const REASONS: Record<string, string> = {
   'pre-sync': 'Before syncing'
 }
 
+/** Whether attempts offer hints, unless the student chooses otherwise when starting one. */
+function HintsSetting() {
+  const { data, error } = useLoad(() => api('settings:getHints'), [])
+  const [picked, setPicked] = useState<boolean | null>(null)
+  const toast = useToast()
+  if (error) return <ErrorNote>{error}</ErrorNote>
+  if (data === null) return null
+  const on = picked ?? data
+  return (
+    <Toggle
+      checked={on}
+      onChange={(next) => {
+        setPicked(next)
+        api('settings:setHints', { on: next }).catch((e: unknown) => {
+          setPicked(on)
+          toast(errorMessage(e), 'bad')
+        })
+      }}
+      label="Show hints"
+      description="Adds a “Show a hint” button to questions that have a hint. Your mark stays the same, but a right answer with a hint doesn’t move the question towards Secure. You can also choose each time you start a quiz."
+    />
+  )
+}
+
 export function SettingsPage({ onDataChanged, section = null }: { onDataChanged: () => void; section?: string | null }) {
   useEffect(() => {
     if (section) document.getElementById(`settings-${section}`)?.scrollIntoView({ block: 'start' })
@@ -71,6 +95,13 @@ export function SettingsPage({ onDataChanged, section = null }: { onDataChanged:
               ]}
             />
           </div>
+        </div>
+      </section>
+
+      <section className="settings-section" aria-labelledby="s-answering" id="settings-answering">
+        <h2 id="s-answering" className="settings-h">Answering questions</h2>
+        <div className="settings-body">
+          <HintsSetting />
         </div>
       </section>
 
