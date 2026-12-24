@@ -143,6 +143,8 @@ export function mergeInto(local: DB, other: DB): MergeReport {
     for (const d of all(other, 'SELECT * FROM doc_marks')) {
       const materialId = materialMap.get(Number(d.material_id))
       if (!alive(d) || materialId === undefined) continue
+      // A question still waiting for Claude belongs to the computer it was asked on.
+      if (d.question !== null && d.answer === null && d.note === '') continue
       const mine = local.prepare('SELECT id, updated_at FROM doc_marks WHERE uid = ?').get(d.uid) as Row | undefined
       if (!mine) insert(local, 'doc_marks', d, { material_id: materialId })
       else if (String(d.updated_at) > String(mine.updated_at)) update(local, 'doc_marks', mine.id, d, { material_id: materialId })
