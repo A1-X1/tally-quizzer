@@ -6,7 +6,7 @@ import { describeAnswer } from '../../shared/answers'
 import { readQuizSettings } from './quizSettings'
 import { paceSeconds } from '../../shared/study'
 import { prefixImagePath, prefixImagePaths } from '../../shared/assets'
-import { historyByKey, paceOf, scheduleOf, trapCounts } from './study'
+import { historyByKey, paceOf, recordOf, trapCounts } from './study'
 import {
   compareLabels,
   optionLabel,
@@ -102,7 +102,15 @@ interface RawResponse {
 function mistakeOf(json: string | null): MistakeExplanation | null {
   if (!json) return null
   try {
-    return JSON.parse(json) as MistakeExplanation
+    const v = JSON.parse(json) as Partial<MistakeExplanation> | null
+    if (!v || typeof v.why !== 'string' || typeof v.correct !== 'string') return null
+    return {
+      why: v.why,
+      correct: v.correct,
+      tip: typeof v.tip === 'string' ? v.tip : '',
+      at: typeof v.at === 'string' ? v.at : '',
+      similarDraft: typeof v.similarDraft === 'string' ? v.similarDraft : null
+    }
   } catch {
     return null
   }
@@ -999,7 +1007,7 @@ export function getResult(db: DB, id: number): AttemptResult {
       source: r.source,
       mistake: mistakeOf(r.mistake_json),
       traps: jsonStrings(r.traps_json),
-      ...scheduleOf(history, r.qkey ?? `q${r.question_id}`)
+      ...recordOf(history, r.qkey ?? `q${r.question_id}`)
     }
   })
 
