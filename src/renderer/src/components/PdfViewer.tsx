@@ -293,7 +293,8 @@ export function PdfViewer({
     () => ({
       pages: () => engine.current?.marks.pages() ?? [],
       boxes: (m) => engine.current?.marks.boxes(m) ?? [],
-      at: (x, y) => engine.current?.marks.at(x, y) ?? []
+      at: (x, y) => engine.current?.marks.at(x, y) ?? [],
+      nearest: (x, y) => engine.current?.marks.nearest(x, y) ?? null
     }),
     []
   )

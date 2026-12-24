@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { MARK_COLOURS, type DocMark, type ViewerDocument } from '../../../shared/types'
-import { findQuote } from '../lib/selection'
+import { findQuote, type MarkGroup } from '../lib/selection'
 import { placeIn, rememberPlace, saveViewerPrefs, viewerPrefs } from '../lib/viewerMemory'
 import { MarkTools, NotesList, QuizPageButton, type MarksState, type Surface } from './DocMarks'
 import type { Jump } from './PdfViewer'
@@ -120,14 +120,14 @@ export function TextPages({
   }, [saved, pages])
   useEffect(() => {
     if (!saved) return
-    const paint = (name: string, on: (m: DocMark) => boolean, priority: number): void => {
+    const paint = (name: string, on: (m: MarkGroup) => boolean, priority: number): void => {
       const h = new Highlight(...saved.filter(on).flatMap((m) => (placed.has(m.id) ? (rangeOf(placed.get(m.id) as Hit) ?? []) : [])))
       // Under what was searched for.
       h.priority = priority
       CSS.highlights.set(name, h)
     }
     for (const c of MARK_COLOURS) paint(`mark-${c}`, (m) => m.colour === c, -3)
-    paint('mark-noted', (m) => !!m.note || m.question !== null, -2)
+    paint('mark-noted', (m) => !!m.note || m.asked.length > 0, -2)
     paint('mark-flash', (m) => m.id === flashing, -1)
     return () => {
       for (const n of [...MARK_COLOURS, 'noted', 'flash']) CSS.highlights.delete(`mark-${n}`)

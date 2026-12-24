@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { MAX_MARK_NOTE } from '../../../shared/marks'
 import { MARK_COLOURS, type DocMark, type DocSelection, type MarkColour, type PassageQuizRequest, type ViewerDocument } from '../../../shared/types'
 import { api, errorMessage } from '../api'
-import { runsIn, selectionParts, type PageAt } from '../lib/selection'
+import { groupMarks, runsIn, samePlace, selectionParts, type MarkGroup, type PageAt } from '../lib/selection'
 import { Icon } from './Icon'
 import { AskPanel, PassageQuizDialog } from './Passages'
 import { RichText } from './RichText'
@@ -20,7 +20,7 @@ const NAMES: Record<MarkColour, string> = { yellow: 'Yellow', green: 'Green', bl
 let lastColour: MarkColour = 'yellow'
 
 export interface MarksState {
-  list: DocMark[]
+  list: MarkGroup[]
   /** Why the list couldn't be loaded. */
   error: string | null
   reload: () => void
@@ -28,8 +28,9 @@ export interface MarksState {
   place: (page: number) => string
   /** One mark for each page; gives the first, or null if it failed. */
   add: (parts: DocSelection[], colour: MarkColour) => Promise<DocMark | null>
-  change: (id: number, change: { colour?: MarkColour; note?: string }) => Promise<boolean>
-  remove: (mark: DocMark) => Promise<boolean>
+  change: (mark: MarkGroup, change: { colour?: MarkColour; note?: string }) => Promise<boolean>
+  /** Delete a highlight with its questions, or `only` one of the questions. */
+  remove: (mark: MarkGroup, only?: DocMark) => Promise<boolean>
   /** The last mark deleted, while it can still be put back. */
   deleted: DocMark | null
   undo: () => void
@@ -37,26 +38,16 @@ export interface MarksState {
   quiz: (from: PassageQuizRequest['from'], passages: PassageQuizRequest['passages']) => void
 }
 
-const byPlace = (a: DocMark, b: DocMark): number => {
-  const top = (m: DocMark): number => (m.rects.length ? Math.min(...m.rects.map((r) => r.y)) : 0)
-  return a.page - b.page || top(a) - top(b) || a.id - b.id
-}
-
-/** The same words in the same place, so choosing another colour changes it rather than adding one. */
-function same(m: DocMark, p: DocSelection): boolean {
-  if (m.page !== p.page || m.text !== p.text || m.rects.length !== p.rects.length) return false
-  return m.rects.every((r, i) => Math.abs(r.x - p.rects[i].x) < 0.004 && Math.abs(r.y - p.rects[i].y) < 0.004)
-}
-
 const UNDO_MS = 10_000
 
 /** A material's marks, and the panel and dialog they open. Null for study packs. */
 export function useDocMarks(materialId: number | null, doc: ViewerDocument | null, asPdf: boolean): { marks: MarksState | null; ask: ReactNode; quiz: ReactNode } {
   const toast = useToast()
-  const [list, setList] = useState<DocMark[]>([])
+  const [all, setAll] = useState<DocMark[]>([])
+  const list = useMemo(() => groupMarks(all), [all])
   const [error, setError] = useState<string | null>(null)
   const [deleted, setDeleted] = useState<DocMark | null>(null)
-  const [asking, setAsking] = useState<{ n: number; selection: DocSelection; label: string } | null>(null)
+  const [asking, setAsking] = useState<{ selection: DocSelection; label: string } | null>(null)
   const [quizzing, setQuizzing] = useState<{ request: Omit<PassageQuizRequest, 'count'>; label: string } | null>(null)
 
   // Only the latest answer counts: a slow list must not undo what was done meanwhile.
@@ -67,7 +58,7 @@ export function useDocMarks(materialId: number | null, doc: ViewerDocument | nul
     api('marks:list', { materialId })
       .then((l) => {
         if (n !== asked.current) return
-        setList(l)
+        setAll(l)
         setError(null)
       })
       .catch((e: unknown) => {
@@ -76,11 +67,11 @@ export function useDocMarks(materialId: number | null, doc: ViewerDocument | nul
   }, [materialId])
   const changed = (next: (l: DocMark[]) => DocMark[]): void => {
     asked.current++
-    setList((l) => next(l).sort(byPlace))
+    setAll(next)
   }
 
   useEffect(() => {
-    setList([])
+    setAll([])
     setError(null)
     setDeleted(null)
     setAsking(null)
@@ -120,21 +111,27 @@ export function useDocMarks(materialId: number | null, doc: ViewerDocument | nul
       let first: DocMark | null = null
       try {
         for (const p of parts) {
-          const old = list.find((m) => same(m, p))
-          const m = old ? await api('marks:update', { id: old.id, colour }) : await api('marks:add', { ...p, colour, note: '' })
-          first ??= m
-          changed((l) => [...l.filter((x) => x.id !== m.id), m])
+          // The same words again: change the colour of what is there rather than adding another.
+          const old = list.find((m) => samePlace(m, p))
+          for (const id of old?.members.map((x) => x.id) ?? [null]) {
+            const m = id === null ? await api('marks:add', { ...p, colour, note: '' }) : await api('marks:update', { id, colour })
+            first ??= m
+            changed((l) => [...l.filter((x) => x.id !== m.id), m])
+          }
         }
       } catch (e) {
         toast(errorMessage(e), 'bad')
       }
       return first
     },
-    change: async (id, change) => {
+    change: async (mark, change) => {
       if (change.colour) lastColour = change.colour
       try {
-        const m = await api('marks:update', { id, ...change })
-        changed((l) => l.map((x) => (x.id === id ? m : x)))
+        // The note belongs to one mark; the colour is that of the words, and so of all of them.
+        for (const { id } of change.colour ? mark.members : [mark]) {
+          const m = await api('marks:update', { id, colour: change.colour, note: id === mark.id ? change.note : undefined })
+          changed((l) => l.map((x) => (x.id === id ? m : x)))
+        }
         return true
       } catch (e) {
         toast(errorMessage(e), 'bad')
@@ -142,12 +139,14 @@ export function useDocMarks(materialId: number | null, doc: ViewerDocument | nul
         return false
       }
     },
-    remove: async (mark) => {
+    remove: async (mark, only) => {
       try {
-        await api('marks:remove', { id: mark.id })
-        changed((l) => l.filter((x) => x.id !== mark.id))
+        for (const { id } of only ? [only] : mark.members) {
+          await api('marks:remove', { id })
+          changed((l) => l.filter((x) => x.id !== id))
+        }
         // A question to Claude can't be put back, so deleting one asks first instead.
-        setDeleted(mark.question === null ? mark : null)
+        setDeleted(mark.asked.length === 0 ? mark : null)
         return true
       } catch (e) {
         toast(errorMessage(e), 'bad')
@@ -164,15 +163,10 @@ export function useDocMarks(materialId: number | null, doc: ViewerDocument | nul
         .catch((e: unknown) => toast(errorMessage(e), 'bad'))
     },
     ask: (parts) => {
-      const [first] = parts
-      if (!first) return
-      const selection = {
-        ...first,
-        // A question can be about text that runs over a page break; it is kept where that begins.
-        text: parts.map((p) => p.text).join(' '),
-        rects: first.rects.filter((r) => r.w > 0 && r.h > 0)
-      }
-      setAsking((a) => ({ n: (a?.n ?? 0) + 1, selection, label: label(parts.map((p) => p.page)) }))
+      if (!parts[0]) return
+      // A question can be about text that runs over a page break; it is kept where that begins.
+      const selection = { ...parts[0], text: parts.map((p) => p.text).join(' ') }
+      setAsking({ selection, label: label(parts.map((p) => p.page)) })
     },
     quiz: (from, passages) => setQuizzing({ request: { materialId, from, passages }, label: label(passages.map((p) => p.page)) })
   }
@@ -180,9 +174,7 @@ export function useDocMarks(materialId: number | null, doc: ViewerDocument | nul
   return {
     marks,
     ask: asking ? (
-      <aside className="viewer-ask" aria-label="Ask Claude" data-testid="viewer-ask">
-        <AskPanel key={asking.n} selection={asking.selection} label={asking.label} onSaved={reload} onClose={() => setAsking(null)} />
-      </aside>
+      <AskPanel selection={asking.selection} label={asking.label} onSaved={reload} onRemoved={reload} onClose={() => setAsking(null)} />
     ) : null,
     quiz: quizzing ? <PassageQuizDialog request={quizzing.request} label={quizzing.label} moduleId={doc.moduleId} onClose={() => setQuizzing(null)} /> : null
   }
@@ -195,7 +187,10 @@ export function useDocMarks(materialId: number | null, doc: ViewerDocument | nul
 export interface Surface {
   pages: () => { page: number; root: Element; at: PageAt }[]
   boxes: (mark: DocMark) => DOMRect[]
+  /** The highlights at a point, the topmost first. */
   at: (x: number, y: number) => DocMark[]
+  /** The text nearest a point that isn't on any; null when it is, or there is none. */
+  nearest?: (x: number, y: number) => { node: Text; offset: number } | null
 }
 
 /** More pages than this at once is copying, not highlighting; some of them may not be drawn. */
@@ -256,13 +251,14 @@ export function MarkTools({ marks, materialId, box, surface, off = false }: { ma
   useLayoutEffect(() => {
     now.current = { surface, picked, editing, marks }
   })
-  const mark = editing ? marks.list.find((m) => m.id === editing.id) : undefined
+  const mark = editing ? marks.list.find((m) => m.members.some((x) => x.id === editing.id)) : undefined
 
   // ----- Notice selections, and clicks on highlights -----
   useEffect(() => {
     const el = box.current
     if (!el || off) return
     let down = false
+    let from: { x: number; y: number; text: { node: Text; offset: number } | null } | null = null
     let timer = 0
     let frame = 0
     /** A selection whose menu was closed with Escape. */
@@ -284,12 +280,21 @@ export function MarkTools({ marks, materialId, box, surface, off = false }: { ma
     const onDown = (e: PointerEvent): void => {
       if (inTools(e.target)) return
       down = true
+      from = e.button === 0 && el.contains(e.target as Node) ? { x: e.clientX, y: e.clientY, text: now.current.surface.nearest?.(e.clientX, e.clientY) ?? null } : null
       setPicked(null)
       setEditing(null)
     }
     const onUp = (e: PointerEvent): void => {
       if (!down) return
       down = false
+      // A drag from or to the margin: take the words beside it.
+      const s = document.getSelection()
+      if (s?.anchorNode && s.focusNode && from && e.type === 'pointerup' && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) {
+        const to = now.current.surface.nearest?.(e.clientX, e.clientY)
+        if (from.text || to) {
+          s.setBaseAndExtent(from.text?.node ?? s.anchorNode, from.text?.offset ?? s.anchorOffset, to?.node ?? s.focusNode, to?.offset ?? s.focusOffset)
+        }
+      }
       if (e.button === 0) later(10)
     }
     const onSelect = (): void => {
@@ -369,7 +374,7 @@ export function MarkTools({ marks, materialId, box, surface, off = false }: { ma
       const stage = box.current?.parentElement
       const { surface: s, picked: p, editing: ed, marks: ms } = now.current
       if (stage && menu.current && p) follow(menu.current, stage, rangeBoxes(p.range, s), 'above', true)
-      const m = ed && ms.list.find((x) => x.id === ed.id)
+      const m = ed && ms.list.find((x) => x.members.some((y) => y.id === ed.id))
       if (stage && card.current && m) follow(card.current, stage, s.boxes(m), 'below', false)
       frame = requestAnimationFrame(tick)
     }
@@ -463,14 +468,14 @@ export function MarkTools({ marks, materialId, box, surface, off = false }: { ma
 // Changing one
 
 /** Colour, note and delete. The note is saved when the box closes, however it closes. */
-function MarkEditor({ mark, marks, focus, answer = false, onClose }: { mark: DocMark; marks: MarksState; focus: boolean; answer?: boolean; onClose: () => void }) {
+function MarkEditor({ mark, marks, focus, answer = false, onClose }: { mark: MarkGroup; marks: MarksState; focus: boolean; answer?: boolean; onClose: () => void }) {
   const [note, setNote] = useState(mark.note)
   const [sure, setSure] = useState(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const saved = useRef(mark.note)
-  const last = useRef({ note, marks })
+  const last = useRef({ note, marks, mark })
   useEffect(() => {
-    last.current = { note, marks }
+    last.current = { note, marks, mark }
   })
   useEffect(() => {
     if (focus) input.current?.focus({ preventScroll: true })
@@ -481,7 +486,7 @@ function MarkEditor({ mark, marks, focus, answer = false, onClose }: { mark: Doc
     if (text === saved.current) return true
     const before = saved.current
     saved.current = text
-    if (await last.current.marks.change(mark.id, { note: text })) return true
+    if (await last.current.marks.change(last.current.mark, { note: text })) return true
     saved.current = before
     return false
   }
@@ -506,27 +511,21 @@ function MarkEditor({ mark, marks, focus, answer = false, onClose }: { mark: Doc
     <div className="mark-editor" data-testid="mark-editor">
       <div className="mark-editor-colours" role="group" aria-label="Colour">
         {MARK_COLOURS.map((c) => (
-          <button key={c} type="button" className={mark.colour === c ? 'mark-colour is-on' : 'mark-colour'} aria-pressed={mark.colour === c} aria-label={NAMES[c]} title={NAMES[c]} onClick={() => void marks.change(mark.id, { colour: c })}>
+          <button key={c} type="button" className={mark.colour === c ? 'mark-colour is-on' : 'mark-colour'} aria-pressed={mark.colour === c} aria-label={NAMES[c]} title={NAMES[c]} onClick={() => void marks.change(mark, { colour: c })}>
             <span className={`mark-dot mark-${c}`}>{mark.colour === c ? <Icon name="check" size={13} weight={2.6} /> : null}</span>
           </button>
         ))}
         <span className="viewer-gap" />
-        <button type="button" className="icon-btn mark-delete" aria-label="Delete highlight" title="Delete highlight" onClick={() => (mark.question === null ? void remove() : setSure(true))} data-testid="mark-delete">
+        <button type="button" className="icon-btn mark-delete" aria-label="Delete highlight" title="Delete highlight" onClick={() => (mark.asked.length === 0 ? void remove() : setSure(true))} data-testid="mark-delete">
           <Icon name="trash" size={16} />
         </button>
       </div>
       {sure ? (
-        <div className="mark-sure" role="alert">
-          <p>Delete this and your question to Claude? You can’t undo this.</p>
-          <div className="row-actions">
-            <button type="button" className="btn btn-danger-solid btn-sm" autoFocus onClick={() => void remove()}>
-              Delete
-            </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSure(false)}>
-              Keep
-            </button>
-          </div>
-        </div>
+        <Sure
+          text={mark.asked.length === 1 ? 'Delete this highlight and Claude’s answer? You can’t undo this.' : `Delete this highlight and Claude’s ${mark.asked.length} answers? You can’t undo this.`}
+          onDelete={() => void remove()}
+          onKeep={() => setSure(false)}
+        />
       ) : (
         <>
           <textarea
@@ -544,7 +543,7 @@ function MarkEditor({ mark, marks, focus, answer = false, onClose }: { mark: Doc
               void close()
             }}
           />
-          {answer && mark.question !== null ? <Asked mark={mark} /> : null}
+          {answer ? <Asked mark={mark} marks={marks} /> : null}
           <div className="mark-editor-foot">
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => void close()} data-testid="mark-done">
               Done
@@ -556,29 +555,53 @@ function MarkEditor({ mark, marks, focus, answer = false, onClose }: { mark: Doc
   )
 }
 
-/** What was asked about it, and what Claude said. */
-function Asked({ mark }: { mark: DocMark }) {
-  if (mark.question === null) return null
+function Sure({ text, onDelete, onKeep }: { text: string; onDelete: () => void; onKeep: () => void }) {
   return (
-    <div className="mark-asked" data-testid="mark-asked">
-      <p className="mark-question">{mark.question || 'Explain this'}</p>
-      {mark.answer === null ? (
+    <div className="mark-sure" role="alert">
+      <p>{text}</p>
+      <div className="row-actions">
+        <button type="button" className="btn btn-danger-solid btn-sm" autoFocus onClick={onDelete} data-testid="mark-sure">
+          Delete
+        </button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onKeep}>
+          Keep
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** What was asked about it, and what Claude said. */
+function Asked({ mark, marks }: { mark: MarkGroup; marks: MarksState }) {
+  const [sure, setSure] = useState<number | null>(null)
+  return mark.asked.map((m) => (
+    <div key={m.id} className="mark-asked" data-testid="mark-asked">
+      <div className="mark-question">
+        <p>{m.question}</p>
+        {mark.members.length > 1 ? (
+          <button type="button" className="icon-btn note-edit" aria-label="Delete this question and its answer" title="Delete this question" onClick={() => setSure(m.id)}>
+            <Icon name="trash" size={14} />
+          </button>
+        ) : null}
+      </div>
+      {sure === m.id ? <Sure text="Delete this question and its answer? You can’t undo this." onDelete={() => void marks.remove(mark, m)} onKeep={() => setSure(null)} /> : null}
+      {m.answer === null ? (
         <p className="mark-waiting">No answer yet.</p>
       ) : (
-        <details open={mark.answer.length < 280}>
+        <details open={m.answer.length < 280}>
           <summary>Claude’s answer</summary>
-          <RichText text={mark.answer} className="mark-answer" />
+          <RichText text={m.answer} className="mark-answer" />
         </details>
       )}
     </div>
-  )
+  ))
 }
 
 // ---------------------------------------------------------------------------
 // The list
 
 /** Every highlight in the document, grouped by page. Goes in the viewer's side panel. */
-export function NotesList({ marks, page, onShow }: { marks: MarksState; page: number; onShow: (mark: DocMark) => void }) {
+export function NotesList({ marks, page, onShow }: { marks: MarksState; page: number; onShow: (mark: MarkGroup) => void }) {
   const [editing, setEditing] = useState<number | null>(null)
   const box = useRef<HTMLDivElement>(null)
   if (marks.error) {
@@ -636,7 +659,8 @@ export function NotesList({ marks, page, onShow }: { marks: MarksState; page: nu
                         </button>
                       </div>
                     )}
-                    <Asked mark={m} />
+                    {m.members.map((x) => (x.note && x.id !== m.id ? <p key={x.id} className="note-text">{x.note}</p> : null))}
+                    <Asked mark={m} marks={marks} />
                   </li>
                 ))}
             </ul>

@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { DB } from '../../src/main/db/connection'
 import { createModule } from '../../src/main/services/modules'
 import { addMark, listMarks, markInput, removeMark, updateMark } from '../../src/main/services/marks'
-import { cleanQuote, findQuote, fromPageRect, selectionParts, toPageRects, type Box, type Run } from '../../src/renderer/src/lib/selection'
+import { cleanQuote, findQuote, fromPageRect, groupMarks, selectionParts, toPageRects, type Box, type Run } from '../../src/renderer/src/lib/selection'
 import { MAX_MARK_NOTE, MAX_MARK_QUOTE, MAX_MARK_RECTS } from '../../src/shared/marks'
-import type { MarkColour, MarkRect } from '../../src/shared/types'
+import type { DocMark, MarkColour, MarkRect } from '../../src/shared/types'
 import { freshDb } from './helpers'
 
 const page: Box = { left: 100, top: 50, width: 600, height: 800 }
@@ -149,6 +149,24 @@ describe('finding a quote again', () => {
   })
   it('keeps its place after letters that grow or shrink when compared', () => {
     expect(find('İİ ﬃ 𝑥 then this', 'then this')).toBe('then this')
+  })
+})
+
+describe('several marks on the same words', () => {
+  const rect = { x: 0.1, y: 0.5, w: 0.2, h: 0.02 }
+  const mark = (id: number, change: Partial<DocMark>): DocMark => ({
+    id, materialId: 1, page: 1, text: 'osmosis', rects: [rect], colour: 'yellow', note: '', question: null, answer: null, createdAt: `2026-01-0${id}`, updatedAt: '', ...change
+  })
+  it('show as one highlight with its questions together', () => {
+    const [g, ...rest] = groupMarks([mark(3, { question: 'And then?', answer: 'B' }), mark(2, { question: 'Why?', answer: 'A', rects: [{ ...rect, x: 0.1002 }] }), mark(4, { colour: 'pink' })])
+    expect(rest).toEqual([])
+    expect([g.id, g.colour, g.members.length, g.asked.map((m) => m.question)]).toEqual([4, 'pink', 3, ['Why?', 'And then?']])
+  })
+  it('stay apart when the words are somewhere else', () => {
+    expect(groupMarks([mark(1, {}), mark(2, { rects: [{ ...rect, y: 0.2 }] }), mark(3, { page: 2 }), mark(4, { text: 'osmosis is' })]).map((g) => g.id)).toEqual([2, 1, 4, 3])
+  })
+  it('leaves out questions still waiting for an answer, unless they have a note', () => {
+    expect(groupMarks([mark(1, { question: 'Why?' }), mark(2, { question: 'How?', note: 'mine', page: 2 })]).map((g) => g.id)).toEqual([2])
   })
 })
 

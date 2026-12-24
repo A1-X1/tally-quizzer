@@ -1,5 +1,5 @@
 import { MAX_MARK_RECTS } from '../../../shared/marks'
-import type { DocSelection, MarkRect } from '../../../shared/types'
+import type { DocMark, DocSelection, MarkRect } from '../../../shared/types'
 
 /**
  * Turning selected text into a highlight, and finding it again. Rectangles are kept as fractions
@@ -197,6 +197,45 @@ export function findQuote(text: string, quote: string, near?: number): { start: 
     return found.find(whole) ?? found[0]
   }
   return null
+}
+
+// ---------------------------------------------------------------------------
+// Several marks on the same words
+
+/** What is shown as one highlight. Each question to Claude is a mark of its own on the same words. */
+export interface MarkGroup extends DocMark {
+  /** Every mark on these words, this one included. */
+  members: DocMark[]
+  /** Those that are questions to Claude, oldest first. */
+  asked: DocMark[]
+}
+
+export function samePlace(a: DocSelection, b: DocSelection): boolean {
+  if (a.page !== b.page || a.text !== b.text || !a.rects.length !== !b.rects.length) return false
+  const [p] = a.rects
+  const [q] = b.rects
+  return !p || !q || (Math.abs(p.x - q.x) < 0.005 && Math.abs(p.y - q.y) < 0.005)
+}
+
+/** A question Claude hasn't answered yet, or never will: nothing to show. */
+const waiting = (m: DocMark): boolean => m.question !== null && m.answer === null && !m.note
+
+/** A material's marks as highlights, in reading order. The one with the note, if any, stands for the rest. */
+export function groupMarks(list: DocMark[]): MarkGroup[] {
+  const groups: DocMark[][] = []
+  for (const m of list) {
+    if (waiting(m)) continue
+    const g = groups.find((x) => samePlace(x[0], m))
+    if (g) g.push(m)
+    else groups.push([m])
+  }
+  const top = (m: DocMark): number => (m.rects.length ? Math.min(...m.rects.map((r) => r.y)) : 0)
+  return groups
+    .map((members) => {
+      const lead = members.find((m) => m.note) ?? members.find((m) => m.question === null) ?? members[0]
+      return { ...lead, members, asked: members.filter((m) => m.question !== null).sort((a, b) => a.createdAt.localeCompare(b.createdAt)) }
+    })
+    .sort((a, b) => a.page - b.page || top(a) - top(b) || a.id - b.id)
 }
 
 // ---------------------------------------------------------------------------

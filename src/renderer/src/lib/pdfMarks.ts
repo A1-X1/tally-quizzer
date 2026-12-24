@@ -1,6 +1,6 @@
 import type { PDFViewer as PdfJsViewer } from 'pdfjs-dist/web/pdf_viewer.mjs'
 import type { DocMark, MarkRect } from '../../../shared/types'
-import { fromPageRect, quoteRanges, toPageRects, type PageAt } from './selection'
+import { fromPageRect, quoteRanges, toPageRects, type MarkGroup, type PageAt } from './selection'
 
 interface PageView {
   div: HTMLElement
@@ -15,7 +15,7 @@ const sized = (rects: MarkRect[]): MarkRect[] => rects.filter((r) => r.w > 0 && 
  * between the picture of the page and its text layer: the text stays on top, to be selected.
  */
 export class PdfMarks {
-  private byPage = new Map<number, DocMark[]>()
+  private byPage = new Map<number, MarkGroup[]>()
   /** Where marks without rectangles (made on a page of plain text) turned out to be. */
   private found = new Map<number, MarkRect[]>()
   private flashing: number | null = null
@@ -31,7 +31,7 @@ export class PdfMarks {
     return this.viewer.getPageView(page - 1) as PageView | undefined
   }
 
-  set(list: DocMark[]): void {
+  set(list: MarkGroup[]): void {
     this.byPage = new Map()
     for (const m of list) this.byPage.set(m.page, [...(this.byPage.get(m.page) ?? []), m])
     this.drawAll()
@@ -59,7 +59,7 @@ export class PdfMarks {
       if (rects.length === 0) continue
       if (!known && this.found.has(m.id)) fresh.push(m)
       const el = document.createElement('div')
-      el.className = `mark mark-${m.colour}${m.note || m.question ? ' is-noted' : ''}${m.id === this.flashing ? ' is-flashing' : ''}`
+      el.className = `mark mark-${m.colour}${m.note || m.asked.length ? ' is-noted' : ''}${m.id === this.flashing ? ' is-flashing' : ''}`
       el.dataset.mark = String(m.id)
       for (const r of rects) {
         const d = fromPageRect(r, rotation)
@@ -119,6 +119,27 @@ export class PdfMarks {
       const view = this.view(page)
       return view ? [{ page, root, at: { box: div.getBoundingClientRect(), rotation: view.viewport.rotation } }] : []
     })
+  }
+
+  /**
+   * The place in the text nearest a point that is on a page but not on any words. A drag that
+   * starts or ends in the margin otherwise begins or stops in the wrong place, or selects nothing.
+   */
+  nearest(x: number, y: number): { node: Text; offset: number } | null {
+    const under = document.elementFromPoint(x, y)
+    const layer = under?.closest('.page')?.querySelector(':scope > .textLayer')
+    if (!layer || !this.root.contains(layer) || (under !== layer && !under?.matches('.endOfContent'))) return null
+    let best: { d: number; r: DOMRect } | null = null
+    for (const span of layer.querySelectorAll('span')) {
+      if (span.firstElementChild || !span.textContent?.trim()) continue
+      const r = span.getBoundingClientRect()
+      const d = Math.hypot(Math.max(r.left - x, 0, x - r.right), Math.max(r.top - y, 0, y - r.bottom))
+      if (!best || d < best.d) best = { d, r }
+    }
+    if (!best) return null
+    const within = (v: number, lo: number, hi: number): number => Math.min(hi - 0.5, Math.max(lo + 0.5, v))
+    const at = document.caretPositionFromPoint(within(x, best.r.left, best.r.right), within(y, best.r.top, best.r.bottom))
+    return at?.offsetNode instanceof Text && layer.contains(at.offsetNode) ? { node: at.offsetNode, offset: at.offset } : null
   }
 
   flash(m: DocMark | null): void {
