@@ -7,7 +7,7 @@ import { readQuizSettings, setModuleSettings, setQuizSettings } from '../../src/
 import { bankQuiz, candidates, historyByKey, startSet, studyOverview } from '../../src/main/services/study'
 import { answerRows, formatAnswers } from '../../src/main/services/exportData'
 import { listQuizzes } from '../../src/main/services/modules'
-import { BOX_DAYS, dueForReview, isMistake, sampleBank, scheduleFor, topicWeight, type BankQuestion } from '../../src/shared/study'
+import { isMistake, sampleBank, SECURE, strengthBand, strengthOf, takeWhole, topicWeight, weakestFirst, type BankQuestion } from '../../src/shared/study'
 import { prefixImagePaths } from '../../src/shared/assets'
 import type { DB } from '../../src/main/db/connection'
 import type { QuestionHistoryEntry, StartSetRequest } from '../../src/shared/types'
@@ -28,28 +28,67 @@ const t0 = Date.parse('2026-01-01T09:00:00Z')
 const at = (days: number): string => new Date(t0 + days * DAY).toISOString()
 const entry = (days: number, awarded: number, marks = 1): QuestionHistoryEntry => ({ attemptId: 1, at: at(days), awarded, marks, isCorrect: awarded >= marks })
 
-describe('spaced repetition', () => {
-  it('moves a question up a box when right, down one when partly right, to the start when wrong', () => {
-    expect(scheduleFor([], new Date(t0))).toBeNull()
-    expect(scheduleFor([entry(0, 1)], new Date(t0))).toMatchObject({ box: 1, dueAt: at(1) })
-    expect(scheduleFor([entry(0, 1), entry(1, 1)], new Date(t0))).toMatchObject({ box: 2, dueAt: at(1 + 3) })
-    expect(scheduleFor([entry(0, 1), entry(1, 1), entry(4, 0.5)], new Date(t0))).toMatchObject({ box: 1, dueAt: at(4 + 1) })
-    expect(scheduleFor([entry(0, 1), entry(1, 1), entry(4, 0)], new Date(t0))).toMatchObject({ box: 0, dueAt: at(4) })
-    const many = Array.from({ length: 12 }, (_, i) => entry(i, 1))
-    expect(scheduleFor(many, new Date(t0))!.box).toBe(BOX_DAYS.length - 1)
+describe('strength', () => {
+  const level = (...h: QuestionHistoryEntry[]): number | undefined => strengthOf(h)?.level
+
+  it('goes up a level when right, down one when partly right, to 0 when wrong', () => {
+    expect(strengthOf([])).toBeNull()
+    expect(level(entry(0, 0))).toBe(0)
+    expect(level(entry(0, 0.5))).toBe(0)
+    expect(level(entry(0, 1))).toBe(1)
+    expect(level(entry(0, 1), entry(1, 1))).toBe(2)
+    expect(level(entry(0, 1), entry(1, 1), entry(4, 0.5))).toBe(1)
+    expect(level(entry(0, 1), entry(1, 1), entry(2, 1), entry(4, 0))).toBe(0)
+    expect(level(...Array.from({ length: 12 }, (_, i) => entry(i, 1)))).toBe(SECURE)
   })
 
-  it('orders the questions due: most overdue first, then the shakier box, then by id', () => {
-    const now = new Date(t0 + 10 * DAY)
+  it('counts several answers on one day, and remembers the last failure', () => {
+    expect(level(entry(0, 1), entry(0.01, 1), entry(0.02, 1))).toBe(SECURE)
+    expect(strengthOf([entry(0, 0), entry(1, 0.5), entry(2, 1)])).toEqual({ level: 1, lastAt: at(2), lastFailedAt: at(1) })
+    expect(strengthOf([entry(0, 1)])!.lastFailedAt).toBeNull()
+    expect([null, strengthOf([entry(0, 0)]), strengthOf([entry(0, 1)]), strengthOf([entry(0, 1), entry(0, 1), entry(0, 1)])].map(strengthBand)).toEqual(['unseen', 'weak', 'learning', 'secure'])
+  })
+
+  it('puts the weakest first, then unseen, then secure', () => {
+    const right = (...days: number[]): QuestionHistoryEntry[] => days.map((d) => entry(d, 1))
     const items = [
-      { key: 'never', schedule: scheduleFor([], now) },
-      { key: 'later', schedule: scheduleFor([entry(9, 1), entry(9.5, 1)], now) }, // box 2, due day 12.5
-      { key: 'wrong-yesterday', schedule: scheduleFor([entry(9, 0)], now) }, // box 0, 1 day overdue
-      { key: 'right-long-ago', schedule: scheduleFor([entry(0, 1)], now) }, // box 1, 9 days overdue
-      { key: 'b-tie', schedule: scheduleFor([entry(8, 1)], now) }, // box 1, due day 9: 1 day overdue
-      { key: 'a-tie', schedule: scheduleFor([entry(9, 0)], now) } // box 0, 1 day overdue
+      { key: 'secure-new', strength: strengthOf(right(7, 8, 9)) },
+      { key: 'unseen-1', strength: null },
+      { key: 'learning-never-failed-new', strength: strengthOf(right(9)) },
+      { key: 'secure-old', strength: strengthOf(right(1, 2, 3)) },
+      { key: 'weak-old-failure', strength: strengthOf([entry(1, 0)]) },
+      { key: 'level-2', strength: strengthOf(right(0, 1)) },
+      { key: 'weak-new-failure', strength: strengthOf([entry(9, 0)]) },
+      { key: 'learning-never-failed-old', strength: strengthOf(right(2)) },
+      { key: 'learning-failed', strength: strengthOf([entry(1, 0), ...right(9.5)]) },
+      { key: 'unseen-2', strength: null }
     ]
-    expect(dueForReview(items).map((i) => i.key)).toEqual(['right-long-ago', 'a-tie', 'wrong-yesterday', 'b-tie'])
+    expect(weakestFirst(items).map((i) => i.key)).toEqual([
+      'weak-new-failure',
+      'weak-old-failure',
+      'learning-failed',
+      'learning-never-failed-old',
+      'learning-never-failed-new',
+      'level-2',
+      'unseen-1',
+      'unseen-2',
+      'secure-old',
+      'secure-new'
+    ])
+  })
+
+  it('keeps the order given for questions answered alike in one sitting', () => {
+    const items = ['z', 'a', 'm'].map((key) => ({ key, strength: strengthOf([entry(1, 0)]) }))
+    expect(weakestFirst(items).map((i) => i.key)).toEqual(['z', 'a', 'm'])
+  })
+
+  it('takes groups whole, where their weakest question falls and in their own order', () => {
+    const q = (id: number, group: string | null = null): { id: number; group: string | null } => ({ id, group })
+    const all = [q(1), q(2, 'g'), q(3, 'g'), q(4), q(5)]
+    const ordered = [all[2], all[4], all[0], all[1], all[3]]
+    expect(takeWhole(ordered, all, 5).map((x) => x.id)).toEqual([2, 3, 5, 1, 4])
+    expect(takeWhole(ordered, all, 1).map((x) => x.id)).toEqual([2, 3])
+    expect(takeWhole([all[4], all[2]], all, 2).map((x) => x.id)).toEqual([5, 2, 3])
   })
 
   it('a mistake is a latest answer that was wrong or partly right', () => {
@@ -248,21 +287,46 @@ describe('sets, history and export in the database', () => {
     const r = attempts.getResult(db, m)
     const a2 = r.questions.find((q) => q.key === 'a2')!
     expect(a2.history.map((x) => x.isCorrect)).toEqual([false, true])
-    expect(a2.review).toMatchObject({ box: 1, dueAt: new Date(Date.parse(at(2)) + DAY).toISOString() })
+    expect(a2.strength).toEqual({ level: 1, lastAt: at(2), lastFailedAt: at(0) })
     expect(a2.source).toBe('2023 Q2')
 
-    // Due for review: everything answered, the most overdue first.
-    const due = startSet(db, req(moduleId, { kind: 'review' }), Math.random, new Date(at(10)))
-    const dk = attempts.getSession(db, due).questions.map((q) => db.prepare('SELECT qkey FROM questions WHERE id = ?').pluck().get(q.id))
-    // a4 (right on day 0, box 1) is the most overdue, and brings a3, its group; then b2 (day 1).
-    expect(dk.slice(0, 3)).toEqual(['a4', 'a3', 'b2'])
-    expect(new Set(dk).size).toBe(6)
+    // Weakest first, straight away: all are at level 1 but a1 (level 2). b1 failed last (day 1),
+    // then a2 and a3 (day 0; a3 brings a4, its group), then b2, never failed, then a1.
+    const keysOf = (id: number): unknown[] => attempts.getSession(db, id).questions.map((q) => db.prepare('SELECT qkey FROM questions WHERE id = ?').pluck().get(q.id))
+    expect(keysOf(startSet(db, req(moduleId, { kind: 'review' })))).toEqual(['b1', 'a2', 'a3', 'a4', 'b2', 'a1'])
+    expect(keysOf(startSet(db, req(moduleId, { kind: 'review', count: 3 })))).toEqual(['b1', 'a2', 'a3', 'a4'])
 
-    const o = studyOverview(db, moduleId, new Date(at(2.5)))
+    const o = studyOverview(db, moduleId)
+    expect(o.strength).toEqual({ weak: 0, learning: 6, secure: 0, unseen: 0 })
     expect(o).toMatchObject({ questions: 6, seen: 6, mistakes: 0 })
     expect(o.sources).toContain('2024 Q1')
     expect(o.traps).toEqual([{ trap: 'off-by-one', total: 2 }])
     expect(o.trapTags).toEqual(['negation', 'off-by-one'])
+  })
+
+  it('weakest first always gives a set: unseen questions, then secure ones, within the filters', () => {
+    const { moduleId, a } = setup()
+    const review = (extra: Partial<StartSetRequest> = {}): unknown[] => {
+      const id = startSet(db, req(moduleId, { kind: 'review', practice: true, ...extra }))
+      const s = attempts.getSession(db, id)
+      expect(s.settings).toMatchObject({ practice: true, feedback: 'each', set: { kind: 'review' } })
+      expect(s.settings.set!.label).toMatch(/^Weakest first/)
+      return s.questions.map((q) => db.prepare('SELECT qkey FROM questions WHERE id = ?').pluck().get(q.id))
+    }
+    // Nothing answered yet: the questions in quiz order.
+    expect(studyOverview(db, moduleId)).toMatchObject({ seen: 0, strength: { weak: 0, learning: 0, secure: 0, unseen: 6 } })
+    expect(review()).toEqual(['a2', 'a3', 'a4', 'b1', 'b2', 'a1'])
+    // Quiz A right three times in one day: secure, and still asked, after the unseen ones.
+    for (const d of [0, 0.1, 0.2]) takeQuiz(a, [], at(d))
+    expect(studyOverview(db, moduleId)).toMatchObject({ seen: 4, strength: { weak: 0, learning: 0, secure: 4, unseen: 2 } })
+    expect(review()).toEqual(['b1', 'b2', 'a2', 'a3', 'a4', 'a1'])
+    takeQuiz(a, ['a4'], at(1))
+    expect(review({ count: 2 })).toEqual(['a3', 'a4'])
+    expect(review({ topics: ['Logic'] })).toEqual(['b2', 'a2', 'a1'])
+    expect(() => review({ topics: ['Calculus'] })).toThrow(/No questions match/)
+    expect(() => startSet(db, req(moduleId, { kind: 'review', replaceInProgress: false }))).toThrow(/unfinished|in progress|already/i)
+    const empty = createModule(db, { name: 'Empty', code: null, colour: 'teal', description: null }).id
+    expect(() => startSet(db, req(empty, { kind: 'review' }))).toThrow(/no questions here yet/)
   })
 
   it('a set from one quiz follows its settings; retrying the ones missed keeps them and says what it retries', () => {

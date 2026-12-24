@@ -262,11 +262,13 @@ export function mergeInto(local: DB, other: DB): MergeReport {
           touchedQuizzes.add(quizId)
           report.updatedAttempts++
         } else {
-          // The same attempt on both sides: keep explanations of mistakes made on the other one.
+          // The same attempt on both sides: take explanations of mistakes made, or asked for again, on the other one.
           for (const r of all(other, 'SELECT question_id, mistake_json FROM responses WHERE attempt_id = ? AND mistake_json IS NOT NULL', a.id)) {
             const qid = questionMap.get(Number(r.question_id))
             if (qid !== undefined)
-              local.prepare('UPDATE responses SET mistake_json = ? WHERE attempt_id = ? AND question_id = ? AND mistake_json IS NULL').run(r.mistake_json, existing.id, qid)
+              local
+                .prepare(`UPDATE responses SET mistake_json = ? WHERE attempt_id = ? AND question_id = ? AND (mistake_json IS NULL OR mistake_json ->> '$.at' < ? ->> '$.at')`)
+                .run(r.mistake_json, existing.id, qid, r.mistake_json)
           }
         }
         continue

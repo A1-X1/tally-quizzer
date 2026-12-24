@@ -11,8 +11,10 @@ import { GroupStem, MatchChoices, OptionMarks, SCORING_LABEL, TypeBadge } from '
 import { QuestionImage, QuizAssetsProvider, RichText } from '../components/RichText'
 import { ErrorNote, Loading, Segmented, Swatch, useLoad, useToast } from '../components/ui'
 import { Bars, Donut, HBars } from '../components/Charts'
-import { band, fmtDateTime, fmtDue, fmtDuration, fmtMarks, fmtRelativeInline, plural, signed } from '../lib/format'
+import { band, fmtDateTime, fmtDuration, fmtMarks, fmtRelativeInline, plural, signed } from '../lib/format'
 import { go, href } from '../lib/router'
+import { canExplain } from '../../../shared/mistakePrompt'
+import { strengthBand } from '../../../shared/study'
 
 type Filter = 'all' | 'wrong' | 'flagged'
 
@@ -251,6 +253,7 @@ export function ResultsPage({ id }: { id: number }) {
                 key={q.id}
                 q={q}
                 attemptId={a.id}
+                module={{ id: a.moduleId, name: a.moduleName }}
                 onUpdated={setOverride}
                 // A group's stem is shown above its first question in the list being shown.
                 showStem={!!q.group && (i === 0 || questions[i - 1].group?.key !== q.group.key)}
@@ -333,11 +336,13 @@ function AnswerSheet({ questions }: { questions: ReviewQuestion[] }) {
 function ReviewItem({
   q,
   attemptId,
+  module,
   onUpdated,
   showStem
 }: {
   q: ReviewQuestion
   attemptId: number
+  module: { id: number; name: string }
   onUpdated: (r: AttemptResult) => void
   showStem: boolean
 }) {
@@ -453,13 +458,15 @@ function ReviewItem({
         </div>
       ) : null}
       <SourceLink attemptId={attemptId} question={q} />
-      {!q.isCorrect ? <ExplainMistake attemptId={attemptId} question={q} onResult={onUpdated} /> : null}
+      {canExplain(q) ? <ExplainMistake attemptId={attemptId} module={module} question={q} onResult={onUpdated} /> : null}
       <QuestionHistory q={q} />
     </li>
   )
 }
 
-/** Every answer to this question so far (by its id, across quizzes and imports), and the next review. */
+const STRENGTH_LABEL = { weak: 'Weak', learning: 'Learning', secure: 'Secure', unseen: 'Not seen' } as const
+
+/** Every answer to this question so far (by its id, across quizzes and imports), and how well it is known. */
 function QuestionHistory({ q }: { q: ReviewQuestion }) {
   if (q.history.length === 0) return null
   const right = q.history.filter((h) => h.isCorrect).length
@@ -479,7 +486,7 @@ function QuestionHistory({ q }: { q: ReviewQuestion }) {
       </span>
       <span className="muted">
         Right {right} of {plural(q.history.length, 'time')}
-        {q.review ? ` · next review ${fmtDue(q.review.dueAt)}` : ''}
+        {q.strength ? ` · ${STRENGTH_LABEL[strengthBand(q.strength)]}` : ''}
       </span>
     </div>
   )

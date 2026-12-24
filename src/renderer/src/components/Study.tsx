@@ -6,7 +6,7 @@ import { Icon } from './Icon'
 import { plural } from '../lib/format'
 import { go } from '../lib/router'
 
-// Studying a module: its topics, what is due for review, mistakes to redo,
+// Studying a module: how well its questions are known, its topics, mistakes to redo,
 // traps that keep catching you, and practice sets drawn from all its quizzes.
 
 /** Start a set; offers to start over when one is already open. */
@@ -32,11 +32,17 @@ function useStartSet(): { start: (req: Omit<StartSetRequest, 'replaceInProgress'
   return { start, busy, error, clash }
 }
 
+/** The most questions a set can have. */
+const MAX_SET = 200
+/** How many questions Weakest first can ask, besides all of them. */
+const WEAKEST_COUNTS = [10, 20, 40]
+const DEFAULT_WEAKEST = 20
+
 const base = (moduleId: number, kind: SetKind): Omit<StartSetRequest, 'replaceInProgress'> => ({
   moduleId,
   quizId: null,
   kind,
-  count: 200,
+  count: MAX_SET,
   topics: [],
   sources: [],
   traps: [],
@@ -45,14 +51,43 @@ const base = (moduleId: number, kind: SetKind): Omit<StartSetRequest, 'replaceIn
   showPace: false
 })
 
+const BANDS = [
+  { key: 'weak', label: 'Weak', hint: 'Wrong last time, or not right yet' },
+  { key: 'learning', label: 'Learning', hint: 'Right once or twice, but not secure yet' },
+  { key: 'secure', label: 'Secure', hint: 'Right three times without a wrong answer since' },
+  { key: 'unseen', label: 'Not seen', hint: 'Not answered yet' }
+] as const
+
+/** How well the module's questions are known: a bar in four parts, with each count named below. */
+function StrengthBar({ strength }: { strength: StudyOverview['strength'] }) {
+  return (
+    <div className="strength" data-testid="strength">
+      <div className="strength-bar" aria-hidden="true">
+        {BANDS.map((b) => (strength[b.key] ? <span key={b.key} className={`strength-${b.key}`} style={{ flexGrow: strength[b.key] }} /> : null))}
+      </div>
+      <ul className="strength-key" aria-label="How well you know this module's questions">
+        {BANDS.map((b) => (
+          <li key={b.key} title={b.hint} data-testid={`strength-${b.key}`}>
+            <span className={`strength-dot strength-${b.key}`} aria-hidden="true" />
+            <span>{b.label}</span> <strong className="num">{strength[b.key]}</strong>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 export function StudySection({ module: m, onChanged }: { module: ModuleRow; onChanged: () => void }) {
   const { data, error, reload } = useLoad(() => api('modules:study', { id: m.id }), [m.id])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [setOpen, setSetOpen] = useState(false)
+  const [picked, setWeakestCount] = useState(DEFAULT_WEAKEST)
   const run = useStartSet()
   if (error) return <ErrorNote>{error}</ErrorNote>
   if (!data) return null
   const archived = !!m.archivedAt
+  // A module with fewer questions than the number picked is asked whole.
+  const weakestCount = picked < data.questions ? picked : MAX_SET
 
   return (
     <section className="section study" aria-labelledby="st-h" data-testid="study">
@@ -69,19 +104,38 @@ export function StudySection({ module: m, onChanged }: { module: ModuleRow; onCh
         <p className="muted small">Add a quiz to this module to build practice sets from it.</p>
       ) : (
         <>
+          <StrengthBar strength={data.strength} />
           <div className="study-actions">
             <div className="study-card">
-              <span className="study-num num" data-testid="due-count">{data.due}</span>
-              <span className="study-what">due for review</span>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={archived || run.busy || data.due === 0}
-                onClick={() => void run.start(base(m.id, 'review'))}
-                data-testid="start-review"
-              >
-                Review due
-              </button>
+              <span className="study-num num" data-testid="to-secure-count">{data.questions - data.strength.secure}</span>
+              <span className="study-what">not secure yet</span>
+              <div className="study-weakest">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={archived || run.busy}
+                  onClick={() => void run.start({ ...base(m.id, 'review'), count: weakestCount })}
+                  data-testid="start-review"
+                >
+                  Weakest first
+                </button>
+                {data.questions > WEAKEST_COUNTS[0] ? (
+                  <select
+                    className="input input-sm"
+                    aria-label="How many questions"
+                    value={weakestCount}
+                    onChange={(e) => setWeakestCount(Number(e.target.value))}
+                    data-testid="weakest-count"
+                  >
+                    {WEAKEST_COUNTS.filter((n) => n < data.questions).map((n) => (
+                      <option key={n} value={n}>
+                        Ask {n}
+                      </option>
+                    ))}
+                    <option value={MAX_SET}>{data.questions > MAX_SET ? `Ask ${MAX_SET}` : `Ask all ${data.questions}`}</option>
+                  </select>
+                ) : null}
+              </div>
             </div>
             <div className="study-card">
               <span className="study-num num" data-testid="mistake-count">{data.mistakes}</span>
@@ -117,7 +171,8 @@ export function StudySection({ module: m, onChanged }: { module: ModuleRow; onCh
             </div>
           ) : null}
           <p className="viz-note">
-            Review brings back each question you have answered: a day after a first right answer, then after 3, 7, 14, 30 and 60 days; a wrong answer brings it back at once.
+            Weakest first starts with the questions you get wrong, then ones you haven't seen, then ones you know. Every question is there whenever you want it. A right answer moves a
+            question up a step, and three steps make it secure; a wrong one takes it back to weak.
           </p>
 
           <div className="split">
@@ -293,9 +348,9 @@ function GenerateSetDialog({ module: m, study, onClose }: { module: ModuleRow; s
           className="input input-narrow num"
           type="number"
           min={1}
-          max={200}
+          max={MAX_SET}
           value={count}
-          onChange={(e) => setCount(Math.max(1, Math.min(200, Math.round(Number(e.target.value) || 1))))}
+          onChange={(e) => setCount(Math.max(1, Math.min(MAX_SET, Math.round(Number(e.target.value) || 1))))}
         />
       </Field>
       <Chips label="Topics (any of)" all={study.topics.filter((t) => t.questions > 0).map((t) => t.topic)} chosen={topics} onChange={setTopics} testid="set-topics" />

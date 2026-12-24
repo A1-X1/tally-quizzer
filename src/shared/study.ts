@@ -1,32 +1,35 @@
-import type { QuestionHistoryEntry, ReviewSchedule } from './types'
+import type { QuestionHistoryEntry, QuestionStrength } from './types'
 
-// Spaced repetition and practice-set sampling. Pure functions: the schedule is worked out from
-// the answers already saved, so it needs no state of its own and syncs with the attempts.
+// How well each question is known, and practice-set sampling. Pure functions: strength is worked
+// out from the answers already saved, so it needs no state of its own and syncs with the attempts.
+// Nothing is ever held back: strength only decides what comes first.
 
-/** Days to wait in each Leitner box: a wrong answer goes back to box 0, a right one moves up. */
-export const BOX_DAYS = [0, 1, 3, 7, 14, 30, 60] as const
-const DAY = 86_400_000
+/** The level at which a question counts as secure. */
+export const SECURE = 3
 
 /**
- * Replay a question's answers, oldest first. Right: up a box. Partly right: down one. Wrong (or
- * unanswered): back to box 0, due again straight away.
+ * Replay a question's answers, oldest first. Right: up a level, to 3 (secure). Partly right: down
+ * one. Wrong (or unanswered): back to 0. Several answers on one day all count.
  */
-export function scheduleFor(history: readonly QuestionHistoryEntry[], now: Date = new Date()): ReviewSchedule | null {
+export function strengthOf(history: readonly QuestionHistoryEntry[]): QuestionStrength | null {
   if (history.length === 0) return null
-  let box = 0
+  let level = 0
+  let lastFailedAt: string | null = null
   for (const h of history) {
-    if (h.isCorrect) box = Math.min(box + 1, BOX_DAYS.length - 1)
-    else if (h.awarded > 0) box = Math.max(box - 1, 0)
-    else box = 0
+    if (h.isCorrect) level = Math.min(level + 1, SECURE)
+    else {
+      level = h.awarded > 0 ? Math.max(level - 1, 0) : 0
+      lastFailedAt = h.at
+    }
   }
-  const lastAt = history[history.length - 1].at
-  const due = new Date(Date.parse(lastAt) + BOX_DAYS[box] * DAY)
-  return {
-    box,
-    lastAt,
-    dueAt: due.toISOString(),
-    overdueDays: Math.round(((now.getTime() - due.getTime()) / DAY) * 10) / 10
-  }
+  return { level: level as QuestionStrength['level'], lastAt: history[history.length - 1].at, lastFailedAt }
+}
+
+export type StrengthBand = 'weak' | 'learning' | 'secure' | 'unseen'
+
+export function strengthBand(s: QuestionStrength | null): StrengthBand {
+  if (!s) return 'unseen'
+  return s.level === 0 ? 'weak' : s.level >= SECURE ? 'secure' : 'learning'
 }
 
 /** Whether the latest answer to a question was wrong or only partly right. */
@@ -34,19 +37,49 @@ export function isMistake(history: readonly QuestionHistoryEntry[]): boolean {
   return history.length > 0 && !history[history.length - 1].isCorrect
 }
 
-export interface ReviewCandidate {
-  key: string
-  schedule: ReviewSchedule | null
+/** Newest first; never (null) last. */
+const newestFirst = (a: string | null, b: string | null): number => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a > b ? -1 : 1)
+
+/**
+ * Every question, weakest first:
+ * 1. answered but not secure: lowest level, then the most recently failed (ones never failed
+ *    last), then the longest since it was seen;
+ * 2. never answered, in the order given;
+ * 3. secure, the longest since it was seen first.
+ * Questions still equal (answered alike in one sitting) keep the order given: quiz order.
+ */
+export function weakestFirst<T extends { strength: QuestionStrength | null }>(items: readonly T[]): T[] {
+  const rank = (s: QuestionStrength | null): number => (s === null ? 1 : s.level >= SECURE ? 2 : 0)
+  return [...items].sort((a, b) => {
+    const x = a.strength
+    const y = b.strength
+    if (rank(x) !== rank(y)) return rank(x) - rank(y)
+    if (!x || !y) return 0
+    return (
+      x.level - y.level ||
+      (x.level >= SECURE ? 0 : newestFirst(x.lastFailedAt, y.lastFailedAt)) ||
+      -newestFirst(x.lastAt, y.lastAt)
+    )
+  })
 }
 
 /**
- * The questions due for review, most overdue first; among equally overdue ones, the lower box
- * (the shakier question) first. Questions never answered are not due.
+ * The first `count` questions of an ordered list, with groups whole: a group comes where its
+ * first question in `ordered` falls, with all its questions in the order of `all`. The last group
+ * can run a question or two over `count`.
  */
-export function dueForReview<T extends ReviewCandidate>(items: readonly T[]): T[] {
-  return items
-    .filter((i) => i.schedule !== null && i.schedule.overdueDays >= 0)
-    .sort((a, b) => b.schedule!.overdueDays - a.schedule!.overdueDays || a.schedule!.box - b.schedule!.box || (a.key < b.key ? -1 : 1))
+export function takeWhole<T extends { id: number; group: string | null }>(ordered: readonly T[], all: readonly T[], count: number): T[] {
+  const out: T[] = []
+  const placed = new Set<string>()
+  for (const q of ordered) {
+    if (out.length >= count) break
+    if (!q.group) out.push(q)
+    else if (!placed.has(q.group)) {
+      placed.add(q.group)
+      out.push(...all.filter((x) => x.group === q.group))
+    }
+  }
+  return out
 }
 
 export interface BankQuestion {

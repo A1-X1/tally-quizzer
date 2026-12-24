@@ -407,6 +407,7 @@ export interface AttemptSettings {
   showPace?: boolean
 }
 
+/** 'review' is the weakest questions first; the name is kept for sets saved by older versions. */
 export type SetKind = 'bank' | 'mistakes' | 'review'
 
 export interface SetInfo {
@@ -563,7 +564,7 @@ export interface AttemptListRow {
   marksAvailable: number
   percentage: number | null
   questionCount: number
-  /** 'bank': a generated set (a module bank, your mistakes or a review), with a label saying which. */
+  /** 'bank': a generated set (a module bank, your mistakes or weakest first), with a label saying which. */
   quizKind: 'quiz' | 'bank'
   setLabel: string | null
 }
@@ -585,8 +586,8 @@ export interface ReviewQuestion {
   traps: string[]
   /** Every finished answer to this question (by id), oldest first, this attempt included. */
   history: QuestionHistoryEntry[]
-  /** Spaced repetition: when it is next due. */
-  review: ReviewSchedule | null
+  /** How well it is known, from that history; null when it has none. */
+  strength: QuestionStrength | null
   /** `marks` is the option's per-option mark, when the question has them. */
   options: (SessionOption & { isCorrect: boolean; marks: number | null; feedback: string | null })[]
   selected: number[]
@@ -640,21 +641,22 @@ export interface QuestionHistoryEntry {
   isCorrect: boolean
 }
 
-export interface ReviewSchedule {
-  /** Leitner box, 0 (relearn) upwards; each box waits longer. */
-  box: number
+/** How well a question is known. Worked out from the saved answers, never stored. */
+export interface QuestionStrength {
+  /** 0: weak (the latest answers were wrong). 1 and 2: learning. 3: secure. */
+  level: 0 | 1 | 2 | 3
   lastAt: string
-  dueAt: string
-  /** Days past due (negative: not due yet). */
-  overdueDays: number
+  /** The latest answer that was wrong or only partly right. */
+  lastFailedAt: string | null
 }
 
-/** A module's study state: what is due, mistakes, topics, sources and traps. */
+/** A module's study state: how well its questions are known, mistakes, topics, sources and traps. */
 export interface StudyOverview {
   /** Questions across the module's quizzes (each once, by id), and how many you have answered. */
   questions: number
   seen: number
-  due: number
+  /** Every question, by how well it is known: the four add up to `questions`. */
+  strength: { weak: number; learning: number; secure: number; unseen: number }
   mistakes: number
   /** The module's topic list, then any other topics its quizzes use, with your score in each. */
   topics: { topic: string; questions: number; percentage: number | null }[]

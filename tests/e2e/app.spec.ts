@@ -750,7 +750,7 @@ test.describe('packaged app', () => {
     await expect(r.page.getByTestId('result-pct')).toBeVisible()
     await expect(r.page.getByTestId('result-mark')).toHaveText(/^4\s*\/\s*20$/)
     await expect(r.page.getByTestId('review-source').first()).toContainText('Practice paper Q1')
-    await expect(r.page.getByTestId('question-history').first()).toContainText('next review tomorrow')
+    await expect(r.page.getByTestId('question-history').first()).toContainText('Right 1 of 1 time · Learning')
     await expect(r.page.getByTestId('traps-fallen')).toContainText('off-by-one')
     await expect(r.page.getByTestId('pace')).toContainText('4m 48s')
     await shot('r3-03-results')
@@ -762,10 +762,12 @@ test.describe('packaged app', () => {
     expect(exported).toContain('question_id')
     expect(exported).toMatch(/study-01,1,Expressions,integer division,Practice paper Q1,single,B,B,4,4,yes/)
 
-    // The module: four mistakes, four due now (wrong answers come back at once).
+    // The module: four mistakes, all weak, and the one right answer is not secure yet.
     await r.page.locator('.crumbs').getByRole('link', { name: 'Python', exact: true }).click()
     await expect(r.page.getByTestId('mistake-count')).toHaveText('4')
-    await expect(r.page.getByTestId('due-count')).toHaveText('4')
+    await expect(r.page.getByTestId('strength-weak')).toHaveText('Weak 4')
+    await expect(r.page.getByTestId('to-secure-count')).toHaveText('5')
+    await expect(r.page.getByTestId('start-review')).toBeEnabled()
     await expect(r.page.getByTestId('study-traps')).toContainText('off-by-one')
     await shot('r3-04-module')
     await r.page.getByTestId('start-mistakes').click()

@@ -1,0 +1,135 @@
+/* ----- Results: Claude's explanation of a mistake ----- */
+.mistake {
+  margin-top: 14px;
+  max-width: 72ch;
+}
+
+.mistake-text {
+  display: grid;
+  gap: 14px;
+  padding: 14px 16px 12px;
+  margin-bottom: 12px;
+  border: 1px solid var(--rule-card);
+  border-radius: var(--radius-m);
+  background: var(--bg-quiet);
+}
+
+.mistake-part {
+  min-width: 0;
+  color: var(--ink-2);
+}
+
+.mistake-part .mini-h {
+  margin-bottom: 3px;
+}
+
+.mistake-part .rich-block {
+  overflow-x: auto;
+}
+
+.mistake-similar-where {
+  padding-top: 10px;
+  border-top: 1px solid var(--rule-2);
+  color: var(--ink-2);
+}
+
+.mistake-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.mistake-similar {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 28px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.mistake-similar input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+/* ----- Study panel: how well the module's questions are known ----- */
+.strength {
+  margin-bottom: 14px;
+}
+
+.strength-bar {
+  display: flex;
+  gap: 2px;
+  height: 10px;
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.strength-bar span {
+  flex: 1 1 0;
+  min-width: 6px;
+}
+
+.strength-weak {
+  background: var(--bad);
+}
+
+.strength-learning {
+  background: var(--flag);
+}
+
+.strength-secure {
+  background: var(--good);
+}
+
+.strength-unseen {
+  background: var(--rule-2);
+}
+
+.strength-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin: 9px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+
+.strength-key li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.strength-key strong {
+  color: var(--ink);
+}
+
+.strength-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.study-weakest {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.study-weakest .input-sm {
+  flex: 1 1 100px;
+  min-width: 0;
+  max-width: 130px;
+  padding-left: 10px;
+}
+
+.q-history .mini-h {
+  margin: 0;
+}
