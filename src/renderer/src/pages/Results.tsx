@@ -38,6 +38,7 @@ export function ResultsPage({ id }: { id: number }) {
   const vsPrev = data.previous ? pct - data.previous.percentage : null
   const isBest = data.best !== null && a.attemptNumber === data.best.attemptNumber
   const s = data.settings
+  const hintsUsed = data.questions.filter((q) => q.hintUsed).length
   const rightCount = data.questions.filter((q) => q.isCorrect).length
 
   const practise = async (): Promise<void> => {
@@ -224,11 +225,11 @@ export function ResultsPage({ id }: { id: number }) {
             <TrapsFallen traps={data.traps} />
           </section>
         ) : (
-          <AttemptDetails a={a} s={s} />
+          <AttemptDetails a={a} s={s} hintsUsed={hintsUsed} />
         )}
       </div>
 
-      {data.topics.length > 0 || data.traps.length > 0 ? <AttemptDetails a={a} s={s} section /> : null}
+      {data.topics.length > 0 || data.traps.length > 0 ? <AttemptDetails a={a} s={s} hintsUsed={hintsUsed} section /> : null}
 
       <TimeBreakdown data={data} />
 
@@ -275,7 +276,7 @@ export function ResultsPage({ id }: { id: number }) {
   )
 }
 
-function AttemptDetails({ a, s, section }: { a: AttemptResult['attempt']; s: AttemptResult['settings']; section?: boolean }) {
+function AttemptDetails({ a, s, hintsUsed, section }: { a: AttemptResult['attempt']; s: AttemptResult['settings']; hintsUsed: number; section?: boolean }) {
   return (
     <section className={section ? 'section' : 'card'} aria-labelledby="details-h">
       <h2 id="details-h" className="card-h">
@@ -313,6 +314,12 @@ function AttemptDetails({ a, s, section }: { a: AttemptResult['attempt']; s: Att
           <dt>Time limit</dt>
           <dd>{s.timeLimitMinutes ? `${s.timeLimitMinutes} min` : 'None'}</dd>
         </div>
+        {s.hints ? (
+          <div>
+            <dt>Hints</dt>
+            <dd>{hintsUsed ? `Used on ${plural(hintsUsed, 'question')}` : 'On, none used'}</dd>
+          </div>
+        ) : null}
       </dl>
     </section>
   )
@@ -320,20 +327,20 @@ function AttemptDetails({ a, s, section }: { a: AttemptResult['attempt']; s: Att
 
 /** Every question as a bubble on an answer sheet: filled right, red cross wrong. */
 function AnswerSheet({ questions }: { questions: ReviewQuestion[] }) {
-  const state = (q: ReviewQuestion): 'right' | 'part' | 'wrong' | 'pending' =>
-    q.written && !q.written.marking ? 'pending' : q.isCorrect ? 'right' : q.marksAwarded > 0 ? 'part' : 'wrong'
+  const state = (q: ReviewQuestion): 'right' | 'part' | 'wrong' | 'pending' | 'unsure' =>
+    q.unsure ? 'unsure' : q.written && !q.written.marking ? 'pending' : q.isCorrect ? 'right' : q.marksAwarded > 0 ? 'part' : 'wrong'
   const wrong = questions.filter((q) => state(q) === 'wrong').map((q) => q.displayPosition)
-  const label =
-    wrong.length === 0
-      ? 'Answer sheet: every question right'
-      : `Answer sheet: question${wrong.length === 1 ? '' : 's'} ${wrong.join(', ')} wrong`
+  const unsure = questions.filter((q) => q.unsure).map((q) => q.displayPosition)
+  const named = (list: number[]): string => `question${list.length === 1 ? '' : 's'} ${list.join(', ')}`
+  const missed = [wrong.length ? `${named(wrong)} wrong` : '', unsure.length ? `“I don’t know” for ${named(unsure)}` : ''].filter(Boolean)
+  const label = `Answer sheet: ${missed.length ? missed.join('; ') : 'every question right'}`
   return (
     <div className="answer-sheet" role="img" aria-label={label}>
       {questions.map((q) => {
         const st = state(q)
         return (
-          <span key={q.id} className={`sheet-mark sheet-${st}`} title={`Question ${q.displayPosition}`}>
-            {st === 'right' ? <Icon name="check" size={14} weight={2.8} /> : st === 'wrong' ? <Icon name="cross" size={13} weight={2.8} /> : st === 'pending' ? <Icon name="edit" size={12} weight={2.4} /> : null}
+          <span key={q.id} className={`sheet-mark sheet-${st}`} title={`Question ${q.displayPosition}${q.unsure ? ': I don’t know' : ''}`}>
+            {st === 'right' ? <Icon name="check" size={14} weight={2.8} /> : st === 'wrong' ? <Icon name="cross" size={13} weight={2.8} /> : st === 'pending' ? <Icon name="edit" size={12} weight={2.4} /> : st === 'unsure' ? '?' : null}
           </span>
         )
       })}
@@ -362,9 +369,10 @@ function ReviewItem({
         <span className="question-n question-n-sm num">{String(q.displayPosition).padStart(2, '0')}</span>
         <span className={`verdict verdict-${verdict}`}>
           <Icon name={unmarked ? 'edit' : q.isCorrect ? 'check' : 'cross'} size={14} weight={2.6} />
-          {unmarked ? 'Needs marking' : q.isCorrect ? 'Correct' : !q.answered ? 'Not answered' : q.marksAwarded > 0 ? 'Partly right' : 'Wrong'}
+          {unmarked ? 'Needs marking' : q.unsure ? 'I don’t know' : q.isCorrect ? 'Correct' : !q.answered ? 'Not answered' : q.marksAwarded > 0 ? 'Partly right' : 'Wrong'}
         </span>
         <TypeBadge type={q.type} />
+        {q.hintUsed ? <span className="tag tag-hint" data-testid="hint-used">Hint used</span> : null}
         {q.topic ? <span className="tag">{q.topic}</span> : null}
         {q.type === 'multi' || q.type === 'match' ? <span className="tag">{SCORING_LABEL[q.scoring]}</span> : null}
         {q.group ? (
@@ -457,6 +465,15 @@ function ReviewItem({
       </ul>
       ) : null}
       {q.options.some((o) => o.marks !== null) ? <TickSummary q={q} /> : null}
+      {q.hintUsed && q.hint ? (
+        <div className="review-expl">
+          <span className="mini-h">Hint you used</span>
+          <p>
+            <RichText text={q.hint} />
+          </p>
+          {q.isCorrect ? <p className="small">Right with a hint keeps the full mark, but doesn’t move the question towards Secure.</p> : null}
+        </div>
+      ) : null}
       {q.explanation ? (
         <div className="review-expl">
           <span className="mini-h">Why</span>
@@ -485,10 +502,10 @@ function QuestionHistory({ q }: { q: ReviewQuestion }) {
         {q.history.map((h, i) => (
           <span
             key={i}
-            className={`sheet-mark sheet-${h.isCorrect ? 'right' : h.awarded > 0 ? 'part' : 'wrong'}`}
-            title={`${fmtRelativeInline(h.at)}: ${fmtMarks(h.awarded)}/${fmtMarks(h.marks)}`}
+            className={`sheet-mark sheet-${h.isCorrect ? 'right' : h.unsure ? 'unsure' : h.awarded > 0 ? 'part' : 'wrong'}`}
+            title={`${fmtRelativeInline(h.at)}: ${fmtMarks(h.awarded)}/${fmtMarks(h.marks)}${h.unsure ? ', I don’t know' : ''}${h.hinted ? ', with a hint' : ''}`}
           >
-            {h.isCorrect ? <Icon name="check" size={12} weight={2.8} /> : h.awarded > 0 ? null : <Icon name="cross" size={11} weight={2.8} />}
+            {h.isCorrect ? <Icon name="check" size={12} weight={2.8} /> : h.unsure ? '?' : h.awarded > 0 ? null : <Icon name="cross" size={11} weight={2.8} />}
           </span>
         ))}
       </span>
@@ -753,7 +770,7 @@ function TimeBreakdown({ data }: { data: AttemptResult }) {
                 <>
                   <span className="chart-tip-score num">{fmtDuration(q.timeSpent)}</span>
                   <span className="chart-tip-title">
-                    Question {q.displayPosition} · {q.isCorrect ? 'right' : q.answered ? 'wrong' : 'not answered'}
+                    Question {q.displayPosition} · {q.isCorrect ? 'right' : q.unsure ? '“I don’t know”' : q.answered ? 'wrong' : 'not answered'}
                   </span>
                   <span className="chart-tip-meta">
                     {q.topic ?? 'No topic'}

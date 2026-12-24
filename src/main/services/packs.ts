@@ -317,6 +317,8 @@ interface RawDetail {
   working: string | null
   marking_json: string | null
   time_spent_seconds: number
+  unsure: number
+  hint_used: number
 }
 
 interface OptionRow {
@@ -339,7 +341,7 @@ function describer(db: DB): (m: Mistake, history: Answer[]) => Record<string, un
   const detail = db.prepare(
     `SELECT r.question_id, qu.prompt, qu.type, qu.marks, qu.explanation, qu.source, qu.image, qu.group_stem, qu.group_key, qu.quiz_version_id,
             qu.model_answer, qu.mark_scheme_json, qu.answers_json, qu.answer_rules, qu.items_json, qu.match_json AS q_match,
-            r.selected_option_ids_json, r.match_json, r.written_answer, r.working, r.marking_json, r.time_spent_seconds
+            r.selected_option_ids_json, r.match_json, r.written_answer, r.working, r.marking_json, r.time_spent_seconds, r.unsure, r.hint_used
      FROM responses r JOIN questions qu ON qu.id = r.question_id WHERE r.id = ?`
   )
   const optionsOf = db.prepare('SELECT id, label, text, is_correct, feedback FROM options WHERE question_id = ?')
@@ -351,7 +353,9 @@ function describer(db: DB): (m: Mistake, history: Answer[]) => Record<string, un
 
   const given = (r: RawDetail, a: Answer): Record<string, unknown> => {
     const out: Record<string, unknown> = {}
-    if (r.type === 'written' || r.type === 'short') {
+    if (r.unsure === 1) {
+      out.answer = `Said "I don't know", so there is no wrong answer to diagnose: explain the idea from scratch.`
+    } else if (r.type === 'written' || r.type === 'short') {
       out.answer = clip(r.written_answer, 2500) || '(left blank)'
       if (r.working?.trim()) out.working = clip(r.working, 2000)
       const scheme = parse<MarkPoint[]>(r.mark_scheme_json, [])
@@ -380,6 +384,7 @@ function describer(db: DB): (m: Mistake, history: Answer[]) => Record<string, un
       const feedback = picked.filter((o) => o.feedback).map((o) => `${o.label}: ${clip(o.feedback, 300)}`)
       if (feedback.length) out.feedback_on_choice = feedback
     }
+    if (r.hint_used === 1) out.used_a_hint = true
     out.marks = `${round2(a.awarded)} of ${a.marks}`
     if (r.time_spent_seconds > 0) out.seconds = Math.round(r.time_spent_seconds)
     return out
