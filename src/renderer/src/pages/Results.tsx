@@ -42,10 +42,12 @@ export function ResultsPage({ id }: { id: number }) {
 
   const practise = async (): Promise<void> => {
     setBusy(true)
+    // A retry stands on its own: it is not another round of the cram session it came from.
+    const { cram: _cram, ...again } = s
     try {
       const session = await api('attempts:start', {
         quizId: a.quizId,
-        settings: { ...s, timeLimitMinutes: null },
+        settings: { ...again, timeLimitMinutes: null },
         practiceFromAttemptId: a.id,
         replaceInProgress: false
       })
@@ -173,6 +175,11 @@ export function ResultsPage({ id }: { id: number }) {
               <button type="button" className="btn btn-primary" onClick={practise} disabled={busy}>
                 Retry the {data.wrongCount === 1 ? 'one' : data.wrongCount} you got wrong
               </button>
+            ) : null}
+            {s.cram ? (
+              <a className="btn btn-secondary" href={href({ name: 'cram', attemptId: a.id })} data-testid="back-to-cram">
+                Back to your cram session
+              </a>
             ) : null}
             {a.quizKind === 'bank' ? (
               <a className={data.wrongCount > 0 ? 'btn btn-secondary' : 'btn btn-primary'} href={href({ name: 'module', id: a.moduleId })}>

@@ -77,6 +77,7 @@ export function ModulePage({ id }: { id: number }) {
           <button type="button" className="btn btn-secondary" onClick={() => setEditing(true)}>
             Edit module
           </button>
+          <CramButton moduleId={m.id} topics={m.settings.topics} disabled={!!m.archivedAt || m.quizCount === 0} />
           {!m.archivedAt ? (
             <a className="btn btn-primary" href={href({ name: 'upload', moduleId: m.id })}>
               New quiz
@@ -170,8 +171,6 @@ export function ModulePage({ id }: { id: number }) {
       </section>
 
       <TopicMap moduleId={m.id} archived={!!m.archivedAt} />
-
-      <CramButton moduleId={m.id} topics={m.settings.topics} disabled={!!m.archivedAt || m.quizCount === 0} />
 
       <StudySection module={m} onChanged={reload} />
 
