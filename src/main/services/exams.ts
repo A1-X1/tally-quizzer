@@ -73,6 +73,9 @@ export function setExam(db: DB, moduleId: number, date: string | null, now: Date
     if (!isDate(date)) throw new UserError('Choose a date for the exam.')
     if (daysLeft(date, now) < 0) throw new UserError('This date has passed. Choose today or a later date.')
   }
-  setModuleSettings(db, moduleId, { ...readModuleSettings(db, moduleId), examDate: date, examSetAt: now.toISOString() })
+  const old = readModuleSettings(db, moduleId)
+  // Syncing keeps the later change, so this one must come after one made by a clock that is ahead.
+  const last = Date.parse(old.examSetAt ?? '')
+  setModuleSettings(db, moduleId, { ...old, examDate: date, examSetAt: new Date(last > now.getTime() ? last + 1 : now).toISOString() })
   return countdown(db, moduleId, now)
 }

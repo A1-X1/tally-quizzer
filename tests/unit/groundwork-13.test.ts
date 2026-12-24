@@ -1,10 +1,11 @@
+import path from 'node:path'
 import Database from 'better-sqlite3'
 import { describe, expect, it } from 'vitest'
 import { MIGRATIONS } from '../../src/main/db/schema'
 import { isDate, readModuleSettings, setModuleSettings } from '../../src/main/services/quizSettings'
 import { setExam } from '../../src/main/services/exams'
 import { mergeInto } from '../../src/main/sync/merge'
-import type { DB } from '../../src/main/db/connection'
+import { openDatabase, type DB } from '../../src/main/db/connection'
 import { freshDb, seedQuiz } from './helpers'
 
 const at = '2026-12-01T10:00:00.000Z'
@@ -83,6 +84,43 @@ describe('exam dates when combining two computers', () => {
     expect(readModuleSettings(a.db, moduleId).examDate).toBeNull()
     mergeInto(b.db, a.db)
     expect(readModuleSettings(b.db, other).examDate).toBeNull()
+  })
+})
+
+describe('changes made on a computer whose clock is behind', () => {
+  it('an exam date changed after the last one still counts as later', () => {
+    const a = freshDb()
+    const { moduleId } = seedQuiz(a.db)
+    setExam(a.db, moduleId, '2027-01-15', new Date('2026-12-01T10:05:00Z'))
+    const b = freshDb()
+    mergeInto(b.db, a.db)
+    const other = b.db.prepare('SELECT id FROM modules').pluck().get() as number
+    setExam(b.db, other, '2027-01-20', new Date('2026-12-01T10:00:00Z'))
+    mergeInto(a.db, b.db)
+    expect(readModuleSettings(a.db, moduleId).examDate).toBe('2027-01-20')
+  })
+})
+
+describe('a question answered on one computer and noted on the other before the answer came', () => {
+  it('keeps the answer and the newer note, whichever way they are combined', () => {
+    const answers = (db: DB): unknown[] => db.prepare('SELECT note, answer FROM doc_marks').all()
+    for (const order of ['asker first', 'other first']) {
+      const a = freshDb()
+      const m = material(a.db, seedQuiz(a.db).moduleId)
+      mark(a.db, m, 'asked', '')
+      a.db.prepare(`UPDATE doc_marks SET question = 'Why?'`).run()
+      // Taking a whole synced copy brings the waiting question along.
+      const file = path.join(a.dir, 'copy.sqlite')
+      a.db.exec(`VACUUM INTO '${file}'`)
+      const b = openDatabase(file)
+      a.db.prepare(`UPDATE doc_marks SET answer = 'Because.', updated_at = '2026-12-02T00:00:00.000Z'`).run()
+      b.prepare(`UPDATE doc_marks SET note = 'mine', updated_at = '2026-12-03T00:00:00.000Z'`).run()
+      const [one, two] = order === 'asker first' ? [a.db, b] : [b, a.db]
+      mergeInto(one, two)
+      mergeInto(two, one)
+      expect(answers(one), order).toEqual([{ note: 'mine', answer: 'Because.' }])
+      expect(answers(two), order).toEqual([{ note: 'mine', answer: 'Because.' }])
+    }
   })
 })
 

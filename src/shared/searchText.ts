@@ -49,6 +49,8 @@ const SYMBOLS: Record<string, string> = {
   ldots: '…', dots: '…', cdots: '…', vdots: '…', ddots: '…', mid: '|', vert: '|', lvert: '|', rvert: '|', Vert: '‖', lVert: '‖', rVert: '‖',
   langle: '⟨', rangle: '⟩', lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉', prime: '′', hbar: 'ℏ', ell: 'ℓ', angle: '∠'
 }
+// Not from Object: "constructor" is a word like any other.
+Object.setPrototypeOf(SYMBOLS, null)
 /** Commands that only change how things look or are spaced. */
 const SILENT = new Set(
   'left right middle big Big bigg Bigg bigl bigr Bigl Bigr displaystyle textstyle scriptstyle limits nolimits boxed text textbf textit textrm mathrm mathbf mathit mathsf mathtt mathcal mathbb mathfrak mathscr boldsymbol bm operatorname mbox hbox bar hat vec tilde dot ddot overline underline widehat widetilde overrightarrow mathop mathrel mathbin not ce frac dfrac tfrac'.split(' ')

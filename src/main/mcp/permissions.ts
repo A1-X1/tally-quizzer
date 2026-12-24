@@ -94,12 +94,14 @@ const uidOf = (db: DB, materialId: number): string | undefined =>
 
 export function allowPages(db: DB, materialId: number, pages: number[], now: Date = new Date()): void {
   const material = uidOf(db, materialId)
-  if (material) set(db, PAGES_KEY, JSON.stringify([...allowedPages(db, now), { material, pages, at: now.getTime() }].slice(-50)))
+  if (!material) return
+  set(db, PAGES_KEY, JSON.stringify([...allowedPages(db, now), { material, pages, at: now.getTime() }].slice(-50)))
 }
 
 export function mayReadPages(db: DB, materialId: number, pages: number[], now: Date = new Date()): boolean {
   if (readPermissions(db).materials) return true
   const material = uidOf(db, materialId)
+  if (!material) return false
   const ok = new Set(allowedPages(db, now).flatMap((x) => (x.material === material ? x.pages : [])))
   return pages.every((p) => ok.has(p))
 }
