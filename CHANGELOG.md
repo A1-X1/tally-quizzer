@@ -4,6 +4,8 @@ Each version's section becomes its release notes, which Tally shows under **What
 
 ## 1.10.0
 
+**Sync between computers?** Update them all: 1.9.0 can't open data from this version.
+
 **Cram mode.** Press **Cram** on a module and choose 15, 30, 45 or 60 minutes, or no limit. Short rounds ask your weakest questions first and show each answer straight away. Questions you miss come back until you get them right.
 
 **Highlights and notes.** Select text in a course material, pick a colour and add a note. They're saved in Tally, not in your file, and sync between your computers.

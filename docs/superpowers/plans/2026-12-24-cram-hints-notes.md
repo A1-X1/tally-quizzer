@@ -60,9 +60,9 @@
 
 Rules: rounds of 8 questions. Round 1: weakest first. Later rounds: this session's questions whose latest answer was not right come first, then the next weakest not yet asked in this session. A session ends when time is up or nothing is left to ask. Groups stay whole. Each round is a practice attempt in the module's bank quiz with `settings.cram` set, `feedback: 'each'`.
 
-- [ ] Failing tests: `round 1 asks the 8 weakest`; `a missed question comes back next round, a right one doesn't`; `a question missed then right is in fixed, not stillWeak`; `stopping early leaves the questions never answered out of the round and out of the record`; `a round written while time ran out still counts, and more is false`; `an unfinished round is offered as inProgressAttemptId`; `topics limit every round`; `groups stay whole`
-- [ ] Implement, all green, then UI: choices dialog, clock counting the session down, between-rounds page, end page with fixed, still weak, "Another round" and a study pack link
-- [ ] Commit
+- [x] Failing tests: `round 1 asks the 8 weakest`; `a missed question comes back next round, a right one doesn't`; `a question missed then right is in fixed, not stillWeak`; `stopping early leaves the questions never answered out of the round and out of the record`; `a round written while time ran out still counts, and more is false`; `an unfinished round is offered as inProgressAttemptId`; `topics limit every round`; `groups stay whole`
+- [x] Implement, all green, then UI: choices dialog, clock counting the session down, between-rounds page, end page with fixed, still weak, "Another round" and a study pack link
+- [x] Commit
 
 ### Task 2: Hints and "I don't know" while answering
 
@@ -70,9 +70,9 @@ Rules: rounds of 8 questions. Round 1: weakest first. Later rounds: this session
 
 **Interfaces:** Produces `useHint(db, attemptId, questionId): string`, `setUnsure(db, attemptId, questionId, unsure: boolean): void`, `hintsOn(db): boolean`, `setHintsOn(db, on: boolean): void`. `createAttempt` fills `settings.hints` from `hintsOn` when it is undefined, so sets and cram rounds follow the setting.
 
-- [ ] Failing tests: `hints are off by default and the session never contains hint text`; `useHint refuses when the attempt doesn't offer hints`; `a right answer with a hint keeps the mark and the level`; `a wrong answer with a hint still goes to weak`; `"I don't know" clears the answer, scores 0 and is recorded`; `answering after "I don't know" clears it`; `a revealed question can't change`; `the mistake brief says the student didn't know`
-- [ ] Implement, green, then UI: button and shortcut, hint button only when offered, Settings switch "Show hints" (off), choice at the start of an attempt, results labels
-- [ ] Commit
+- [x] Failing tests: `hints are off by default and the session never contains hint text`; `useHint refuses when the attempt doesn't offer hints`; `a right answer with a hint keeps the mark and the level`; `a wrong answer with a hint still goes to weak`; `"I don't know" clears the answer, scores 0 and is recorded`; `answering after "I don't know" clears it`; `a revealed question can't change`; `the mistake brief says the student didn't know`
+- [x] Implement, green, then UI: button and shortcut, hint button only when offered, Settings switch "Show hints" (off), choice at the start of an attempt, results labels
+- [x] Commit
 
 ### Task 3: Hints in quizzes
 
@@ -80,9 +80,9 @@ Rules: rounds of 8 questions. Round 1: weakest first. Later rounds: this session
 
 **Interfaces:** Produces `hintProblem(q: ParsedQuestion): string | null` (null when fine): 300 characters at most, and must not contain the correct option's text, an accepted answer or "option B".
 
-- [ ] Failing tests: `the hint column is read, saved and written back by questionsToCsv`; `a CSV without it imports as before with the same ids`; `create_quiz without a hint is sent back, naming the questions`; `a hint that states the answer is sent back`; `a one-letter or one-digit answer doesn't cause false alarms`; `an imported CSV with a poor hint warns but imports`
-- [ ] Implement, green. `create_quiz` requires a hint per question; CSV drafts from Claude likewise; imports never do
-- [ ] Commit
+- [x] Failing tests: `the hint column is read, saved and written back by questionsToCsv`; `a CSV without it imports as before with the same ids`; `create_quiz without a hint is sent back, naming the questions`; `a hint that states the answer is sent back`; `a one-letter or one-digit answer doesn't cause false alarms`; `an imported CSV with a poor hint warns but imports`
+- [x] Implement, green. `create_quiz` requires a hint per question; CSV drafts from Claude likewise; imports never do
+- [x] Commit
 
 ### Task 4: Quick search
 
@@ -90,9 +90,9 @@ Rules: rounds of 8 questions. Round 1: weakest first. Later rounds: this session
 
 **Interfaces:** Produces `search(db, text: string, limit = 40): SearchHit[]`.
 
-- [ ] Failing tests: `every word must match, in any order and any case`; `titles rank above question text`; `only the latest version's questions`; `archived things rank last and say so`; `% and _ are plain characters`; `notes and pack titles are found`; `a question hit never shows the answer`
-- [ ] Implement, green, then UI: Ctrl/Cmd+K, arrows, Enter, Esc, focus returned, nothing during a quiz
-- [ ] Commit
+- [x] Failing tests: `every word must match, in any order and any case`; `titles rank above question text`; `only the latest version's questions`; `archived things rank last and say so`; `% and _ are plain characters`; `notes and pack titles are found`; `a question hit never shows the answer`
+- [x] Implement, green, then UI: Ctrl/Cmd+K, arrows, Enter, Esc, focus returned, nothing during a quiz
+- [x] Commit
 
 ### Task 5: Topic map and exam countdown
 
@@ -100,9 +100,9 @@ Rules: rounds of 8 questions. Round 1: weakest first. Later rounds: this session
 
 **Interfaces:** Produces `topicMap(db, moduleId): TopicTile[]`, `countdown(db, moduleId, now?: Date): ExamCountdown | null`, `listExams(db, now?: Date): ExamCountdown[]`, `daysLeft(date: string, now: Date): number`.
 
-- [ ] Failing tests: `tiles count each question once by id and merge topic spellings`; `weakest tile first, unseen after`; `daysLeft is 0 all day on the day, 1 the evening before, and right across a clock change`; `time to go uses the median time of the module's own answers`; `no estimate under 5 timed answers`; `passed exams leave the list after the day`
-- [ ] Implement, green, then UI. A tile starts a "Weakest first" set on that topic. Colour is never the only signal
-- [ ] Commit
+- [x] Failing tests: `tiles count each question once by id and merge topic spellings`; `weakest tile first, unseen after`; `daysLeft is 0 all day on the day, 1 the evening before, and right across a clock change`; `time to go uses the median time of the module's own answers`; `no estimate under 5 timed answers`; `passed exams leave the list after the day`
+- [x] Implement, green, then UI. A tile starts a "Weakest first" set on that topic. Colour is never the only signal
+- [x] Commit
 
 ### Task 6: Highlights and notes
 
@@ -110,9 +110,9 @@ Rules: rounds of 8 questions. Round 1: weakest first. Later rounds: this session
 
 **Interfaces:** Produces `listMarks`, `addMark`, `updateMark`, `removeMark` (services/marks.ts, same shapes as the `marks:*` channels) and `toPageRects(clientRects, pageBox, rotation): MarkRect[]`, `fromPageRect(rect, rotation): MarkRect` (lib/selection.ts). Consumes the stubs `AskPanel` and `PassageQuizDialog` (components/Passages.tsx): the selection menu offers Highlight colours, Note, Ask Claude and Quiz me; the toolbar offers "Quiz this page"; the notes list offers "Make a quiz from highlights". Materials only, not study packs.
 
-- [ ] Failing tests: `rects survive a round trip at 0, 90, 180 and 270 degrees`; `rects on one line join`; `a selection over two pages makes one mark per page`; `editing changes updated_at`; `a bad colour, page or rect is refused`; `quote and note lengths are limited`
-- [ ] Implement, green, then UI; check on a real PDF at 60%, 200% and rotated
-- [ ] Commit
+- [x] Failing tests: `rects survive a round trip at 0, 90, 180 and 270 degrees`; `rects on one line join`; `a selection over two pages makes one mark per page`; `editing changes updated_at`; `a bad colour, page or rect is refused`; `quote and note lengths are limited`
+- [x] Implement, green, then UI; check on a real PDF at 60%, 200% and rotated
+- [x] Commit
 
 ### Task 7: Ask Claude about a passage
 
@@ -120,9 +120,9 @@ Rules: rounds of 8 questions. Round 1: weakest first. Later rounds: this session
 
 **Interfaces:** Asking creates a `doc_marks` row with `question` set and `answer` null; `get_passage {mark_id}` returns the quote, question and that page's text; `save_passage_answer {mark_id, answer}` fills it in. A failed or stopped ask removes its empty mark.
 
-- [ ] Failing tests: `the answer is saved on the mark through the real MCP server`; `a stopped ask leaves no empty mark`; `plain-text maths is sent back`; `an answered mark can't be overwritten by a stray call`; `text in the page that gives orders is passed as content, with a warning`
-- [ ] Implement, green, then UI: Explain in one press, own question, follow-up, copy, delete
-- [ ] Commit
+- [x] Failing tests: `the answer is saved on the mark through the real MCP server`; `a stopped ask leaves no empty mark`; `plain-text maths is sent back`; `an answered mark can't be overwritten by a stray call`; `text in the page that gives orders is passed as content, with a warning`
+- [x] Implement, green, then UI: Explain in one press, own question, follow-up, copy, delete
+- [x] Commit
 
 ### Task 8: Quiz me on this page
 
@@ -130,14 +130,14 @@ Rules: rounds of 8 questions. Round 1: weakest first. Later rounds: this session
 
 **Interfaces:** Produces `makePrompt(db, req: PassageQuizRequest): string`. Each question's `source` is `<material label>, page N` (or `slide N`) so "Open the source" works.
 
-- [ ] Failing tests: `the draft lands in the material's module, linked to the material`; `every source names a page that was asked for`; `a page with no text says so before Claude starts`; `highlights over several pages are all sent`; `count is kept between 1 and 20`; `questions need hints`
-- [ ] Implement, green, then UI with a count and a link to the draft
-- [ ] Commit
+- [x] Failing tests: `the draft lands in the material's module, linked to the material`; `every source names a page that was asked for`; `a page with no text says so before Claude starts`; `highlights over several pages are all sent`; `count is kept between 1 and 20`; `questions need hints`
+- [x] Implement, green, then UI with a count and a link to the draft
+- [x] Commit
 
 ### Task 9: Join, review, release (lead, with fresh reviewers)
 
-- [ ] Merge each branch, resolve conflicts, full unit suite after each
-- [ ] End-to-end test over all nine features on the packaged app; the whole existing e2e suite
-- [ ] Independent reviewers on the joined branch, one per area; fix what they prove, each with a failing test first
-- [ ] Help, README, CHANGELOG (under 3000 characters), version 1.10.0
-- [ ] Scan for keys, databases, personal data and attribution; merge to main, push, release, confirm the files
+- [x] Merge each branch, resolve conflicts, full unit suite after each
+- [x] End-to-end test over all nine features on the packaged app; the whole existing e2e suite
+- [x] Independent reviewers on the joined branch, one per area; fix what they prove, each with a failing test first
+- [x] Help, README, CHANGELOG (under 3000 characters), version 1.10.0
+- [x] Scan for keys, databases, personal data and attribution; merge to main, push, release, confirm the files
