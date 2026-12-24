@@ -2,6 +2,7 @@ import type {
   ViewerTarget,
   ViewerDocument,
   SourceLocation,
+  PackPreview,
   PackScope,
   PackQuizChoice,
   StudyPack,
@@ -176,6 +177,7 @@ export interface IpcContract {
   'viewer:save': [ViewerTarget, { path: string } | null]
   'viewer:source': [{ attemptId: number; questionId: number }, SourceLocation | null]
   'packs:choices': [{ moduleId: number }, PackQuizChoice[]]
+  'packs:preview': [PackScope, PackPreview]
   'packs:list': [{ moduleId: number }, StudyPackRow[]]
   'packs:get': [{ id: number }, StudyPack]
   'packs:prompt': [PackScope, { prompt: string }]
@@ -315,6 +317,7 @@ export const CHANNELS = [
   'viewer:save',
   'viewer:source',
   'packs:choices',
+  'packs:preview',
   'packs:list',
   'packs:get',
   'packs:prompt',

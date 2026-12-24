@@ -1187,7 +1187,18 @@ export interface PackQuizChoice {
   latest: number | null
   /** Questions whose latest answer was wrong or partly wrong. */
   mistakes: number
+  /** The topics answered; '' for questions with no topic. */
   topics: string[]
+}
+
+/** What a choice of quizzes covers, for the count shown while choosing. */
+export interface PackPreview {
+  /** Questions answered wrong or partly wrong. */
+  mistakes: number
+  /** Questions answered and marked. */
+  questions: number
+  /** Questions with a written answer still waiting for marks, which are left out. */
+  unmarked: number
 }
 
 // ---------------------------------------------------------------------------

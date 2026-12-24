@@ -4,7 +4,7 @@ import { afterOpen, closeDb, getTheme, tryOpenConfigured } from './context'
 import { registerIpc } from './ipc'
 import { sync } from './sync/service'
 import { THEME_EVENT } from '../shared/api'
-import { blockedRequests, createMainWindow, hardenSession, registerSchemes, serveRenderer } from './window'
+import { blockedRequests, closePrintWindows, createMainWindow, hardenSession, registerSchemes, serveRenderer } from './window'
 
 // Tests (and power users) can isolate Tally's settings directory.
 if (process.env.TALLY_USER_DATA) app.setPath('userData', path.resolve(process.env.TALLY_USER_DATA))
@@ -37,16 +37,21 @@ if (!app.requestSingleInstanceLock()) {
     nativeTheme.themeSource = state.kind === 'ready' ? getTheme() : 'system'
     if (state.kind === 'ready') void afterOpen().then(() => sync.start())
 
-    mainWindow = createMainWindow()
+    const openMain = (): void => {
+      mainWindow = createMainWindow()
+      mainWindow.on('closed', () => {
+        mainWindow = null
+        closePrintWindows()
+      })
+    }
+    openMain()
     nativeTheme.on('updated', () => {
       for (const w of BrowserWindow.getAllWindows()) w.webContents.send(THEME_EVENT, nativeTheme.shouldUseDarkColors)
     })
-    mainWindow.on('closed', () => {
-      mainWindow = null
-    })
 
+    // A hidden window laying out a PDF doesn't count as an open window.
     app.on('activate', () => {
-      if (BrowserWindow.getAllWindows().length === 0) mainWindow = createMainWindow()
+      if (!mainWindow) openMain()
     })
   })
 

@@ -76,7 +76,8 @@ describe('MCP server protocol', () => {
       'list_modules', 'list_quizzes', 'get_quiz', 'search', 'get_attempts', 'get_attempt', 'weak_topics',
       'missed_questions', 'list_materials', 'read_material', 'create_quiz', 'get_quiz_csv_guide', 'create_quiz_from_csv',
       'add_material', 'create_module',
-      'unmarked_answers', 'save_marking'
+      'unmarked_answers', 'save_marking',
+      'study_pack_brief', 'save_study_pack'
     ])
     expect(tools.every((t) => t.inputSchema.type === 'object')).toBe(true)
     expect(tools.find((t) => t.name === 'create_quiz')?.annotations.readOnlyHint).toBe(false)

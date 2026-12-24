@@ -160,6 +160,47 @@ export function applyTitleBarTheme(win: BrowserWindow, dark: boolean): void {
   }
 }
 
+/** What every window that shows the app may do: nothing beyond the preload bridge. */
+const webPreferences = (): Electron.WebPreferences => ({
+  preload: path.join(__dirname, '../preload/index.js'),
+  contextIsolation: true,
+  sandbox: true,
+  nodeIntegration: false,
+  nodeIntegrationInWorker: false,
+  webSecurity: true,
+  allowRunningInsecureContent: false,
+  spellcheck: false,
+  devTools: !app.isPackaged || process.env.TALLY_DEVTOOLS === '1'
+})
+
+const appUrl = (): string => devServer() ?? `${APP_ORIGIN}/index.html`
+
+/** Hidden windows laying out a PDF. They are never "the app's window". */
+const printWindows = new Set<BrowserWindow>()
+
+/** A hidden window showing one screen of the app, to print to PDF. The caller destroys it. */
+export function createPrintWindow(hash: string): BrowserWindow {
+  const win = new BrowserWindow({
+    show: false,
+    width: 1280,
+    height: 900,
+    skipTaskbar: true,
+    focusable: false,
+    backgroundColor: '#ffffff',
+    webPreferences: { ...webPreferences(), backgroundThrottling: false }
+  })
+  printWindows.add(win)
+  win.on('closed', () => printWindows.delete(win))
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  void win.loadURL(`${appUrl()}${hash}`).catch(() => undefined)
+  return win
+}
+
+/** Stop any PDF in progress, so a hidden window never keeps the app running. */
+export function closePrintWindows(): void {
+  for (const w of printWindows) if (!w.isDestroyed()) w.destroy()
+}
+
 export function createMainWindow(): BrowserWindow {
   const state = loadState()
   const dark = nativeTheme.shouldUseDarkColors
@@ -180,17 +221,7 @@ export function createMainWindow(): BrowserWindow {
       ? { trafficLightPosition: { x: 20, y: 20 } }
       : { titleBarOverlay: { color: c.bg, symbolColor: c.ink, height: TITLE_BAR_HEIGHT } }),
     ...(process.platform === 'linux' ? { icon: path.join(__dirname, '../../resources/icon.png') } : {}),
-    webPreferences: {
-      preload: path.join(__dirname, '../preload/index.js'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      nodeIntegrationInWorker: false,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      spellcheck: false,
-      devTools: !app.isPackaged || process.env.TALLY_DEVTOOLS === '1'
-    }
+    webPreferences: webPreferences()
   })
   if (state.maximized) win.maximize()
 
@@ -206,8 +237,6 @@ export function createMainWindow(): BrowserWindow {
     return { action: 'deny' }
   })
 
-  const dev = devServer()
-  if (dev) void win.loadURL(dev)
-  else void win.loadURL(`${APP_ORIGIN}/index.html`)
+  void win.loadURL(appUrl())
   return win
 }

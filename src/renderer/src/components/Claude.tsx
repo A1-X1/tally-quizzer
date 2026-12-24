@@ -1053,6 +1053,7 @@ export function ClaudeTask({
   disabled,
   small = false,
   testId,
+  startOn,
 }: {
   label: string;
   /** Shown while Claude Code works: "Claude is making your study pack…". */
@@ -1069,6 +1070,8 @@ export function ClaudeTask({
   disabled?: boolean;
   small?: boolean;
   testId?: string;
+  /** Start from elsewhere (a dialog's own button): the task starts each time this grows, and has no button of its own. */
+  startOn?: number;
 }) {
   const [state, setState] = useState<MarkState>("idle");
   const [dialog, setDialog] = useState<"desktop" | "connect" | null>(null);
@@ -1127,9 +1130,16 @@ export function ClaudeTask({
     }
   };
 
+  const started = useRef(startOn ?? 0);
+  useEffect(() => {
+    if (startOn === undefined || startOn <= started.current) return;
+    started.current = startOn;
+    if (state === "idle") void start();
+  });
+
   return (
     <>
-      {state === "idle" ? (
+      {state === "idle" ? startOn !== undefined ? null : (
         <ClaudeButton onClick={() => void start()} testId={testId} small={small} disabled={disabled}>
           {label}
         </ClaudeButton>
