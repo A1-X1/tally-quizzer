@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PDFDocumentProxy, RenderTask } from '../lib/pdfjs'
 import { Icon } from './Icon'
 import { Segmented } from './ui'
@@ -14,14 +14,15 @@ const THUMB_WIDTH = 132
 /** Thumbnails kept once drawn; beyond this the ones out of view are dropped. */
 const MAX_DRAWN = 60
 
-/** The panel beside a PDF: a small picture of each page, and the document's outline if it has one. */
+/** The panel beside a PDF: a small picture of each page, its outline if it has one, and its highlights. */
 export function PdfSide({
   pdf,
   page,
   rotation,
   outline,
   onPage,
-  onOutline
+  onOutline,
+  notes = null
 }: {
   pdf: PDFDocumentProxy
   page: number
@@ -29,11 +30,13 @@ export function PdfSide({
   outline: OutlineItem[] | null
   onPage: (n: number) => void
   onOutline: (dest: OutlineItem['dest']) => void
+  /** The list of highlights, for documents that can have them. */
+  notes?: ReactNode
 }) {
-  const [tab, setTab] = useState<'pages' | 'outline'>('pages')
+  const [tab, setTab] = useState<'pages' | 'outline' | 'notes'>('pages')
   return (
-    <aside className="viewer-side" aria-label="Pages and outline" data-testid="viewer-side">
-      {outline ? (
+    <aside className={notes && tab === 'notes' ? 'viewer-side is-notes' : 'viewer-side'} aria-label={notes ? 'Pages, outline and notes' : 'Pages and outline'} data-testid="viewer-side">
+      {outline || notes ? (
         <div className="viewer-side-tabs">
           <Segmented
             label="Side panel"
@@ -41,7 +44,8 @@ export function PdfSide({
             onChange={setTab}
             options={[
               { value: 'pages', label: 'Pages' },
-              { value: 'outline', label: 'Outline' }
+              ...(outline ? [{ value: 'outline' as const, label: 'Outline' }] : []),
+              ...(notes ? [{ value: 'notes' as const, label: 'Notes' }] : [])
             ]}
           />
         </div>
@@ -50,6 +54,8 @@ export function PdfSide({
         <nav className="viewer-outline" aria-label="Outline">
           <OutlineList items={outline} depth={0} onOpen={onOutline} />
         </nav>
+      ) : notes && tab === 'notes' ? (
+        notes
       ) : (
         <Thumbnails pdf={pdf} page={page} rotation={rotation} onPage={onPage} />
       )}
