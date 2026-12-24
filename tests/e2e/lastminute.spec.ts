@@ -1,18 +1,13 @@
 import { expect, test } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { blockedRequests, close, launch, newEnv, setupDefault, stubOpenDialog } from './harness'
+import { blockedRequests, close, fakeClaude, launch, newEnv, setupDefault, stubOpenDialog } from './harness'
 
 // The night before an exam: read and mark a lecture, ask about it, have a quiz made from it, find
 // things with search, cram with "I don't know" and hints, and see what is left. A stand-in plays Claude.
 test('last-minute revision: notes, questions to Claude, a page quiz, search, cram, hints, topic map and exam date', async () => {
   const env = newEnv()
-  const fake = path.resolve(__dirname, '..', 'fake-claude-code.mjs')
-  let cli = fake
-  if (process.platform === 'win32') {
-    cli = path.join(env.root, 'claude.cmd')
-    fs.writeFileSync(cli, `@node "${fake}" %*\r\n`)
-  }
+  const cli = fakeClaude(env)
   const r = await launch(env, { TALLY_CLAUDE_CLI: cli })
   const { page } = r
   page.setDefaultTimeout(8000)

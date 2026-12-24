@@ -10,7 +10,7 @@ import {
   dataDirOf,
   EXAMPLE_ANSWERS,
   executablePath,
-  launch,
+  fakeClaude, launch,
   newEnv,
   SAMPLE,
   setupDefault,
@@ -925,12 +925,7 @@ test.describe('packaged app', () => {
   test('written questions: Mark with Claude marks in the background through Claude Code', async () => {
     const env = newEnv()
     // A stand-in for the claude command that marks through Tally's own MCP server.
-    const fake = path.resolve(__dirname, '..', 'fake-claude-code.mjs')
-    let cli = fake
-    if (process.platform === 'win32') {
-      cli = path.join(env.root, 'claude.cmd')
-      fs.writeFileSync(cli, `@node "${fake}" %*\r\n`)
-    }
+    const cli = fakeClaude(env)
     const r = await launch(env, { TALLY_CLAUDE_CLI: cli })
     await setupDefault(r.page)
     await createModule(r.page, 'Biology')
@@ -956,12 +951,7 @@ test.describe('packaged app', () => {
 
   test('short answers with working: a right answer gets full marks, wrong working gets method marks from Claude', async () => {
     const env = newEnv()
-    const fake = path.resolve(__dirname, '..', 'fake-claude-code.mjs')
-    let cli = fake
-    if (process.platform === 'win32') {
-      cli = path.join(env.root, 'claude.cmd')
-      fs.writeFileSync(cli, `@node "${fake}" %*\r\n`)
-    }
+    const cli = fakeClaude(env)
     const r = await launch(env, { TALLY_CLAUDE_CLI: cli })
     await setupDefault(r.page)
     await createModule(r.page, 'Maths')

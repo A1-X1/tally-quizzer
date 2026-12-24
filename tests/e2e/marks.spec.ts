@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import fs from 'node:fs'
 import path from 'node:path'
-import { close, dataDirOf, launch, newEnv, setupDefault, stubOpenDialog, type Running } from './harness'
+import { close, dataDirOf, fakeClaude, launch, newEnv, setupDefault, stubOpenDialog, type Running } from './harness'
 import type { DocMark } from '../../src/shared/types'
 
 const PAGE = '.page[data-page-number="1"] .textLayer'
@@ -66,7 +66,7 @@ async function addPdf(r: Running, dir: string, name: string, text: string): Prom
 
 test('notes on a material are never lost, and stay with their own document', async () => {
   const env = newEnv()
-  const cli = path.resolve(__dirname, '..', 'fake-claude-code.mjs')
+  const cli = fakeClaude(env)
   const extra = { TALLY_CLAUDE_CLI: cli, FAKE_CLAUDE_DELAY: '3000' }
   let r = await launch(env, extra)
   let { page } = r

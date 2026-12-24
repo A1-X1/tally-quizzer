@@ -64,6 +64,15 @@ export async function launch(env: Env, extra: Record<string, string> = {}): Prom
   return { app, page, consoleErrors }
 }
 
+/** The stand-in for the claude command. Windows can't run a script itself, so there it gets a .cmd. */
+export function fakeClaude(env: Env): string {
+  const fake = path.resolve(__dirname, '..', 'fake-claude-code.mjs')
+  if (process.platform !== 'win32') return fake
+  const cmd = path.join(env.root, 'claude.cmd')
+  fs.writeFileSync(cmd, `@node "${fake}" %*\r\n`)
+  return cmd
+}
+
 /** Replace the next native open dialog with a fixed answer. */
 export async function stubOpenDialog(app: ElectronApplication, filePath: string | null): Promise<void> {
   await app.evaluate(({ dialog }, p) => {
