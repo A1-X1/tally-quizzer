@@ -10,7 +10,7 @@ import { go } from '../lib/router'
 // traps that keep catching you, and practice sets drawn from all its quizzes.
 
 /** Start a set; offers to start over when one is already open. */
-function useStartSet(): { start: (req: Omit<StartSetRequest, 'replaceInProgress'>, replace?: boolean) => Promise<void>; busy: boolean; error: string | null; clash: (() => void) | null } {
+export function useStartSet(): { start: (req: Omit<StartSetRequest, 'replaceInProgress'>, replace?: boolean) => Promise<void>; busy: boolean; error: string | null; clash: (() => void) | null } {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [clash, setClash] = useState<(() => void) | null>(null)
@@ -36,9 +36,9 @@ function useStartSet(): { start: (req: Omit<StartSetRequest, 'replaceInProgress'
 const MAX_SET = 200
 /** How many questions Weakest first can ask, besides all of them. */
 const WEAKEST_COUNTS = [10, 20, 40]
-const DEFAULT_WEAKEST = 20
+export const DEFAULT_WEAKEST = 20
 
-const base = (moduleId: number, kind: SetKind): Omit<StartSetRequest, 'replaceInProgress'> => ({
+export const base = (moduleId: number, kind: SetKind): Omit<StartSetRequest, 'replaceInProgress'> => ({
   moduleId,
   quizId: null,
   kind,
@@ -51,7 +51,7 @@ const base = (moduleId: number, kind: SetKind): Omit<StartSetRequest, 'replaceIn
   showPace: false
 })
 
-const BANDS = [
+export const BANDS = [
   { key: 'weak', label: 'Weak', hint: 'Wrong last time, or not right yet' },
   { key: 'learning', label: 'Learning', hint: 'Right once or twice, but not secure yet' },
   { key: 'secure', label: 'Secure', hint: 'Right three times without a wrong answer since' },
