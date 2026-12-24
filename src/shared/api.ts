@@ -211,7 +211,8 @@ export interface IpcContract {
   'passages:ask': [DocSelection & { question: string }, DocMark]
   'passages:askPrompt': [DocSelection & { question: string }, { mark: DocMark; prompt: string }]
   'passages:quiz': [PassageQuizRequest, QuizDraftRow]
-  'passages:quizPrompt': [PassageQuizRequest, { prompt: string }]
+  /** Also what the dialog shows before starting: `title` ("Lecture 3, page 12") and whether text was `cut`. */
+  'passages:quizPrompt': [PassageQuizRequest, { prompt: string; title: string; material: string; cut: boolean }]
   'mistakes:prompt': [{ attemptId: number; questionId: number; similar: boolean }, { prompt: string }]
   'mistakes:explain': [{ attemptId: number; questionId: number; similar: boolean }, AttemptResult]
   'drafts:list': [{ moduleId: number | null }, QuizDraftRow[]]

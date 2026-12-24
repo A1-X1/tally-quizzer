@@ -5,6 +5,7 @@ import { requireDb } from '../context'
 import { writePermissions } from '../mcp/permissions'
 import { ask, startAsk } from '../services/passages'
 import { handle } from './handle'
+import { registerPassageQuizIpc } from './passageQuiz'
 
 const fraction = z.number().min(0).max(1)
 // The service says what is wrong with text that is too long; these limits only stop nonsense.
@@ -27,4 +28,5 @@ export function registerPassagesIpc(): void {
     )
   )
   handle('passages:askPrompt', askRequest, (req) => startAsk(requireDb().db, req))
+  registerPassageQuizIpc()
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { ANSWER_MAX, passageBrief, saveAnswer } from '../services/passages'
+import { PASSAGE_QUIZ_TOOL_DEFS } from './passageQuizTools'
 import type { ToolDef } from './toolTypes'
 
 const mark_id = z.number().int().positive()
@@ -30,5 +31,6 @@ export const PASSAGE_TOOL_DEFS: ToolDef[] = [
       saveAnswer(db, a.mark_id as number, String(a.answer))
       return { saved: true, next_step: 'Tell the student the answer is beside the page in Tally.' }
     }
-  }
+  },
+  ...PASSAGE_QUIZ_TOOL_DEFS
 ]
