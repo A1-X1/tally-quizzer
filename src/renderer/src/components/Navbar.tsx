@@ -3,8 +3,10 @@ import type { ModuleRow } from '../../../shared/types'
 import { api } from '../api'
 import { href, type Route } from '../lib/router'
 import { Icon, TallyMark, type IconName } from './Icon'
+import { openSearch, SEARCH_KEYS } from './SearchPalette'
 import { Swatch } from './ui'
 import { SyncSidebar } from './Sync'
+import { ViewerIcon } from './ViewerBar'
 
 const ITEMS: { label: string; icon: IconName; route: Route; match: Route['name'][] }[] = [
   { label: 'Dashboard', icon: 'grid', route: { name: 'dashboard' }, match: ['dashboard', 'result'] },
@@ -43,6 +45,11 @@ export function Navbar({ route }: { route: Route }) {
         </a>
       </div>
       <nav className="sidebar-nav" aria-label="Main">
+        <button type="button" className="sidebar-item sidebar-search" onClick={openSearch} aria-haspopup="dialog" data-testid="open-search">
+          <ViewerIcon name="find" size={18} />
+          Search
+          <kbd>{SEARCH_KEYS()}</kbd>
+        </button>
         <ul className="sidebar-items">
           {ITEMS.map((item) => {
             const current = item.match.includes(route.name) || (item.label === 'Modules' && route.name === 'module' && !modules.some((m) => m.id === currentModule))
