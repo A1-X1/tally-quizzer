@@ -407,6 +407,7 @@ export interface AttemptSettings {
   showPace?: boolean
 }
 
+/** 'review' is the weakest questions first; the name is kept for sets saved by older versions. */
 export type SetKind = 'bank' | 'mistakes' | 'review'
 
 export interface SetInfo {
@@ -563,7 +564,7 @@ export interface AttemptListRow {
   marksAvailable: number
   percentage: number | null
   questionCount: number
-  /** 'bank': a generated set (a module bank, your mistakes or a review), with a label saying which. */
+  /** 'bank': a generated set (a module bank, your mistakes or weakest first), with a label saying which. */
   quizKind: 'quiz' | 'bank'
   setLabel: string | null
 }
@@ -580,11 +581,13 @@ export interface ReviewQuestion {
   /** The question's id across imports, where it comes from and the traps it sets. */
   key: string
   source: string | null
+  /** Claude's explanation of this mistake, when there is one. */
+  mistake: MistakeExplanation | null
   traps: string[]
   /** Every finished answer to this question (by id), oldest first, this attempt included. */
   history: QuestionHistoryEntry[]
-  /** Spaced repetition: when it is next due. */
-  review: ReviewSchedule | null
+  /** How well it is known, from that history; null when it has none. */
+  strength: QuestionStrength | null
   /** `marks` is the option's per-option mark, when the question has them. */
   options: (SessionOption & { isCorrect: boolean; marks: number | null; feedback: string | null })[]
   selected: number[]
@@ -638,21 +641,22 @@ export interface QuestionHistoryEntry {
   isCorrect: boolean
 }
 
-export interface ReviewSchedule {
-  /** Leitner box, 0 (relearn) upwards; each box waits longer. */
-  box: number
+/** How well a question is known. Worked out from the saved answers, never stored. */
+export interface QuestionStrength {
+  /** 0: weak (the latest answers were wrong). 1 and 2: learning. 3: secure. */
+  level: 0 | 1 | 2 | 3
   lastAt: string
-  dueAt: string
-  /** Days past due (negative: not due yet). */
-  overdueDays: number
+  /** The latest answer that was wrong or only partly right. */
+  lastFailedAt: string | null
 }
 
-/** A module's study state: what is due, mistakes, topics, sources and traps. */
+/** A module's study state: how well its questions are known, mistakes, topics, sources and traps. */
 export interface StudyOverview {
   /** Questions across the module's quizzes (each once, by id), and how many you have answered. */
   questions: number
   seen: number
-  due: number
+  /** Every question, by how well it is known: the four add up to `questions`. */
+  strength: { weak: number; learning: number; secure: number; unseen: number }
   mistakes: number
   /** The module's topic list, then any other topics its quizzes use, with your score in each. */
   topics: { topic: string; questions: number; percentage: number | null }[]
@@ -964,6 +968,8 @@ export interface McpPermissions {
   createQuiz: boolean
   addMaterial: boolean
   markAnswers: boolean
+  /** Make study packs and explain mistakes. */
+  studyHelp: boolean
 }
 
 export type ClaudeClient = 'desktop' | 'code'
@@ -1062,4 +1068,154 @@ export interface SyncStatus {
   error: string | null
   /** What the last combine added, shown once. */
   combined: { attempts: number; quizzes: number; modules: number } | null
+}
+
+// ---------------------------------------------------------------------------
+// The in-app viewer: course materials and study packs
+
+export type ViewerTarget =
+  | { kind: 'material'; id: number }
+  | { kind: 'pack'; id: number; part: PackPart }
+
+export interface ViewerDocument {
+  title: string
+  /** The module it belongs to, for the way back. */
+  moduleId: number
+  moduleName: string
+  filename: string
+  /** The PDF's bytes, or null when there is no PDF to show (Word, slides, text, or a missing copy). */
+  pdf: Uint8Array | null
+  /** The text, split at its page or slide markers; what is shown when `pdf` is null. */
+  pages: { label: string; text: string }[]
+  /** Why the PDF can't be shown, in words for the student; null when it can or there never was one. */
+  note: string | null
+}
+
+/** Where a question comes from in the module's materials. */
+export interface SourceLocation {
+  materialId: number
+  label: string
+  /** 1-based page or slide, or null when only the material is known. */
+  page: number | null
+  /** What the material calls its pages: 'slide' for PowerPoint. */
+  unit?: 'page' | 'slide'
+  /** 'cited': the question names it. 'matched': Tally found the closest page by its words. */
+  how: 'cited' | 'matched'
+  /** A short phrase from that page, to highlight. */
+  quote: string | null
+}
+
+// ---------------------------------------------------------------------------
+// Study packs
+
+export type PackPart = 'report' | 'slides'
+
+export interface PackScope {
+  moduleId: number
+  /** The quizzes to cover (every finished attempt of each is eligible). Ignored when attemptId is set. */
+  quizIds: number[]
+  /** One attempt only: the button on the results page. */
+  attemptId: number | null
+  /** 'latest': each question's latest answer. 'all': every answer. */
+  answers: 'latest' | 'all'
+  /** Only these topics; empty for all. */
+  topics: string[]
+  /** Most concept slides to make. */
+  maxSlides: number
+  /** Also write new practice questions, saved as a draft quiz. */
+  practice: boolean
+}
+
+/** Numbers Tally works out itself, saved with the pack. */
+export interface PackStats {
+  quizzes: { quizId: number; title: string; attempts: number; percentage: number }[]
+  questions: number
+  wrong: number
+  awarded: number
+  available: number
+  seconds: number
+  topics: { topic: string; awarded: number; available: number; percentage: number; questions: number; wrong: number }[]
+  traps: { trap: string; count: number }[]
+}
+
+/** What Claude writes. Every string may use Tally's Markdown, LaTeX, graph and chart blocks. */
+export interface PackContent {
+  /** Two to four sentences on how it went and what to do first. */
+  summary: string
+  /** Patterns across the mistakes, costliest first. */
+  patterns: { title: string; detail: string }[]
+  /** What to do next, in order. */
+  plan: string[]
+  concepts: PackConcept[]
+}
+
+export interface PackConcept {
+  title: string
+  topic: string | null
+  /** Key terms and what they mean. */
+  definitions: { term: string; meaning: string }[]
+  /** Why the student's answers were wrong. */
+  misunderstanding: string
+  /** The right idea. */
+  idea: string
+  example: string | null
+  /** A one-line thing to remember. */
+  remember: string | null
+  /** e.g. "Lecture 3, page 12". */
+  source: string | null
+}
+
+export interface StudyPackRow {
+  id: number
+  moduleId: number
+  title: string
+  source: string
+  createdAt: string
+  concepts: number
+  scope: PackScope
+}
+
+export interface StudyPack extends StudyPackRow {
+  moduleName: string
+  stats: PackStats
+  content: PackContent
+}
+
+/** A quiz in the study pack picker. */
+export interface PackQuizChoice {
+  quizId: number
+  title: string
+  /** Finished attempts, official and practice. 0: can't be chosen yet. */
+  attempts: number
+  /** Latest official score, or null. */
+  latest: number | null
+  /** Questions whose latest answer was wrong or partly wrong. */
+  mistakes: number
+  /** The topics answered; '' for questions with no topic. */
+  topics: string[]
+}
+
+/** What a choice of quizzes covers, for the count shown while choosing. */
+export interface PackPreview {
+  /** Questions answered wrong or partly wrong. */
+  mistakes: number
+  /** Questions answered and marked. */
+  questions: number
+  /** Questions with a written answer still waiting for marks, which are left out. */
+  unmarked: number
+}
+
+// ---------------------------------------------------------------------------
+// Explain this mistake
+
+export interface MistakeExplanation {
+  /** Why the answer given was wrong. */
+  why: string
+  /** The right idea, step by step. */
+  correct: string
+  /** How to spot it next time; may be empty. */
+  tip: string
+  at: string
+  /** Title of the draft quiz of similar questions made with it, or null. */
+  similarDraft: string | null
 }

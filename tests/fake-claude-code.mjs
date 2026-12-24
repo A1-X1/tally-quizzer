@@ -16,10 +16,15 @@ const flag = (name) => {
   return i >= 0 ? args[i + 1] : undefined
 }
 
-// Tally must allow only its own marking tools and no built-in tools.
+// Tally must allow only the tools for the task, and no built-in tools.
 if (!args.includes('-p') || !args.includes('--strict-mcp-config') || flag('--tools') !== '') result(true, `unexpected arguments: ${args.join(' ')}`, 2)
-const allowed = (flag('--allowedTools') ?? '').split(',')
-if (allowed.sort().join() !== 'mcp__tally__save_marking,mcp__tally__unmarked_answers') result(true, `unexpected tools: ${allowed}`, 2)
+const allowed = (flag('--allowedTools') ?? '').split(',').sort().join()
+const TASKS = {
+  'mcp__tally__save_marking,mcp__tally__unmarked_answers': './fake-claude/marking.mjs',
+  'mcp__tally__save_study_pack,mcp__tally__study_pack_brief': './fake-claude/pack.mjs',
+  'mcp__tally__get_mistake,mcp__tally__save_mistake_explanation': './fake-claude/mistake.mjs'
+}
+if (!TASKS[allowed]) result(true, `unexpected tools: ${allowed}`, 2)
 
 const prompt = await new Promise((resolve) => {
   let text = ''
@@ -28,7 +33,6 @@ const prompt = await new Promise((resolve) => {
   process.stdin.on('end', () => resolve(text))
 })
 if (process.env.FAKE_CLAUDE_MODE === 'signed-out') result(false, 'Not logged in · Please run /login', 1)
-const attemptId = Number(/attempt_id (\d+)/.exec(prompt)?.[1])
 const server = JSON.parse(fs.readFileSync(flag('--mcp-config'), 'utf8')).mcpServers.tally
 
 const child = spawn(server.command, server.args, { env: { ...process.env, ...server.env }, stdio: ['pipe', 'pipe', 'inherit'] })
@@ -59,17 +63,8 @@ const tool = async (name, args) => {
 }
 
 await rpc('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'claude-code', version: 'fake' }, capabilities: {} })
-const got = await tool('unmarked_answers', { attempt_id: attemptId })
-for (const a of got.answers) {
-  const answer = a.student_answer.toLowerCase()
-  const points = a.mark_scheme.map((p) => {
-    const hit = p.text
-      .toLowerCase()
-      .split(/\W+/)
-      .find((w) => w.length > 4 && answer.includes(w))
-    return { awarded: hit ? p.marks : 0, evidence: hit ?? '', reason: hit ? 'Mentions it.' : 'Missing.' }
-  })
-  await tool('save_marking', { attempt_id: attemptId, question_id: a.question_id, points, feedback: 'Marked by the test stand-in, with $x^2$.' })
-}
+// Each task is a module: (prompt, tool) => the final reply.
+const { default: task } = await import(TASKS[allowed])
+const reply = await task(prompt, tool)
 child.kill()
-result(false, `Marked ${got.answers.length} answers.`)
+result(false, reply)

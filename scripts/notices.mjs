@@ -22,6 +22,7 @@ const code = [
   ['better-sqlite3', 'SQLite bindings. SQLite itself is in the public domain.'],
   ['zod', 'Input validation.'],
   ['unpdf', 'Reading text from PDF study material. Bundles PDF.js by Mozilla (Apache License 2.0).'],
+  ['pdfjs-dist', 'PDF.js by Mozilla: the document viewer. Includes the Foxit and Liberation fonts and the JBIG2 and OpenJPEG image decoders, whose licences follow its own.', ['standard_fonts/LICENSE_FOXIT', 'standard_fonts/LICENSE_LIBERATION', 'cmaps/LICENSE', 'wasm/LICENSE_JBIG2', 'wasm/LICENSE_OPENJPEG']],
   ['mammoth', 'Reading text from Word (.docx) study material.'],
   ['jszip', 'Reading PowerPoint (.pptx) files and quiz .zip bundles. Used under the MIT licence option.'],
   ['markdown-it', 'Markdown in quiz text: tables, lists, code and images.'],
@@ -71,9 +72,10 @@ for (const [p, name, use] of fonts) {
 }
 const ofl = licenceFile(fonts[0][0]) ?? ''
 out += `\n<details><summary>SIL Open Font License 1.1</summary>\n\n\`\`\`text\n${ofl.slice(ofl.indexOf('This Font Software'))}\n\`\`\`\n\n</details>\n\n## Software\n\n`
-for (const [p, note] of code) {
+for (const [p, note, extra = []] of code) {
   const info = pkg(p)
   out += `### ${p.split('/node_modules/').pop()} ${info.version}\n\n${note} Licence: ${info.license}.\n\n\`\`\`text\n${licenceFile(p) ?? `${info.license} licence`}\n\`\`\`\n\n`
+  for (const f of extra) out += `<details><summary>${f}</summary>\n\n\`\`\`text\n${read(nm(`${p}/${f}`))}\n\`\`\`\n\n</details>\n\n`
 }
 out += `### SQLite
 

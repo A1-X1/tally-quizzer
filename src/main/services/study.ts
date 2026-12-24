@@ -1,13 +1,13 @@
 import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
-import { dueForReview, paceSeconds, isMistake, matchesFilter, sampleBank, scheduleFor, topicWeight, type BankQuestion } from '../../shared/study'
+import { paceSeconds, isMistake, matchesFilter, sampleBank, strengthBand, strengthOf, takeWhole, topicWeight, weakestFirst, type BankQuestion } from '../../shared/study'
 import type {
   AttemptPace,
   AttemptSettings,
   MarkingMode,
   QuestionHistoryEntry,
+  QuestionStrength,
   ReviewQuestion,
-  ReviewSchedule,
   StartSetRequest,
   StudyOverview,
   TrapCount
@@ -17,7 +17,7 @@ import { readModuleSettings, readQuizSettings } from './quizSettings'
 import { pendingMarkingSql, UserError } from './rows'
 
 // Studying across attempts: each question's history (followed by its id, so it survives
-// re-imports), spaced repetition, traps, pace, and practice sets drawn from a module's quizzes.
+// re-imports), how well each is known, traps, pace, and practice sets drawn from a module's quizzes.
 
 const jsonList = (raw: string | null): string[] => {
   if (!raw) return []
@@ -117,7 +117,18 @@ export function topicAccuracy(db: DB, moduleId: number): Map<string, number> {
        GROUP BY qu.topic`
     )
     .all(moduleId) as { topic: string; awarded: number; available: number }[]
-  return new Map(rows.filter((r) => r.available > 0).map((r) => [r.topic, (r.awarded / r.available) * 100]))
+  // Topics are the same whatever their capitals, so each spelling (and the lower-case one) gets the total.
+  const totals = new Map<string, { awarded: number; available: number }>()
+  for (const r of rows) {
+    const t = totals.get(r.topic.toLowerCase()) ?? { awarded: 0, available: 0 }
+    totals.set(r.topic.toLowerCase(), { awarded: t.awarded + r.awarded, available: t.available + r.available })
+  }
+  const out = new Map<string, number>()
+  for (const topic of rows.flatMap((r) => [r.topic, r.topic.toLowerCase()])) {
+    const t = totals.get(topic.toLowerCase())!
+    if (t.available > 0) out.set(topic, (t.awarded / t.available) * 100)
+  }
+  return out
 }
 
 /** Keep each group's questions next to each other, where its first question falls. */
@@ -162,14 +173,14 @@ function describeSet(req: StartSetRequest, n: number, quizTitle: string | null):
   const filters = [...req.topics, ...req.sources, ...req.traps.map((t) => `trap: ${t}`)]
   const scope = quizTitle ? ` from “${quizTitle}”` : ''
   const what =
-    req.kind === 'mistakes' ? `Your mistakes${scope}` : req.kind === 'review' ? `Review${scope}: due now` : `${n} questions${scope}`
+    req.kind === 'mistakes' ? `Your mistakes${scope}` : req.kind === 'review' ? `Weakest first${scope}` : `${n} questions${scope}`
   return [what, filters.length ? filters.join(', ') : '', req.kind === 'bank' && req.weightWeak ? 'weak topics first' : '']
     .filter(Boolean)
     .join(' · ')
 }
 
-/** Start a set: questions sampled from the module, your mistakes, or the questions due for review. */
-export function startSet(db: DB, req: StartSetRequest, random: () => number = Math.random, now: Date = new Date()): number {
+/** Start a set: questions sampled from the module, your mistakes, or the weakest questions first. */
+export function startSet(db: DB, req: StartSetRequest, random: () => number = Math.random): number {
   const mod = db.prepare('SELECT id, name, archived_at FROM modules WHERE id = ?').get(req.moduleId) as
     | { id: number; name: string; archived_at: string | null }
     | undefined
@@ -190,17 +201,23 @@ export function startSet(db: DB, req: StartSetRequest, random: () => number = Ma
     picked = sampleBank(pool, count, { filter, weights, random }) as Candidate[]
     if (picked.length === 0) throw new UserError('No questions match those filters. Choose fewer, or import more quizzes.')
   } else {
-    const history = historyByKey(db, req.moduleId, now)
+    const history = historyByKey(db, req.moduleId)
     const eligible = pool.filter((q) => matchesFilter(q, filter))
     if (req.kind === 'mistakes') {
       picked = eligible.filter((q) => isMistake(history.get(q.key) ?? []))
       if (picked.length === 0) throw new UserError('No mistakes to redo: your latest answer to every question here was right.')
+      picked = keepGroupsTogether(picked.slice(0, count))
     } else {
-      const due = dueForReview(eligible.map((q) => ({ ...q, schedule: scheduleFor(history.get(q.key) ?? [], now) })))
-      picked = due
-      if (picked.length === 0) throw new UserError('Nothing is due for review yet. Questions come back a day, then 3, 7, 14, 30 and 60 days after you get them right.')
+      if (eligible.length === 0) {
+        throw new UserError(pool.length ? 'No questions match those filters. Choose fewer.' : 'There are no questions here yet. Add a quiz to this module first.')
+      }
+      const ranked = weakestFirst(eligible.map((q) => ({ strength: strengthOf(history.get(q.key) ?? []), q })))
+      picked = takeWhole(
+        ranked.map((r) => r.q),
+        pool,
+        count
+      )
     }
-    picked = keepGroupsTogether(picked.slice(0, count))
   }
 
   // A set from one quiz follows that quiz's settings: its scoring, and its pace (its time
@@ -290,19 +307,16 @@ export function paceOf(settings: AttemptSettings, questions: Pick<ReviewQuestion
   }
 }
 
-/** A module at a glance for studying: what is due, mistakes to redo, traps, topics and sources. */
-export function studyOverview(db: DB, moduleId: number, now: Date = new Date()): StudyOverview {
+/** A module at a glance for studying: how well its questions are known, mistakes to redo, traps, topics and sources. */
+export function studyOverview(db: DB, moduleId: number): StudyOverview {
   const pool = candidates(db, moduleId)
-  const history = historyByKey(db, moduleId, now)
-  let due = 0
+  const history = historyByKey(db, moduleId)
+  const strength = { weak: 0, learning: 0, secure: 0, unseen: 0 }
   let mistakes = 0
-  let seen = 0
   for (const q of pool) {
     const h = history.get(q.key) ?? []
-    if (h.length) seen++
     if (isMistake(h)) mistakes++
-    const s = scheduleFor(h, now)
-    if (s && s.overdueDays >= 0) due++
+    strength[strengthBand(strengthOf(h))]++
   }
   const acc = topicAccuracy(db, moduleId)
   const declared = readModuleSettings(db, moduleId).topics
@@ -310,13 +324,13 @@ export function studyOverview(db: DB, moduleId: number, now: Date = new Date()):
   const topics = [...declared, ...found.filter((t) => !declared.some((d) => d.toLowerCase() === t.toLowerCase()))]
   return {
     questions: pool.length,
-    seen,
-    due,
+    seen: pool.length - strength.unseen,
+    strength,
     mistakes,
     topics: topics.map((t) => ({
       topic: t,
       questions: pool.filter((q) => q.topic?.toLowerCase() === t.toLowerCase()).length,
-      percentage: acc.get(t) ?? null
+      percentage: acc.get(t.toLowerCase()) ?? null
     })),
     sources: [...new Set(pool.map((q) => q.source).filter((s): s is string => !!s))].sort(),
     traps: [...moduleTrapTotals(db, moduleId).entries()].map(([trap, total]) => ({ trap, total })).sort((a, b) => b.total - a.total),
@@ -324,8 +338,8 @@ export function studyOverview(db: DB, moduleId: number, now: Date = new Date()):
   }
 }
 
-/** Each question's history and when it is next due, for review. */
-export function scheduleOf(history: Map<string, QuestionHistoryEntry[]>, key: string, now: Date = new Date()): { history: QuestionHistoryEntry[]; review: ReviewSchedule | null } {
+/** A question's history and how well it is known, for the results. */
+export function recordOf(history: Map<string, QuestionHistoryEntry[]>, key: string): { history: QuestionHistoryEntry[]; strength: QuestionStrength | null } {
   const h = history.get(key) ?? []
-  return { history: h, review: scheduleFor(h, now) }
+  return { history: h, strength: strengthOf(h) }
 }

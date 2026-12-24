@@ -1,11 +1,10 @@
 import { fixCsvMaths } from './csv/fixMaths'
-import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, nativeTheme, shell, type IpcMainInvokeEvent } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { Channel, IpcEnvelope, Req, Res } from '../shared/api'
-import { MAX_CSV_BYTES, RELEASES_URL } from '../shared/api'
+import { MAX_CSV_BYTES, MAX_TICK_SECONDS, RELEASES_URL } from '../shared/api'
 import { MAX_ASSET_BYTES, MAX_IMAGE_BYTES } from '../shared/assets'
 import { MAX_ZIP_BYTES, readCsvWithImages, unpackQuizZip } from './csv/bundle'
 import { MODULE_COLOURS, type HistoryFilter, type ImportResult, type MaterialRow } from '../shared/types'
@@ -45,22 +44,27 @@ import * as analytics from './services/analytics'
 import * as materials from './services/materials'
 import * as drafts from './services/drafts'
 import { claudeStatus, installInDesktop, openClaudeDesktop, removeFromDesktop } from './claude'
-import { writePermissions } from './mcp/permissions'
-import { ClaudeCodeError, findClaudeCli, MARKING_TOOLS, runClaudeCode } from './claudeCode'
-import { currentLaunchSpec } from './claude'
+import { permissionsSchema, writePermissions } from './mcp/permissions'
+import { MARKING_TOOLS } from './claudeCode'
 import { markingPrompt } from '../shared/claudeMarking'
 import { UserError } from './services/rows'
 import { toCsv } from './csv/parse'
 import templateCsv from '../../samples/template.csv?raw'
 import exampleCsv from '../../samples/example_quiz.csv?raw'
-import { applyTitleBarTheme, isTrustedUrl } from './window'
+import { applyTitleBarTheme } from './window'
 import { checkForUpdates, installUpdate, isOfferedDownload, startInAppUpdate, updateProgress } from './updates'
 import * as ai from './ai/service'
 import { aiSettings, forgetKey, loadKey, saveKey, setAiMarking, setModel } from './ai/keystore'
 import { verifyKey } from './ai/openrouter'
 import { MAX_SOURCE_BYTES, SOURCE_EXTENSIONS } from './ai/extract'
 import type { DB } from './db/connection'
+import { remember } from './sync/refind'
 import { sync } from './sync/service'
+import { handle } from './ipc/handle'
+import { registerViewerIpc } from './ipc/viewer'
+import { registerPacksIpc } from './ipc/packs'
+import { registerMistakesIpc } from './ipc/mistakes'
+import { cancelClaudeRun, runClaudeTask } from './claudeRun'
 
 /** Whether an attempt asked for AI marking and a key is available to do it. */
 function attemptUsesAi(db: DB, attemptId: number): boolean {
@@ -154,30 +158,6 @@ const assetsSchema = z
 
 // ---------------------------------------------------------------------------
 
-type Handler<C extends Channel> = (req: Req<C>, event: IpcMainInvokeEvent) => Res<C> | Promise<Res<C>>
-
-function handle<C extends Channel>(channel: C, schema: z.ZodType<Req<C>> | null, fn: Handler<C>): void {
-  ipcMain.handle(channel, async (event, payload: unknown): Promise<IpcEnvelope<Res<C>>> => {
-    if (!isTrustedUrl(event.senderFrame?.url ?? '')) {
-      return { ok: false, error: 'Request rejected.' }
-    }
-    try {
-      const req = (schema ? schema.parse(payload) : undefined) as Req<C>
-      const data = await fn(req, event)
-      return { ok: true, data }
-    } catch (e) {
-      if (e instanceof z.ZodError) {
-        console.error(`[ipc] invalid payload for ${channel}:`, e.issues)
-        return { ok: false, error: 'The request was not valid.' }
-      }
-      if (!(e instanceof UserError)) console.error(`[ipc] ${channel} failed:`, e)
-      const message = e instanceof Error ? e.message : String(e)
-      const code = e instanceof UserError ? e.code : 'ERROR'
-      return { ok: false, error: `${code}::${message}` }
-    }
-  })
-}
-
 const win = (e: IpcMainInvokeEvent): BrowserWindow | undefined => BrowserWindow.fromWebContents(e.sender) ?? undefined
 
 async function pickFolder(e: IpcMainInvokeEvent, title: string): Promise<string | null> {
@@ -218,9 +198,6 @@ function localDateTime(iso: string | null): string {
   const p = (n: number): string => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
 }
-
-/** The Claude Code marking run in progress, if any. */
-let markRun: AbortController | null = null
 
 export function registerIpc(): void {
   // ----- App -----
@@ -449,17 +426,11 @@ export function registerIpc(): void {
     async (req) => {
       // Take newer progress from another computer first. A new copy can number things
       // differently, so the quiz is found again by its uid.
-      const uidOf = (table: 'quizzes' | 'attempts', rowId: number | null): string | null =>
-        rowId === null ? null : ((requireDb().db.prepare(`SELECT uid FROM ${table} WHERE id = ?`).pluck().get(rowId) as string | undefined) ?? null)
-      const quizUid = uidOf('quizzes', req.quizId)
-      const practiceUid = uidOf('attempts', req.practiceFromAttemptId)
+      const quiz = remember(requireDb().db, 'quizzes', req.quizId)
+      const practice = remember(requireDb().db, 'attempts', req.practiceFromAttemptId)
       await sync.beforeQuiz()
       const { db } = requireDb()
-      const idOf = (table: 'quizzes' | 'attempts', uid: string | null, fallback: number | null): number | null =>
-        uid === null ? fallback : ((db.prepare(`SELECT id FROM ${table} WHERE uid = ?`).pluck().get(uid) as number | undefined) ?? fallback)
-      const quizId = idOf('quizzes', quizUid, req.quizId) as number
-      const practiceFromAttemptId = idOf('attempts', practiceUid, req.practiceFromAttemptId)
-      const attemptId = attempts.startAttempt(db, { ...req, quizId, practiceFromAttemptId })
+      const attemptId = attempts.startAttempt(db, { ...req, quizId: quiz(db), practiceFromAttemptId: practice(db) })
       sync.noteQuizActivity()
       return attempts.getSession(db, attemptId)
     }
@@ -525,7 +496,7 @@ export function registerIpc(): void {
       .object({
         attemptId: id,
         questionId: id.nullable(),
-        seconds: z.number().min(0).max(attempts.MAX_TICK_SECONDS),
+        seconds: z.number().min(0).max(MAX_TICK_SECONDS),
         position: z.number().int().min(0).max(10000),
         visit: z.boolean().optional()
       })
@@ -569,9 +540,11 @@ export function registerIpc(): void {
       })
       .strict(),
     async (req) => {
+      const mod = remember(requireDb().db, 'modules', req.moduleId)
+      const quiz = remember(requireDb().db, 'quizzes', req.quizId)
       await sync.beforeQuiz()
       const { db } = requireDb()
-      const attemptId = study.startSet(db, req)
+      const attemptId = study.startSet(db, { ...req, moduleId: mod(db), quizId: quiz(db) })
       sync.noteQuizActivity()
       return attempts.getSession(db, attemptId)
     }
@@ -816,7 +789,7 @@ export function registerIpc(): void {
   handle('claude:status', null, () => claudeStatus(requireDb().db))
   handle(
     'claude:setPermissions',
-    z.object({ progress: z.boolean(), materials: z.boolean(), createQuiz: z.boolean(), addMaterial: z.boolean() }).partial().strict(),
+    permissionsSchema,
     (req) => {
       const { db } = requireDb()
       writePermissions(db, req)
@@ -840,36 +813,27 @@ export function registerIpc(): void {
   })
   handle('claude:markWithCode', z.object({ attemptId: id }).strict(), async (req) => {
     const { db } = requireDb()
-    const cli = findClaudeCli()
-    if (!cli) throw new UserError("Claude Code isn't installed on this computer.", 'NO_CLAUDE_CODE')
-    if (markRun) throw new UserError('Claude is already marking. Wait for it to finish, or stop it first.')
     const before = attempts.getResult(db, req.attemptId)
     if (before.needsMarking === 0) return { marked: 0, remaining: 0, summary: '', result: before }
-    writePermissions(db, { markAnswers: true })
-    markRun = new AbortController()
-    try {
-      const summary = await runClaudeCode({
-        cli,
-        spec: currentLaunchSpec(),
-        prompt: markingPrompt(req.attemptId, before.attempt.quizTitle),
-        tools: MARKING_TOOLS,
-        signal: markRun.signal
-      })
-      const after = attempts.getResult(requireDb().db, req.attemptId)
-      if (after.needsMarking === before.needsMarking) {
-        throw new UserError(`Claude didn't save any marks. ${summary.replace(/\s+/g, ' ').slice(0, 240)}`.trim())
-      }
-      return { marked: before.needsMarking - after.needsMarking, remaining: after.needsMarking, summary: summary.slice(0, 800), result: after }
-    } catch (e) {
-      if (e instanceof ClaudeCodeError) throw new UserError(e.message, e.code)
-      throw e
-    } finally {
-      markRun = null
+    const summary = await runClaudeTask('Marking', markingPrompt(req.attemptId, before.attempt.quizTitle), MARKING_TOOLS, () =>
+      writePermissions(db, { markAnswers: true })
+    )
+    const after = attempts.getResult(requireDb().db, req.attemptId)
+    if (after.needsMarking === before.needsMarking) {
+      throw new UserError(`Claude didn't save any marks. ${summary.replace(/\s+/g, ' ').slice(0, 240)}`.trim())
     }
+    return { marked: before.needsMarking - after.needsMarking, remaining: after.needsMarking, summary: summary.slice(0, 800), result: after }
   })
-  handle('claude:cancelMark', null, () => {
-    markRun?.abort()
+  handle('claude:cancelMark', null, () => cancelClaudeRun())
+  // Pressing Make study pack or Explain with Claude is the student's go-ahead for those tools.
+  handle('claude:allowStudyHelp', null, () => {
+    const { db } = requireDb()
+    writePermissions(db, { studyHelp: true })
+    return claudeStatus(db)
   })
+  registerViewerIpc()
+  registerPacksIpc()
+  registerMistakesIpc()
 
   handle('drafts:list', z.object({ moduleId: id.nullable() }).strict(), (req) => drafts.listDrafts(requireDb().db, req.moduleId))
   handle('drafts:preview', z.object({ id }).strict(), (req) => {

@@ -1,3 +1,4 @@
+import { StudyPacksSection } from '../components/StudyPacks'
 import { useState } from 'react'
 import { api, errorMessage } from '../api'
 import { AttemptsTable } from '../components/AttemptsTable'
@@ -164,6 +165,8 @@ export function ModulePage({ id }: { id: number }) {
       </section>
 
       <StudySection module={m} onChanged={reload} />
+
+      <StudyPacksSection moduleId={m.id} archived={!!m.archivedAt} />
 
       <MaterialsSection moduleId={m.id} archived={!!m.archivedAt} />
 

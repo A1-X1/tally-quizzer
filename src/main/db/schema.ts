@@ -23,7 +23,7 @@ const SYNCED_TABLES_V6 = [
 ] as const
 
 /** Every table whose contents sync. Settings stay on each computer. */
-export const SYNCED_TABLES = [...SYNCED_TABLES_V6, 'quiz_assets'] as const
+export const SYNCED_TABLES = [...SYNCED_TABLES_V6, 'quiz_assets', 'study_packs'] as const
 
 /** SQL for the triggers that tell sync a table has changed. */
 function clockTriggers(table: string): string {
@@ -401,6 +401,34 @@ export const MIGRATIONS: ((db: Database.Database) => void)[] = [
   // when the final answer is wrong.
   (db) => {
     db.exec('ALTER TABLE responses ADD COLUMN working TEXT;')
+  },
+  // 12: study packs (Claude's analysis of chosen attempts, which Tally lays out as PDFs), and
+  // Claude's explanation of a mistake, kept with the answer it explains.
+  (db) => {
+    db.exec(`
+      ALTER TABLE responses ADD COLUMN mistake_json TEXT;
+      CREATE TABLE study_packs (
+        id INTEGER PRIMARY KEY,
+        uid TEXT,
+        module_id INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        scope_json TEXT NOT NULL,
+        stats_json TEXT NOT NULL,
+        content_json TEXT NOT NULL,
+        source TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX study_packs_module ON study_packs(module_id);
+      CREATE UNIQUE INDEX study_packs_uid ON study_packs(uid);
+      CREATE TRIGGER study_packs_uid AFTER INSERT ON study_packs WHEN NEW.uid IS NULL BEGIN
+        UPDATE study_packs SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+      END;
+      CREATE TRIGGER study_packs_tombstone AFTER DELETE ON study_packs WHEN OLD.uid IS NOT NULL BEGIN
+        INSERT OR IGNORE INTO sync_tombstones (uid, kind, deleted_at)
+          VALUES (OLD.uid, 'study_packs', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+      END;
+    `)
+    db.exec(clockTriggers('study_packs'))
   }
 ]
 

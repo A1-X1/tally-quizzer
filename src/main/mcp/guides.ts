@@ -1,7 +1,10 @@
 import { GRAPH_RULE, LATEX_RULE } from '../../shared/latex'
 import { CSV_QUOTING_RULE, FULL_COLUMNS, FULL_EXAMPLE, FULL_EXAMPLE_SVG, FULL_HEADER, SVG_RULE } from '../../shared/prompts'
 
-/** The guides Claude reads before writing a quiz through Tally's MCP server. */
+// The guides Claude reads before writing a quiz through Tally's MCP server.
+
+/** How a question says where it comes from, so Tally can open the material there. */
+export const SOURCE_RULE = `source: where the question comes from, written as "<material name>, page N" or "<material name>, slide N", e.g. "Lecture 13, slide 8". Use the material's label from list_materials. N is the number in the closest [Page N] or [Slide N] marker above the content in the material's text (not read_material's own page number). With no markers, give the material name alone; never guess a number. Tally opens the material at that page from the question.`
 
 export const QUIZ_FORMAT_GUIDE = `# Tally quiz format (for create_quiz)
 
@@ -26,7 +29,7 @@ Written rules
 For every question
 - topic: a short subtopic name, used consistently across the quiz.
 - explanation: why the answer is right and the common misconception.
-- source: where it comes from in the material, e.g. "Lecture 13, slide 8".
+- ${SOURCE_RULE}
 - ${LATEX_RULE}
 - ${GRAPH_RULE}
 
@@ -54,7 +57,8 @@ For every question
 - ${CSV_QUOTING_RULE}
 - ${LATEX_RULE}
 - ${GRAPH_RULE}
-- When writing from the student's materials, they are the source of truth: don't add facts, numbers or definitions from outside them. Fill source with where each question comes from.
+- When writing from the student's materials, they are the source of truth: don't add facts, numbers or definitions from outside them.
+- ${SOURCE_RULE}
 - Make wrong options plausible, and vary the position of the right answer.
 
 Example csv:

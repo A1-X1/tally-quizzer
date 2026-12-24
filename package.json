@@ -1,7 +1,7 @@
 {
   "name": "tally",
   "productName": "Tally",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "description": "A local-first desktop quiz and revision tracker.",
   "main": "./out/main/index.js",
   "author": "A1-X1",
@@ -46,6 +46,7 @@
     "electron-vite": "^6.0.0",
     "katex": "^0.19.1",
     "markdown-it": "^14.3.4",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",

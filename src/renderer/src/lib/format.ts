@@ -109,13 +109,3 @@ export function fmtSize(n: number): string {
   if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`
   return `${Math.round(n / 1024 / 1024)} MB`
 }
-
-/** When a review falls due: "now", "tomorrow", "in 3 days", "in 2 weeks". */
-export function fmtDue(iso: string, now = new Date()): string {
-  const days = Math.ceil((Date.parse(iso) - now.getTime()) / 86_400_000)
-  if (days <= 0) return 'now'
-  if (days === 1) return 'tomorrow'
-  if (days < 14) return `in ${days} days`
-  if (days < 60) return `in ${Math.round(days / 7)} weeks`
-  return `in ${Math.round(days / 30)} months`
-}

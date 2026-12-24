@@ -3,7 +3,7 @@ import type { BootState, UpgradeNotice } from '../../shared/types'
 import { api } from './api'
 import { Navbar } from './components/Navbar'
 import { Loading, ToastProvider, useToast } from './components/ui'
-import { useRoute } from './lib/router'
+import { parseHash, useRoute } from './lib/router'
 import { ThemeProvider } from './lib/theme'
 import { Dashboard } from './pages/Dashboard'
 import { HelpPage } from './pages/Help'
@@ -15,12 +15,24 @@ import { Recovery } from './pages/Recovery'
 import { ResultsPage } from './pages/Results'
 import { SettingsPage } from './pages/Settings'
 import { TakeQuiz } from './pages/TakeQuiz'
+import { ViewerPage } from './pages/Viewer'
+import { PrintPack } from './pages/PrintPack'
 import { UploadPage } from './pages/Upload'
 import { Welcome } from './pages/Welcome'
 import { Onboarding } from './pages/Onboarding'
 import { SyncDialogs, SyncProvider } from './components/Sync'
 
 export function App() {
+  // Only the hidden window that makes a study pack's PDF opens this. It is a bare page: no
+  // shell, first-run screens, messages or update checks.
+  const [print] = useState(() => {
+    const r = parseHash(location.hash)
+    return r.name === 'print' ? r : null
+  })
+  return print ? <PrintPack id={print.id} part={print.part} /> : <Main />
+}
+
+function Main() {
   const [boot, setBoot] = useState<BootState | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
 
@@ -136,6 +148,9 @@ function Shell({ onDataChanged, upgrade }: { onDataChanged: () => void; upgrade:
         {route.name === 'history' && <HistoryPage initialModule={route.moduleId} initialQuiz={route.quizId} />}
         {route.name === 'help' && <HelpPage section={route.section} />}
         {route.name === 'settings' && <SettingsPage onDataChanged={onDataChanged} section={route.section ?? null} />}
+        {route.name === 'view' && (
+          <ViewerPage target={route.target} page={route.page} find={route.find} key={`${route.target.kind}-${route.target.id}`} />
+        )}
         {route.name === 'upload' && (
           <UploadPage
             initialModule={route.moduleId}

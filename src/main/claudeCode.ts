@@ -11,6 +11,11 @@ import { SERVER_NAME } from './mcp/launch'
  */
 
 /** The only tools Claude Code may use while marking: Tally's two marking tools. */
+/** Study packs: read the brief of wrong answers, save the finished pack. */
+export const PACK_TOOLS = [`mcp__${SERVER_NAME}__study_pack_brief`, `mcp__${SERVER_NAME}__save_study_pack`]
+/** Explaining a mistake: read the question and answer, save the explanation. */
+export const MISTAKE_TOOLS = [`mcp__${SERVER_NAME}__get_mistake`, `mcp__${SERVER_NAME}__save_mistake_explanation`]
+
 export const MARKING_TOOLS = [`mcp__${SERVER_NAME}__unmarked_answers`, `mcp__${SERVER_NAME}__save_marking`]
 
 const exeNames = (platform: NodeJS.Platform): string[] => (platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude'])
@@ -113,6 +118,8 @@ export interface RunOptions {
   tools: string[]
   signal: AbortSignal
   timeoutMs?: number
+  /** What Claude is doing, for messages: "Marking". */
+  task?: string
 }
 
 /** Run Claude Code once with the prompt on stdin. Resolves with Claude's final reply. */
@@ -145,11 +152,11 @@ export async function runClaudeCode(o: RunOptions): Promise<string> {
       }
       const onAbort = (): void => {
         child.kill()
-        finish(() => reject(new ClaudeCodeError('Marking was stopped.', 'CANCELLED')))
+        finish(() => reject(new ClaudeCodeError(`${o.task ?? 'Marking'} was stopped.`, 'CANCELLED')))
       }
       const timer = setTimeout(() => {
         child.kill()
-        finish(() => reject(new ClaudeCodeError('Claude took too long, so Tally stopped it. Any answers it had already marked are saved.', 'TIMEOUT')))
+        finish(() => reject(new ClaudeCodeError('Claude took too long, so Tally stopped it. Anything it had already saved is kept.', 'TIMEOUT')))
       }, o.timeoutMs ?? 15 * 60_000)
       if (o.signal.aborted) return onAbort()
       o.signal.addEventListener('abort', onAbort)

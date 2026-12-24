@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import type { PackPart, ViewerTarget } from '../../../shared/types'
 
 export type Route =
   | { name: 'dashboard' }
@@ -10,6 +11,10 @@ export type Route =
   | { name: 'history'; moduleId: number | null; quizId: number | null }
   | { name: 'help'; section: string | null }
   | { name: 'settings'; section?: string | null }
+  /** The document viewer. `page` is 1-based; `find` is text to highlight. */
+  | { name: 'view'; target: ViewerTarget; page: number | null; find: string | null }
+  /** A study pack laid out for printing to PDF; opened only by a hidden window. */
+  | { name: 'print'; id: number; part: PackPart }
   | { name: 'upload'; moduleId: number | null; materialIds?: number[]; quizId?: number | null; extend?: boolean }
 
 export function parseHash(hash: string): Route {
@@ -38,6 +43,14 @@ export function parseHash(hash: string): Route {
       return { name: 'help', section: parts[1] ?? null }
     case 'settings':
       return { name: 'settings', section: parts[1] ?? null }
+    case 'view': {
+      const id = num(parts[2])
+      if (!id) return { name: 'dashboard' }
+      const target: ViewerTarget = parts[1] === 'pack' ? { kind: 'pack', id, part: q.get('part') === 'slides' ? 'slides' : 'report' } : { kind: 'material', id }
+      return { name: 'view', target, page: num(q.get('page')), find: q.get('find') }
+    }
+    case 'print':
+      return num(parts[1]) ? { name: 'print', id: num(parts[1]) as number, part: parts[2] === 'slides' ? 'slides' : 'report' } : { name: 'dashboard' }
     case 'upload':
       return {
         name: 'upload',
@@ -79,6 +92,16 @@ export function href(r: Route): string {
       return r.section ? `#/help/${r.section}` : '#/help'
     case 'settings':
       return r.section ? `#/settings/${r.section}` : '#/settings'
+    case 'view': {
+      const q = new URLSearchParams()
+      if (r.target.kind === 'pack') q.set('part', r.target.part)
+      if (r.page) q.set('page', String(r.page))
+      if (r.find) q.set('find', r.find)
+      const s = q.toString()
+      return `#/view/${r.target.kind}/${r.target.id}${s ? `?${s}` : ''}`
+    }
+    case 'print':
+      return `#/print/${r.id}/${r.part}`
     case 'upload': {
       const q = new URLSearchParams()
       if (r.moduleId) q.set('module', String(r.moduleId))

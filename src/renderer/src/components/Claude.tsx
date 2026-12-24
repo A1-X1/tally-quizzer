@@ -374,6 +374,12 @@ const PERMISSIONS: {
     description:
       "Claude can mark written answers that are waiting for marks, against the mark scheme. Answers you've already marked are never changed. Pressing Mark with Claude turns this on.",
   },
+  {
+    key: "studyHelp",
+    label: "Make study packs and explain mistakes",
+    description:
+      "Claude can read the questions you got wrong and save study packs and explanations. Pressing Make study pack or Explain with Claude turns this on.",
+  },
 ];
 
 /** The Settings section: status, connect, Claude Code command, and what Claude may do. */
@@ -1024,6 +1030,153 @@ export function MarkWithClaude({
           {prompt}
         </div>
         <p className="small muted">To mark with one click and no pasting, install Claude Code and sign in. Tally then asks it to mark in the background.</p>
+      </Dialog>
+      <ConnectClaudeDialog open={dialog === "connect"} onClose={() => setDialog(null)} />
+    </>
+  );
+}
+
+/**
+ * A button that has Claude do a task and save the result in Tally. With Claude Code installed it
+ * runs in the background; otherwise Claude Desktop does it from a prompt, and `check` is polled
+ * until the result appears. With neither, it explains how to connect.
+ */
+export function ClaudeTask({
+  label,
+  busyLabel,
+  dialogTitle,
+  dialogText,
+  prompt,
+  run,
+  check,
+  onDone,
+  disabled,
+  small = false,
+  testId,
+  startOn,
+}: {
+  label: string;
+  /** Shown while Claude Code works: "Claude is making your study pack…". */
+  busyLabel: string;
+  dialogTitle: string;
+  /** What pasting the prompt will do, for the Claude Desktop dialog. */
+  dialogText: string;
+  prompt: () => Promise<string>;
+  /** Do it with Claude Code. Resolves when it's saved. */
+  run: () => Promise<void>;
+  /** Whether the result has appeared since the task started (Claude Desktop). */
+  check: () => Promise<boolean>;
+  onDone: () => void;
+  disabled?: boolean;
+  small?: boolean;
+  testId?: string;
+  /** Start from elsewhere (a dialog's own button): the task starts each time this grows, and has no button of its own. */
+  startOn?: number;
+}) {
+  const [state, setState] = useState<MarkState>("idle");
+  const [dialog, setDialog] = useState<"desktop" | "connect" | null>(null);
+  const [text, setText] = useState("");
+  const [copied, setCopied] = useState(false);
+  const toast = useToast();
+  const latest = useRef({ check, onDone });
+  latest.current = { check, onDone };
+
+  useEffect(() => {
+    if (state !== "desktop") return;
+    let stop = false;
+    const deadline = Date.now() + 30 * 60_000;
+    const t = setInterval(async () => {
+      if (Date.now() > deadline) return setState("idle");
+      const done = await latest.current.check().catch(() => false);
+      if (stop || !done) return;
+      stop = true;
+      setState("idle");
+      setDialog(null);
+      latest.current.onDone();
+    }, 2000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [state]);
+
+  const copy = async (value: string): Promise<void> => {
+    await api("help:copy", { text: value });
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const start = async (): Promise<void> => {
+    try {
+      const status = await api("claude:status");
+      if (status.codeInstalled) {
+        setState("code");
+        await run();
+        setState("idle");
+        latest.current.onDone();
+        return;
+      }
+      if (!status.desktopInstalled) return setDialog("connect");
+      await api("claude:allowStudyHelp");
+      const p = await prompt();
+      setText(p);
+      await copy(p).catch(() => undefined);
+      setDialog("desktop");
+      setState("desktop");
+    } catch (e) {
+      setState("idle");
+      const msg = errorMessage(e);
+      if (!/was stopped/i.test(msg)) toast(msg, "bad");
+    }
+  };
+
+  const started = useRef(startOn ?? 0);
+  useEffect(() => {
+    if (startOn === undefined || startOn <= started.current) return;
+    started.current = startOn;
+    if (state === "idle") void start();
+  });
+
+  return (
+    <>
+      {state === "idle" ? startOn !== undefined ? null : (
+        <ClaudeButton onClick={() => void start()} testId={testId} small={small} disabled={disabled}>
+          {label}
+        </ClaudeButton>
+      ) : (
+        <div className="claude-marking" role="status" data-testid={testId ? `${testId}-busy` : undefined}>
+          <span className="spinner" aria-hidden="true" />
+          <span>{state === "code" ? busyLabel : "Waiting for Claude. The result appears here when Claude saves it."}</span>
+          {state === "desktop" ? (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialog("desktop")}>
+              Show prompt
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => (state === "code" ? void api("claude:cancelMark") : (setState("idle"), setDialog(null)))}
+          >
+            {state === "code" ? "Stop" : "Stop waiting"}
+          </button>
+        </div>
+      )}
+      <Dialog
+        open={dialog === "desktop"}
+        onClose={() => setDialog(null)}
+        title={dialogTitle}
+        footer={
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => void copy(text)}>
+              <Icon name={copied ? "check" : "copy"} size={15} /> {copied ? "Copied" : "Copy prompt"}
+            </button>
+            <ClaudeButton onClick={() => void api("claude:openDesktop").catch(() => undefined)}>Open Claude</ClaudeButton>
+          </>
+        }
+      >
+        <p>{dialogText}</p>
+        <div className="claude-prompt">{text}</div>
+        <p className="small muted">To do this with one click and no pasting, install Claude Code and sign in.</p>
       </Dialog>
       <ConnectClaudeDialog open={dialog === "connect"} onClose={() => setDialog(null)} />
     </>

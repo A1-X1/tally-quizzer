@@ -70,6 +70,16 @@ function mapIds(json: unknown, map: Map<number, number>): string {
   }
 }
 
+/** The options matched to each item: a blank stays null, so the answers keep their places. */
+function mapMatches(json: unknown, map: Map<number, number>): string | null {
+  if (json === null || json === undefined) return null
+  try {
+    return JSON.stringify((JSON.parse(String(json)) as (number | null)[]).map((i) => (i === null ? null : (map.get(i) ?? null))))
+  } catch {
+    return null
+  }
+}
+
 export function mergeInto(local: DB, other: DB): MergeReport {
   const report: MergeReport = {
     modules: 0,
@@ -220,6 +230,13 @@ export function mergeInto(local: DB, other: DB): MergeReport {
       report.drafts++
     }
 
+    // 6b. Study packs: made once and never edited.
+    for (const p of all(other, 'SELECT * FROM study_packs')) {
+      const moduleId = moduleMap.get(Number(p.module_id))
+      if (!alive(p) || moduleId === undefined || localIdByUid('study_packs', p.uid) !== undefined) continue
+      insert(local, 'study_packs', p, { module_id: moduleId })
+    }
+
     // 7. Attempts and their responses.
     const touchedQuizzes = new Set<number>()
     const attemptMap = new Map<number, number>()
@@ -232,7 +249,8 @@ export function mergeInto(local: DB, other: DB): MergeReport {
           attempt_id: localAttempt,
           question_id: qid,
           option_order_json: mapIds(r.option_order_json, optionMap),
-          selected_option_ids_json: mapIds(r.selected_option_ids_json, optionMap)
+          selected_option_ids_json: mapIds(r.selected_option_ids_json, optionMap),
+          match_json: mapMatches(r.match_json, optionMap)
         })
       }
     }
@@ -254,6 +272,15 @@ export function mergeInto(local: DB, other: DB): MergeReport {
           copyResponses(a.id, existing.id)
           touchedQuizzes.add(quizId)
           report.updatedAttempts++
+        } else {
+          // The same attempt on both sides: take explanations of mistakes made, or asked for again, on the other one.
+          for (const r of all(other, 'SELECT question_id, mistake_json FROM responses WHERE attempt_id = ? AND mistake_json IS NOT NULL', a.id)) {
+            const qid = questionMap.get(Number(r.question_id))
+            if (qid !== undefined)
+              local
+                .prepare(`UPDATE responses SET mistake_json = ? WHERE attempt_id = ? AND question_id = ? AND (mistake_json IS NULL OR mistake_json ->> '$.at' < ? ->> '$.at')`)
+                .run(r.mistake_json, existing.id, qid, r.mistake_json)
+          }
         }
         continue
       }

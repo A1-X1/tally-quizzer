@@ -9,7 +9,7 @@ import { approveDraft, discardDraft, listDrafts } from '../../src/main/services/
 import { quizDetail } from '../../src/main/services/quizzes'
 import { readQuizSettings } from '../../src/main/services/quizSettings'
 import { createServer } from '../../src/main/mcp/server'
-import { writePermissions, lastConnection } from '../../src/main/mcp/permissions'
+import { DEFAULT_PERMISSIONS, lastConnection, permissionsSchema, writePermissions } from '../../src/main/mcp/permissions'
 import { openMcpDatabase } from '../../src/main/mcp/database'
 import { tmpDir } from './helpers'
 import * as attempts from '../../src/main/services/attempts'
@@ -76,7 +76,8 @@ describe('MCP server protocol', () => {
       'list_modules', 'list_quizzes', 'get_quiz', 'search', 'get_attempts', 'get_attempt', 'weak_topics',
       'missed_questions', 'list_materials', 'read_material', 'create_quiz', 'get_quiz_csv_guide', 'create_quiz_from_csv',
       'add_material', 'create_module',
-      'unmarked_answers', 'save_marking'
+      'unmarked_answers', 'save_marking',
+      'study_pack_brief', 'save_study_pack', 'get_mistake', 'save_mistake_explanation'
     ])
     expect(tools.every((t) => t.inputSchema.type === 'object')).toBe(true)
     expect(tools.find((t) => t.name === 'create_quiz')?.annotations.readOnlyHint).toBe(false)
@@ -171,7 +172,7 @@ describe('MCP tools', () => {
 
     const quiz = (await tool('get_quiz', { quiz_id: res.quizId })).json()
     expect(quiz.questions[0]).toMatchObject({ correct: ['B'], options: { B: 'The substrate concentration at half Vmax' } })
-    expect(quiz.questions[0].explanation).toMatch(/Source: Lecture 11, slide 4/)
+    expect(quiz.questions[0].source).toBe('Lecture 11, slide 4')
     expect(quiz.questions[1].mark_scheme).toHaveLength(2)
     const hidden = (await tool('get_quiz', { quiz_id: res.quizId, include_answers: false })).json()
     expect(hidden.questions[0].correct).toBeUndefined()
@@ -219,6 +220,51 @@ p-01,A pulse travels 22 m in 73.5 ns. How long for 44 m? Give ns.,,,,,,short,147
 c-01,Match each organelle to its job.,Energy,Proteins,,,,match,1:A;2:B,2,Mitochondria make ATP; ribosomes build proteins.,Cells,,,,Mitochondrion;Ribosome
 f-01,What does f(3) return?,6,9,12,27,,single,B,1,It squares its argument.,Functions,,f,"Look at ![the function](images/code.svg).",
 f-02,What does f(-2) return?,-4,4,0,-2,,single,B,1,A negative squared is positive.,Functions,,f,,`
+
+describe('reading an attempt through MCP', () => {
+  it('gives typed answers, working, matches, traps and the source', async () => {
+    const { db, bio, tool } = setup()
+    const text = `question,option_a,option_b,type,correct,marks,items,traps,source,model_answer,mark_scheme
+Half of one?,,,short,0.5;1/2,1,,sign error;off by one,"Lecture 2, page 3",,
+Reads f?,,,short,3,2,,,,Worked,[1] Reads x; [1] Gives 3
+Match them,Energy,Proteins,match,1:A;2:B,2,Mitochondrion;Ribosome,,,,`
+    const r = commitImport(db, { moduleId: bio.id, filename: 'q.csv', text, title: 'Kinds', mode: 'new', targetQuizId: null })
+    const id = attempts.startAttempt(db, {
+      quizId: r.quizId,
+      settings: { shuffleQuestions: false, shuffleOptions: false, feedback: 'end', timeLimitMinutes: null, marking: 'strict' },
+      practiceFromAttemptId: null,
+      replaceInProgress: false
+    })
+    const [a, b, c] = attempts.getSession(db, id).questions
+    attempts.saveWritten(db, id, a.id, '0.4')
+    attempts.saveWritten(db, id, b.id, '4')
+    attempts.saveWorking(db, id, b.id, 'x is 2')
+    attempts.saveMatch(db, { attemptId: id, questionId: c.id, answer: [c.options[1].id, null] })
+    attempts.submitAttempt(db, id)
+    const { questions } = (await tool('get_attempt', { attempt_id: id })).json()
+    expect(questions[0]).toMatchObject({ answer: '0.4', accepted_answers: ['0.5', '1/2'], right: false, traps: ['sign error', 'off by one'], source: 'Lecture 2, page 3' })
+    expect(questions[1]).toMatchObject({ answer: '4', working: 'x is 2', accepted_answers: ['3'], mark_scheme: [{ text: 'Reads x', marks: 1 }, { text: 'Gives 3', marks: 1 }], marking: null })
+    expect(questions[2]).toMatchObject({
+      options: { A: 'Energy', B: 'Proteins' },
+      matches: [
+        { item: 'Mitochondrion', chose: 'B', correct: 'A' },
+        { item: 'Ribosome', chose: null, correct: 'B' }
+      ]
+    })
+  })
+})
+
+describe('Connect to Claude permissions', () => {
+  it('lets the app change every permission there is, and nothing else', () => {
+    for (const key of Object.keys(DEFAULT_PERMISSIONS) as (keyof typeof DEFAULT_PERMISSIONS)[]) {
+      for (const on of [true, false]) {
+        const { db } = setup()
+        expect(writePermissions(db, permissionsSchema.parse({ [key]: on }))).toEqual({ ...DEFAULT_PERMISSIONS, [key]: on })
+      }
+    }
+    expect(permissionsSchema.safeParse({ everything: true }).success).toBe(false)
+  })
+})
 
 describe('quizzes with pictures through MCP', () => {
   it('saves a CSV quiz of every type with SVG drawings as a draft, and the app adds it with its pictures', async () => {

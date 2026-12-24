@@ -126,7 +126,7 @@ export const FULL_COLUMNS = `- id: a short unique name for the question that nev
 - option_marks: usually empty. To give each option its own marks (negative for a wrong tick), one number per filled option separated by semicolons, such as 5;-5;5;-5.
 - explanation: why the right answer is right, and what the tempting wrong answer gets wrong.
 - topic: a short subtopic name, used consistently.
-- source: where the question comes from, such as Lecture 4 or Past paper 2023 Q5.
+- source: where the question comes from: the material's name and the page or slide, such as Lecture 4, page 12 or Week 2 slides, slide 8, or a past paper, such as Past paper 2023 Q5.
 - traps: the mistakes the question is designed to catch, separated by semicolons, such as sign error;off-by-one. Leave empty if none.
 - image: one picture shown above the question: images/name.svg (or .png, .jpg), or a web address I gave you. Leave empty for none.
 - group and group_stem: for questions that share a passage, table, code or picture, give them the same group name and put the shared part in group_stem on the first of them only. Their rows must be next to each other.

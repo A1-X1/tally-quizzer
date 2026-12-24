@@ -2,6 +2,31 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.9.0
+
+**Study packs.** Tick the quizzes to cover, or all of them, and press **Make a study pack**. Claude goes through the questions you lost marks on and writes a report and a slide for each concept you missed: definitions, why your answer was wrong, the right idea and an example. Tally makes them into PDFs, and new practice questions wait in the module as a draft quiz. A result has the same button for one attempt. It uses your own Claude plan.
+
+**A PDF viewer.** Course materials and study packs open inside Tally, with search, zoom, thumbnails, selectable text and a full-window presentation mode. Word, PowerPoint and text files show as text.
+
+**Open the source.** In your results, see the page a question came from beside the question. New quizzes made by AI name the page; for older ones Tally finds the closest page by its words.
+
+**Explain with Claude.** Under any answer that lost marks: why it was wrong, the right idea and how to spot it next time, with similar questions if you want them.
+
+**Weakest first replaces Review due.** Tally no longer holds questions back for days. Every question is always available: the ones you get wrong first, then ones you're learning, then new ones, then ones you know.
+
+**Fixed**
+
+- **Add questions** failed on quizzes with short answers or without exactly five options, and lost ids, sources, pictures and mark schemes.
+- The last words typed just before submitting could be lost.
+- Combining two computers could lose or change matching answers.
+- An accepted answer of 1/2 marked "1" as right.
+- Written answers waiting for marks counted as wrong in statistics.
+- The **Mark written answers** switch in Settings didn't save.
+- Claude can now see your typed answers, working and matches.
+- **Practise it** on the dashboard now practises that topic, and most-missed questions are tracked by question rather than by wording.
+- AI quizzes with graphs or code sometimes failed to import, and a correct answer of "4" could be read as option D.
+- PowerPoint slides are numbered in the order they're shown.
+
 ## 1.8.0
 
 **Updates install inside Tally.** Click **Update now**, then **Restart and update**: Tally downloads the new version, checks it and replaces itself, on Windows and on Macs. No installer or .dmg to download. Tally 1.5.0 and older can't update themselves, so install 1.8.0 by hand once; after that it updates itself.

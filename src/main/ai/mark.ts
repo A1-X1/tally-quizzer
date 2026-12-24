@@ -1,5 +1,6 @@
 import type { MarkPoint, PointMark, WrittenMarking } from '../../shared/types'
 import type { ChatMessage } from './openrouter'
+import { protectLatexInJson } from './generate'
 
 /**
  * Marking written answers consistently.
@@ -92,7 +93,7 @@ export function parseMarking(reply: string, scheme: MarkPoint[], model: string |
   const start = t.indexOf('{')
   const end = t.lastIndexOf('}')
   if (start < 0 || end <= start) throw new Error('The marking reply was not JSON.')
-  const data = JSON.parse(t.slice(start, end + 1).replace(/,\s*([}\]])/g, '$1')) as { points?: unknown[]; feedback?: unknown }
+  const data = JSON.parse(protectLatexInJson(t.slice(start, end + 1)).replace(/,\s*([}\]])/g, '$1')) as { points?: unknown[]; feedback?: unknown }
   const raw = Array.isArray(data.points) ? data.points : []
   const points: PointMark[] = scheme.map((p, i) => {
     const r = (raw[i] ?? {}) as Record<string, unknown>
@@ -124,4 +125,4 @@ export function blankMarking(scheme: MarkPoint[]): WrittenMarking {
   }
 }
 
-export const markingTotal = (m: WrittenMarking): number => roundHalf(m.points.reduce((s, p) => s + p.awarded, 0) * 1) 
+export const markingTotal = (m: WrittenMarking): number => Math.round(m.points.reduce((s, p) => s + p.awarded, 0) * 10000) / 10000 
