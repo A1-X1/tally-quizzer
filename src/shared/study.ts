@@ -9,15 +9,17 @@ export const SECURE = 3
 
 /**
  * Replay a question's answers, oldest first. Right: up a level, to 3 (secure). Partly right: down
- * one. Wrong (or unanswered): back to 0. Several answers on one day all count.
+ * one. Wrong, unanswered or "I don't know": back to 0. Right with a hint: stays where it was, since
+ * the hint did some of the work. Several answers on one day all count.
  */
 export function strengthOf(history: readonly QuestionHistoryEntry[]): QuestionStrength | null {
   if (history.length === 0) return null
   let level = 0
   let lastFailedAt: string | null = null
   for (const h of history) {
-    if (h.isCorrect) level = Math.min(level + 1, SECURE)
-    else {
+    if (h.isCorrect) {
+      if (!h.hinted) level = Math.min(level + 1, SECURE)
+    } else {
       level = h.awarded > 0 ? Math.max(level - 1, 0) : 0
       lastFailedAt = h.at
     }

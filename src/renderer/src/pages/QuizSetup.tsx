@@ -33,6 +33,9 @@ export function QuizSetup({ id }: { id: number }) {
         setS((x) => ({ ...x, aiMarking: st.configured && st.aiMarking }))
       })
       .catch(() => undefined)
+    api('settings:getHints')
+      .then((on) => setS((x) => ({ ...x, hints: x.hints ?? on })))
+      .catch(() => undefined)
   }, [])
   const [limitOn, setLimitOn] = useState(false)
   const [limit, setLimit] = useState(20)
@@ -75,7 +78,8 @@ export function QuizSetup({ id }: { id: number }) {
           aiMarking: !!s.aiMarking && !!aiStatus?.configured,
           timeLimitMinutes: !s.practice && limitOn ? Math.max(1, Math.min(600, Math.round(limit))) : null,
           feedback: s.practice ? 'each' : s.feedback,
-          shuffleOptions: s.shuffleOptions && q.settings.shuffleOptions
+          shuffleOptions: s.shuffleOptions && q.settings.shuffleOptions,
+          hints: v.hintCount > 0 ? s.hints : false
         },
         practiceFromAttemptId: null,
         replaceInProgress: replace
@@ -317,6 +321,14 @@ export function QuizSetup({ id }: { id: number }) {
                 }
               />
             ) : null}
+            {v.hintCount > 0 ? (
+              <Toggle
+                checked={s.hints === true}
+                onChange={(x) => setS({ ...s, hints: x })}
+                label="Show hints"
+                description={`${v.hintCount === v.questionCount ? 'Every question has one' : `${v.hintCount} of ${v.questionCount} questions ${v.hintCount === 1 ? 'has' : 'have'} one`}, shown only when you ask. Your mark stays the same, but a right answer with a hint doesn’t move the question towards Secure.`}
+              />
+            ) : null}
             {!s.practice ? (
             <div className="setup-row">
               <Toggle checked={limitOn} onChange={setLimitOn} label="Time limit" />
@@ -377,7 +389,7 @@ export function QuizSetup({ id }: { id: number }) {
               <Icon name="arrowRight" size={20} />
             </button>
             <p className="faint small">
-              Keys: <kbd>A</kbd>–<kbd>E</kbd> or <kbd>1</kbd>–<kbd>5</kbd> to answer, <kbd>Enter</kbd> next, <kbd>F</kbd> flag.
+              Keys: <kbd>A</kbd>–<kbd>E</kbd> or <kbd>1</kbd>–<kbd>5</kbd> to answer, <kbd>Enter</kbd> next, <kbd>F</kbd> flag, <kbd>?</kbd> “I don’t know”.
             </p>
           </div>
         </section>

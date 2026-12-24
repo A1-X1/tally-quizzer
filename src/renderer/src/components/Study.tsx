@@ -79,6 +79,7 @@ function StrengthBar({ strength }: { strength: StudyOverview['strength'] }) {
 
 export function StudySection({ module: m, onChanged }: { module: ModuleRow; onChanged: () => void }) {
   const { data, error, reload } = useLoad(() => api('modules:study', { id: m.id }), [m.id])
+  const { data: hints } = useLoad(() => api('settings:getHints'), [])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [setOpen, setSetOpen] = useState(false)
   const [picked, setWeakestCount] = useState(DEFAULT_WEAKEST)
@@ -172,7 +173,8 @@ export function StudySection({ module: m, onChanged }: { module: ModuleRow; onCh
           ) : null}
           <p className="viz-note">
             Weakest first starts with the questions you get wrong, then ones you haven't seen, then ones you know. Every question is there whenever you want it. A right answer moves a
-            question up a step, and three steps make it secure; a wrong one takes it back to weak.
+            question up a step, and three steps make it secure; a wrong one, or “I don’t know”, takes it back to weak.
+            {hints ? ' A right answer with a hint leaves it where it was.' : ''}
           </p>
 
           <div className="split">

@@ -1,0 +1,100 @@
+/* ----- Answering: "I don't know" and hints ----- */
+.answer-help {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.answer-help-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.unsure-btn kbd {
+  margin-left: 4px;
+}
+
+.unsure-btn.is-on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.hint-box {
+  max-width: 72ch;
+  padding: 12px 16px;
+  border: 1px solid var(--rule-card);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius-m);
+  background: var(--bg-quiet);
+  color: var(--ink-2);
+  overflow-x: auto;
+}
+
+.hint-box .mini-h {
+  display: block;
+  margin-bottom: 2px;
+}
+
+/* Neither right nor wrong: an honest gap, so not in red. */
+.feedback.is-unsure {
+  border-top-color: var(--accent);
+}
+
+.feedback.is-unsure .feedback-verdict {
+  color: var(--ink);
+}
+
+/* In the list of questions: a dashed ring and a question mark, so it reads without colour. */
+.nav-q.is-unsure {
+  background: var(--bg-sunk);
+  border-style: dashed;
+  border-color: var(--ink-3);
+  color: var(--ink-2);
+}
+
+.nav-q.is-unsure.is-flagged {
+  background: var(--flag-soft);
+  border-color: var(--flag);
+}
+
+.nav-q.is-unsure.is-current {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.nav-q.is-unsure::before {
+  content: '?';
+  position: absolute;
+  top: -7px;
+  right: -6px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--ink-2);
+  color: var(--surface);
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+
+.jump-unsure {
+  border-style: dashed;
+  border-color: var(--ink-3);
+}
+
+/* ----- Results ----- */
+.sheet-mark.sheet-unsure {
+  border: 1.5px dashed var(--ink-3);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tag-hint {
+  background: var(--accent-soft);
+  color: var(--ink);
+}

@@ -27,6 +27,12 @@ export const hasAnswer = (x: SessionQuestion): boolean =>
       ? x.matchAnswer.some((m) => m !== null)
       : x.selected.length > 0
 
+/** Dealt with: answered, or "I don't know". */
+const isDone = (x: SessionQuestion): boolean => x.unsure || hasAnswer(x)
+
+/** An answer as it was before "I don't know" cleared it. */
+type GivenAnswer = Pick<SessionQuestion, 'selected' | 'matchAnswer' | 'writtenAnswer' | 'working'>
+
 /** Questions answered by typing rather than ticking. */
 const typed = (q: SessionQuestion): boolean => q.type === 'written' || q.type === 'short'
 
@@ -59,6 +65,12 @@ export function TakeQuiz({ id }: { id: number }) {
   const sessionRef = useRef<AttemptSession | null>(null)
   const submittedRef = useRef(false)
   const [saves] = useState(() => new TypedSaves())
+  // Answers "I don't know" cleared in this sitting, so pressing it again brings them back.
+  const clearedRef = useRef(new Map<number, GivenAnswer>())
+  // The question whose answer is being shown: it can't change any more.
+  const revealingRef = useRef<number | null>(null)
+  // Goes up when an answer is cleared or brought back, so the typing boxes start again from it.
+  const [boxes, setBoxes] = useState(0)
 
   useEffect(() => {
     api('attempts:session', { id })
@@ -169,7 +181,7 @@ export function TakeQuiz({ id }: { id: number }) {
           : q.selected.includes(optionId)
             ? q.selected.filter((x) => x !== optionId)
             : [...q.selected, optionId]
-      updateQuestion(q.id, { selected })
+      updateQuestion(q.id, { selected, unsure: false })
       setSaveState('saving')
       api('attempts:answer', { attemptId: s.id, questionId: q.id, selected })
         .then(() => setSaveState('saved'))
@@ -185,7 +197,7 @@ export function TakeQuiz({ id }: { id: number }) {
     (q: SessionQuestion, answer: MatchAnswer): void => {
       const s = sessionRef.current
       if (!s || q.feedback) return
-      updateQuestion(q.id, { matchAnswer: answer })
+      updateQuestion(q.id, { matchAnswer: answer, unsure: false })
       setSaveState('saving')
       api('attempts:answerMatch', { attemptId: s.id, questionId: q.id, answer })
         .then(() => setSaveState('saved'))
@@ -202,6 +214,7 @@ export function TakeQuiz({ id }: { id: number }) {
       const s = sessionRef.current
       if (!s || q.feedback) return
       setChecking(true)
+      revealingRef.current = q.id
       try {
         await saves.flush()
         const fb: QuestionFeedback = await api('attempts:reveal', { attemptId: s.id, questionId: q.id })
@@ -213,9 +226,76 @@ export function TakeQuiz({ id }: { id: number }) {
         if (fb) updateQuestion(q.id, { feedback: fb })
       } finally {
         setChecking(false)
+        revealingRef.current = null
       }
     },
     [toast, saves]
+  )
+
+  /**
+   * "I don't know", or undoing it. Requests are handled in the order they are sent, so sending
+   * what was typed first means it can't arrive later and count as an answer given afterwards.
+   */
+  const toggleUnsure = useCallback(
+    (id: number): void => {
+      const s = sessionRef.current
+      const i = s?.questions.findIndex((x) => x.id === id) ?? -1
+      const q = s?.questions[i]
+      if (!s || !q || q.feedback || revealingRef.current === id) return
+      const ids = { attemptId: s.id, questionId: id }
+      const failed = (e: unknown): void => {
+        setSaveState('error')
+        toast(`Your answer was not saved: ${errorMessage(e)}`, 'bad')
+      }
+      void saves.flush()
+      setSaveState('saving')
+      setBoxes((n) => n + 1)
+      if (q.unsure) {
+        const was = clearedRef.current.get(id)
+        updateQuestion(id, { ...was, unsure: false })
+        const sent: Promise<unknown>[] = [api('attempts:unsure', { ...ids, unsure: false })]
+        if (was?.selected.length) sent.push(api('attempts:answer', { ...ids, selected: was.selected }))
+        if (was?.matchAnswer.some((m) => m !== null)) sent.push(api('attempts:answerMatch', { ...ids, answer: was.matchAnswer }))
+        if (was?.writtenAnswer) sent.push(api('attempts:answerWritten', { ...ids, text: was.writtenAnswer }))
+        if (was?.working) sent.push(api('attempts:saveWorking', { ...ids, text: was.working }))
+        Promise.all(sent).then(() => setSaveState('saved'), failed)
+        return
+      }
+      const was: GivenAnswer = { selected: q.selected, matchAnswer: q.matchAnswer, writtenAnswer: q.writtenAnswer, working: q.working }
+      clearedRef.current.set(id, was)
+      updateQuestion(id, { unsure: true, selected: [], matchAnswer: q.matchAnswer.map(() => null), writtenAnswer: '', working: '' })
+      const each = s.settings.feedback === 'each'
+      if (each) revealingRef.current = id
+      api('attempts:unsure', { ...ids, unsure: true }).then(
+        () => {
+          setSaveState('saved')
+          if (each) void reveal(q)
+        },
+        (e: unknown) => {
+          revealingRef.current = null
+          setBoxes((n) => n + 1)
+          updateQuestion(id, { ...was, unsure: false })
+          failed(e)
+        }
+      )
+      if (!each) goTo(i + 1)
+    },
+    [toast, saves, reveal, goTo]
+  )
+
+  const showHint = useCallback(
+    async (q: SessionQuestion): Promise<boolean> => {
+      const s = sessionRef.current
+      if (!s) return false
+      try {
+        updateQuestion(q.id, await api('attempts:hint', { attemptId: s.id, questionId: q.id }))
+        return true
+      } catch (e) {
+        toast(errorMessage(e), 'bad')
+        return false
+      }
+    },
+    [toast]
   )
 
   const toggleFlag = useCallback(
@@ -296,10 +376,16 @@ export function TakeQuiz({ id }: { id: number }) {
           toggleFlag(q)
           return
         }
+        // Not a letter: any letter can be an option. Held down, it must not run through the questions.
+        if (key === '?') {
+          e.preventDefault()
+          if (!e.repeat) toggleUnsure(q.id)
+          return
+        }
         if (key === 'enter') {
           if (target && target.tagName === 'BUTTON' && !target.classList.contains('opt')) return
           e.preventDefault()
-          if (s.settings.feedback === 'each' && !q.feedback && hasAnswer(q)) void reveal(q)
+          if (s.settings.feedback === 'each' && !q.feedback && isDone(q)) void reveal(q)
           else goTo(i + 1)
           return
         }
@@ -314,7 +400,7 @@ export function TakeQuiz({ id }: { id: number }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [exitOpen, blankOpen, submitting, select, toggleFlag, reveal, goTo])
+  }, [exitOpen, blankOpen, submitting, select, toggleFlag, toggleUnsure, reveal, goTo])
 
   if (error) {
     return (
@@ -328,7 +414,8 @@ export function TakeQuiz({ id }: { id: number }) {
   const total = session.questions.length
   const onReview = index >= total
   const q = onReview ? null : session.questions[index]
-  const isAnswered = hasAnswer
+  const isAnswered = isDone
+  const unsure = session.questions.filter((x) => x.unsure)
   const answered = session.questions.filter(isAnswered).length
   const unanswered = session.questions.filter((x) => !isAnswered(x))
   const writtenToMark = session.settings.aiMarking ? session.questions.filter((x) => x.type === 'written' && x.writtenAnswer.trim() && !x.feedback?.written?.marking).length : 0
@@ -437,7 +524,8 @@ export function TakeQuiz({ id }: { id: number }) {
               const cls = [
                 'nav-q',
                 i === index ? 'is-current' : '',
-                isAnswered(x) ? 'is-answered' : '',
+                hasAnswer(x) ? 'is-answered' : '',
+                x.unsure ? 'is-unsure' : '',
                 x.flagged ? 'is-flagged' : '',
                 x.feedback ? (x.feedback.isCorrect ? 'is-right' : 'is-wrong') : '',
                 x.group ? (x.group.index === 1 ? 'in-group is-group-start' : x.group.index === x.group.size ? 'in-group is-group-end' : 'in-group') : ''
@@ -451,7 +539,7 @@ export function TakeQuiz({ id }: { id: number }) {
                     className={cls}
                     onClick={() => goTo(i)}
                     aria-current={i === index ? 'step' : undefined}
-                    aria-label={`Question ${i + 1}${isAnswered(x) ? ', answered' : ', not answered'}${x.flagged ? ', flagged' : ''}${x.group ? `, part ${x.group.index} of ${x.group.size} sharing one stem` : ''}`}
+                    aria-label={`Question ${i + 1}${x.unsure ? ', I don’t know' : isAnswered(x) ? ', answered' : ', not answered'}${x.flagged ? ', flagged' : ''}${x.group ? `, part ${x.group.index} of ${x.group.size} sharing one stem` : ''}`}
                   >
                     <span className="num">{i + 1}</span>
                   </button>
@@ -488,21 +576,22 @@ export function TakeQuiz({ id }: { id: number }) {
             </h1>
             {q.type === 'short' ? (
               <ShortAnswer
-                key={q.id}
+                key={`${q.id}-${boxes}`}
                 q={q}
                 attemptId={session.id}
                 saves={saves}
-                onChange={(text) => updateQuestion(q.id, { writtenAnswer: text })}
+                onChange={(text) => updateQuestion(q.id, { writtenAnswer: text, unsure: false })}
+                onWorking={(text) => updateQuestion(q.id, { working: text, unsure: false })}
                 onSaveState={setSaveState}
               />
             ) : null}
             {q.type === 'written' ? (
               <WrittenAnswer
-                key={q.id}
+                key={`${q.id}-${boxes}`}
                 q={q}
                 attemptId={session.id}
                 saves={saves}
-                onChange={(text) => updateQuestion(q.id, { writtenAnswer: text })}
+                onChange={(text) => updateQuestion(q.id, { writtenAnswer: text, unsure: false })}
                 onSaveState={setSaveState}
               />
             ) : null}
@@ -558,17 +647,23 @@ export function TakeQuiz({ id }: { id: number }) {
             </div>
             )}
 
+            {q.feedback && q.hint === null ? null : (
+              <AnswerHelp q={q} busy={checking} onUnsure={() => toggleUnsure(q.id)} onHint={() => showHint(q)} />
+            )}
+
             {q.feedback?.written ? <WrittenFeedback q={q} aiMarking={!!session.settings.aiMarking} /> : null}
 
             {q.feedback && !q.feedback.written ? (
-              <div className={q.feedback.isCorrect ? 'feedback is-right' : 'feedback is-wrong'} role="status">
+              <div className={q.unsure ? 'feedback is-unsure' : q.feedback.isCorrect ? 'feedback is-right' : 'feedback is-wrong'} role="status">
                 <p className="feedback-verdict">
-                  <Icon name={q.feedback.isCorrect ? 'check' : 'cross'} size={18} weight={2.4} />
-                  {q.feedback.isCorrect
-                    ? 'Correct.'
-                    : q.feedback.marksAwarded > 0
-                      ? `Partly right: ${fmtMarks(q.feedback.marksAwarded)} of ${fmtMarks(q.marks)} marks.`
-                      : 'Not quite.'}
+                  <Icon name={q.unsure ? 'info' : q.feedback.isCorrect ? 'check' : 'cross'} size={18} weight={2.4} />
+                  {q.unsure
+                    ? 'You said you don’t know, so here is the answer.'
+                    : q.feedback.isCorrect
+                      ? 'Correct.'
+                      : q.feedback.marksAwarded > 0
+                        ? `Partly right: ${fmtMarks(q.feedback.marksAwarded)} of ${fmtMarks(q.marks)} marks.`
+                        : 'Not quite.'}
                 </p>
                 {q.feedback.acceptedAnswers ? (
                   <p className="accepted small">
@@ -619,19 +714,21 @@ export function TakeQuiz({ id }: { id: number }) {
             </footer>
             <p className="hint-keys muted small">
               {typed(q)
-                ? 'Keys: Esc leaves the answer box, then the arrow keys move between questions and F flags.'
+                ? `Keys: Esc leaves the answer box, then the arrow keys move between questions, F flags${q.feedback ? '' : ' and ? is “I don’t know”'}.`
                 : q.type === 'match'
-                  ? 'Keys: Tab moves between the items; the arrow keys choose within a list. F flags.'
-                  : `Keys: ${q.options.length <= 9 ? `1 to ${q.options.length}` : '1 to 9'} or the option letter${q.options.length > 5 ? ' (not F)' : ''} choose an option, Enter goes ${session.settings.feedback === 'each' && !q.feedback ? 'on' : 'to the next question'}, F flags it.`}
+                  ? 'Keys: Tab moves between the items; the arrow keys choose within a list. F flags' + (q.feedback ? '.' : ' and ? is “I don’t know”, outside a list.')
+                  : `Keys: ${q.options.length <= 9 ? `1 to ${q.options.length}` : '1 to 9'} or the option letter${q.options.length > 5 ? ' (not F)' : ''} choose an option, Enter goes ${session.settings.feedback === 'each' && !q.feedback ? 'on' : 'to the next question'}, F flags it${q.feedback ? '' : ', ? is “I don’t know”'}.`}
             </p>
           </article>
         ) : (
           <section className="review-submit" aria-labelledby="submit-h">
             <h1 id="submit-h" className="page-title">Ready to submit?</h1>
             <p className="lede">
-              {answered === total
-                ? `All ${total} questions answered.`
-                : `${answered} of ${total} questions answered.`}{' '}
+              {unsure.length
+                ? `${answered - unsure.length} of ${total} questions answered, and “I don’t know” for ${unsure.length}.`
+                : answered === total
+                  ? `All ${total} questions answered.`
+                  : `${answered} of ${total} questions answered.`}{' '}
               {flagged.length ? `${flagged.length} flagged for another look.` : ''}
             </p>
             {unanswered.length ? (
@@ -655,7 +752,22 @@ export function TakeQuiz({ id }: { id: number }) {
                 </p>
               </div>
             ) : null}
-            {session.questions.some((x) => x.type === 'written') ? (
+            {unsure.length ? (
+              <div className="submit-list" data-testid="unsure-list">
+                <h2 className="mini-h">I don’t know</h2>
+                <ul className="jump-list">
+                  {unsure.map((x) => (
+                    <li key={x.id}>
+                      <button type="button" className="jump jump-unsure" onClick={() => goTo(session.questions.indexOf(x))}>
+                        <span className="num">{session.questions.indexOf(x) + 1}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="muted small">These score zero. If something has come back to you, go back and answer.</p>
+              </div>
+            ) : null}
+            {session.questions.some((x) => x.type === 'written' && !x.unsure) ? (
               <p className="muted small submit-note">
                 {session.settings.aiMarking
                   ? `Written answers are marked by the AI against each mark scheme when you submit${writtenToMark > 2 ? '; this can take a minute' : ''}. You can change any mark afterwards.`
@@ -775,6 +887,59 @@ export function TakeQuiz({ id }: { id: number }) {
   )
 }
 
+/** Under the answer: "I don't know", and a hint when this attempt offers one. */
+function AnswerHelp({ q, busy, onUnsure, onHint }: { q: SessionQuestion; busy: boolean; onUnsure: () => void; onHint: () => Promise<boolean> }) {
+  const hintRef = useRef<HTMLDivElement | null>(null)
+  const [asked, setAsked] = useState(false)
+  // The button goes when the hint comes, so the focus moves to the hint rather than nowhere.
+  useEffect(() => {
+    if (asked && q.hint !== null) hintRef.current?.focus()
+  }, [asked, q.hint])
+  return (
+    <div className="answer-help">
+      {q.feedback ? null : (
+        <div className="answer-help-row">
+          <button
+            type="button"
+            className={q.unsure ? 'btn btn-secondary btn-sm unsure-btn is-on' : 'btn btn-secondary btn-sm unsure-btn'}
+            aria-pressed={q.unsure}
+            disabled={busy}
+            onClick={onUnsure}
+            data-testid="unsure"
+          >
+            I don’t know <kbd aria-hidden="true">?</kbd>
+          </button>
+          {q.hasHint && q.hint === null ? (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={busy || asked}
+              onClick={() => {
+                setAsked(true)
+                void onHint().then(setAsked)
+              }}
+              data-testid="show-hint"
+            >
+              Show a hint
+            </button>
+          ) : null}
+          {q.unsure ? (
+            <span className="muted small" role="status">
+              This scores zero. Answer it, or press “I don’t know” again, to undo.
+            </span>
+          ) : null}
+        </div>
+      )}
+      {q.hint !== null ? (
+        <div className="hint-box" role="note" aria-label="Hint" tabIndex={-1} ref={hintRef} data-testid="hint">
+          <span className="mini-h">Hint</span>
+          <RichText text={q.hint} />
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
 function WrittenAnswer({
   q,
   attemptId,
@@ -846,7 +1011,7 @@ function WrittenFeedback({ q, aiMarking }: { q: SessionQuestion; aiMarking: bool
   const m = w.marking
   const total = m ? m.points.reduce((s, p) => s + p.awarded, 0) : null
   return (
-    <div className={`feedback feedback-written ${m ? (total !== null && total >= q.marks ? 'is-right' : 'is-wrong') : ''}`} role="status">
+    <div className={`feedback feedback-written ${q.unsure ? 'is-unsure' : m ? (total !== null && total >= q.marks ? 'is-right' : 'is-wrong') : ''}`} role="status">
       {m ? (
         <p className="feedback-verdict">
           {fmtMarks(total ?? 0)} of {fmtMarks(q.marks)} marks
@@ -856,7 +1021,9 @@ function WrittenFeedback({ q, aiMarking }: { q: SessionQuestion; aiMarking: bool
               ? 'marked by AI'
               : m.markedBy === 'claude'
                 ? 'marked by Claude'
-                : m.markedBy === 'auto'
+                : q.unsure
+                  ? 'you said you don’t know'
+                  : m.markedBy === 'auto'
                   ? q.type === 'short'
                     ? total !== null && total >= q.marks
                       ? 'right final answer'
@@ -902,12 +1069,14 @@ function ShortAnswer({
   attemptId,
   saves,
   onChange,
+  onWorking,
   onSaveState
 }: {
   q: SessionQuestion
   attemptId: number
   saves: TypedSaves
   onChange: (text: string) => void
+  onWorking: (text: string) => void
   onSaveState: (s: 'saved' | 'saving' | 'error') => void
 }) {
   const [text, setText] = useState(q.writtenAnswer)
@@ -998,7 +1167,7 @@ function ShortAnswer({
       <span className="faint small">
         Worth {fmtMarks(q.marks)} {q.marks === 1 ? 'mark' : 'marks'}. Case and spacing do not matter; for logic, v ^ -&gt; &lt;-&gt; ~ work as well as the symbols. Press <kbd>Esc</kbd> to leave the box.
       </span>
-      {q.takesWorking ? <WorkingBox q={q} attemptId={attemptId} saves={saves} onSaveState={onSaveState} /> : null}
+      {q.takesWorking ? <WorkingBox q={q} attemptId={attemptId} saves={saves} onChange={onWorking} onSaveState={onSaveState} /> : null}
     </div>
   )
 }
@@ -1008,11 +1177,13 @@ function WorkingBox({
   q,
   attemptId,
   saves,
+  onChange,
   onSaveState
 }: {
   q: SessionQuestion
   attemptId: number
   saves: TypedSaves
+  onChange: (text: string) => void
   onSaveState: (s: 'saved' | 'saving' | 'error') => void
 }) {
   const [text, setText] = useState(q.working)
@@ -1050,6 +1221,7 @@ function WorkingBox({
         onChange={(e) => {
           const v = e.target.value
           setText(v)
+          onChange(v)
           onSaveState('saving')
           saves.queue(key, () => save(v), 600)
         }}
@@ -1069,7 +1241,8 @@ function MatchAnswerBox({ q, onChange }: { q: SessionQuestion; onChange: (a: Mat
         {q.items.map((item, i) => {
           const chosen = q.matchAnswer[i] ?? null
           const right = fb?.correctMatch?.[i]
-          const state = fb ? (chosen === right ? 'right' : 'wrong') : chosen !== null ? 'on' : 'idle'
+          // Nothing was matched wrongly after "I don't know": the answers show without the red.
+          const state = fb ? (q.unsure ? 'idle' : chosen === right ? 'right' : 'wrong') : chosen !== null ? 'on' : 'idle'
           const rightLabel = right !== undefined ? q.options.find((o) => o.id === right)?.label : undefined
           return (
             <li key={i} className={`match-item match-${state}`}>
@@ -1103,7 +1276,7 @@ function MatchAnswerBox({ q, onChange }: { q: SessionQuestion; onChange: (a: Mat
               </select>
               {fb ? (
                 <span className="match-verdict small">
-                  <Icon name={state === 'right' ? 'check' : 'cross'} size={14} weight={2.4} />
+                  {q.unsure ? null : <Icon name={state === 'right' ? 'check' : 'cross'} size={14} weight={2.4} />}
                   {state === 'right' ? 'Right' : `Answer: ${rightLabel ?? '—'}`}
                 </span>
               ) : null}

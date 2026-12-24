@@ -244,6 +244,7 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
     // A retry keeps the pace per question of the attempt it retries.
     paceSeconds: (isPractice ? req.settings.paceSeconds : null) ?? paceSeconds(paceLimit, questionIds.length),
     showPace: req.settings.showPace ?? quizSettings.showPace,
+    hints: req.settings.hints,
     ...(isPractice && req.settings.set
       ? { set: { ...req.settings.set, label: req.settings.set.label.startsWith('Retry: ') ? req.settings.set.label : `Retry: ${req.settings.set.label}` } }
       : {})
@@ -264,7 +265,8 @@ export interface NewAttempt {
 
 /** Save a new attempt and its empty responses, shuffling as its settings say. */
 export function createAttempt(db: DB, n: NewAttempt, random: () => number = Math.random): number {
-  const s = n.settings
+  // Unless this attempt says otherwise, hints follow the setting: so sets and cram rounds do too.
+  const s: AttemptSettings = { ...n.settings, hints: n.settings.hints ?? hintsOn(db) }
   const { questionIds } = n
   const existing = db
     .prepare(`SELECT id FROM attempts WHERE quiz_id = ? AND status = 'in_progress'`)
@@ -508,6 +510,7 @@ function attemptAssets(db: DB, a: RawAttempt, responses: RawResponse[], options:
     r.explanation = fix(r.explanation, p)
     r.group_stem = fix(r.group_stem, p)
     r.model_answer = fix(r.model_answer, p)
+    r.hint = fix(r.hint, p)
     if (r.items_json) r.items_json = JSON.stringify(jsonStrings(r.items_json).map((x) => prefixImagePaths(x, p)))
     for (const o of options.get(r.question_id) ?? []) {
       o.text = prefixImagePaths(o.text, p)
@@ -543,6 +546,7 @@ function modeFor(r: RawResponse, opts: RawOption[], attempt: MarkingMode): Marki
 
 /** Mark an automatically marked (choice, matching or short-answer) response. */
 function markAuto(r: RawResponse, opts: RawOption[], attempt: MarkingMode): MarkOutcome {
+  if (r.unsure === 1) return { isCorrect: false, marksAwarded: 0 }
   if (r.type === 'short') return markShortAnswer(r.written_answer ?? '', answersOf(r), r.marks, r.answer_rules)
   const mode = modeFor(r, opts, attempt)
   if (r.type === 'match') {
@@ -679,7 +683,7 @@ export function saveAnswer(db: DB, req: AnswerRequest): void {
   const changed =
     previous.length > 0 && (previous.length !== selected.length || previous.some((id) => !selected.includes(id)))
   db.prepare(
-    `UPDATE responses SET selected_option_ids_json = ?, answered_at = ?,
+    `UPDATE responses SET selected_option_ids_json = ?, unsure = 0, answered_at = ?,
        answer_changes = answer_changes + ?,
        first_answer_seconds = COALESCE(first_answer_seconds, CASE WHEN ? > 0 THEN time_spent_seconds END)
      WHERE id = ?`
@@ -700,7 +704,7 @@ export function saveMatch(db: DB, req: MatchAnswerRequest): void {
   const changed = previous.some((id, i) => id !== null && id !== req.answer[i])
   const any = req.answer.some((id) => id !== null)
   db.prepare(
-    `UPDATE responses SET match_json = ?, answered_at = ?, answer_changes = answer_changes + ?,
+    `UPDATE responses SET match_json = ?, unsure = 0, answered_at = ?, answer_changes = answer_changes + ?,
        first_answer_seconds = COALESCE(first_answer_seconds, CASE WHEN ? > 0 THEN time_spent_seconds END)
      WHERE id = ?`
   ).run(JSON.stringify(req.answer), any ? nowIso() : null, changed ? 1 : 0, any ? 1 : 0, r.id)
@@ -737,6 +741,51 @@ export function setFlag(db: DB, attemptId: number, questionId: number, flagged: 
   requireInProgress(a)
   const r = loadResponse(db, attemptId, questionId)
   db.prepare('UPDATE responses SET flagged = ? WHERE id = ?').run(flagged ? 1 : 0, r.id)
+}
+
+/**
+ * "I don't know": clears whatever was answered, so the question scores 0 with nothing left to mark,
+ * and is recorded apart from a wrong answer. Any answer saved afterwards clears it again.
+ */
+export function setUnsure(db: DB, attemptId: number, questionId: number, unsure: boolean): void {
+  const a = loadAttempt(db, attemptId)
+  requireInProgress(a)
+  const r = loadResponse(db, attemptId, questionId)
+  if (r.revealed_at) throw new UserError('You have already checked this answer.', 'LOCKED')
+  if (!unsure) {
+    // Only undoes "I don't know": an answer given since stays.
+    db.prepare('UPDATE responses SET unsure = 0, answered_at = NULL WHERE id = ? AND unsure = 1').run(r.id)
+    return
+  }
+  db.prepare(
+    `UPDATE responses SET unsure = 1, answered_at = ?, selected_option_ids_json = '[]', match_json = NULL,
+       written_answer = NULL, working = NULL WHERE id = ?`
+  ).run(nowIso(), r.id)
+}
+
+/** Whether new attempts offer hints. Off until the student turns it on; kept on this computer. */
+export function hintsOn(db: DB): boolean {
+  return db.prepare(`SELECT value FROM settings WHERE key = 'show_hints'`).pluck().get() === '1'
+}
+
+export function setHintsOn(db: DB, on: boolean): void {
+  db.prepare(`INSERT INTO settings (key, value) VALUES ('show_hints', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(on ? '1' : '0')
+}
+
+/** Give a question's hint, and record that it was used. */
+export function useHint(db: DB, attemptId: number, questionId: number): string {
+  const a = loadAttempt(db, attemptId)
+  requireInProgress(a)
+  if ((JSON.parse(a.settings_json) as AttemptSettings).hints !== true) throw new UserError('This attempt was started without hints.')
+  const r = loadResponse(db, attemptId, questionId)
+  if (!r.hint) throw new UserError('There is no hint for this question.')
+  if (r.hint_used !== 1) {
+    // With the answer showing, a hint is no help and shouldn't count against it.
+    if (r.revealed_at) throw new UserError('You have already checked this answer.', 'LOCKED')
+    db.prepare('UPDATE responses SET hint_used = 1 WHERE id = ?').run(r.id)
+  }
+  // Pictures from another quiz are kept under its version, as attemptAssets puts them.
+  return r.q_version_id === a.quiz_version_id ? r.hint : prefixImagePaths(r.hint, `v${r.q_version_id}`)
 }
 
 export function tick(db: DB, req: TickRequest): void {
@@ -806,7 +855,7 @@ export function saveWritten(db: DB, attemptId: number, questionId: number, text:
   const next = text.slice(0, r.type === 'short' ? 500 : 8000)
   const changed = previous !== '' && previous !== next.trim()
   db.prepare(
-    `UPDATE responses SET written_answer = ?, answered_at = ?, answer_changes = answer_changes + ?,
+    `UPDATE responses SET written_answer = ?, unsure = 0, answered_at = ?, answer_changes = answer_changes + ?,
        selected_option_ids_json = '[]',
        first_answer_seconds = COALESCE(first_answer_seconds, CASE WHEN ? > 0 THEN time_spent_seconds END)
      WHERE id = ?`
@@ -820,7 +869,7 @@ export function saveWorking(db: DB, attemptId: number, questionId: number, text:
   const r = loadResponse(db, attemptId, questionId)
   if (r.type !== 'short' || !usesScheme(r)) throw new UserError('That question does not take working.')
   if (r.revealed_at) throw new UserError('You have already checked this answer.', 'LOCKED')
-  db.prepare('UPDATE responses SET working = ? WHERE id = ?').run(text.slice(0, 8000), r.id)
+  db.prepare('UPDATE responses SET working = ?, unsure = 0 WHERE id = ?').run(text.slice(0, 8000), r.id)
 }
 
 /** What Tally tells the marker about a short answer whose working is being marked. */
@@ -1017,7 +1066,8 @@ export function getResult(db: DB, id: number): AttemptResult {
       acceptedAnswers: r.type === 'short' ? answersOf(r).map((x) => describeAnswer(x, r.answer_rules)) : null,
       key: r.qkey ?? `q${r.question_id}`,
       source: r.source,
-      hint: r.hint,
+      // One that wasn't asked for is never sent, so results don't advertise it either.
+      hint: r.hint_used === 1 ? r.hint : null,
       hintUsed: r.hint_used === 1,
       unsure: r.unsure === 1,
       mistake: mistakeOf(r.mistake_json),

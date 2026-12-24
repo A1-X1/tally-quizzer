@@ -256,6 +256,7 @@ function versionInfo(db: DB, row: {
     )
     .pluck()
     .all(row.id) as string[]
+  const hintCount = db.prepare('SELECT COUNT(*) FROM questions WHERE quiz_version_id = ? AND hint IS NOT NULL').pluck().get(row.id) as number
   return {
     id: row.id,
     versionNo: row.version_no,
@@ -268,6 +269,7 @@ function versionInfo(db: DB, row: {
     writtenCount: counts.w ?? 0,
     shortCount: counts.sh ?? 0,
     matchCount: counts.mt ?? 0,
+    hintCount,
     topics
   }
 }
