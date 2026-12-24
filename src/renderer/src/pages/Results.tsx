@@ -1,4 +1,4 @@
-import { SourceLink } from '../components/SourceLink'
+import { SourceLink, SourcePanel } from '../components/SourceLink'
 import { ExplainMistake } from '../components/ExplainMistake'
 import { AttemptStudyPack } from '../components/StudyPacks'
 import { useEffect, useRef, useState } from 'react'
@@ -259,6 +259,7 @@ export function ResultsPage({ id }: { id: number }) {
           </ol>
         )}
       </section>
+      <SourcePanel />
     </div>
     </QuizAssetsProvider>
   )

@@ -1143,7 +1143,7 @@ test.describe('packaged app', () => {
     expect(fs.existsSync(path.join(dataDirOf(env), 'materials', 'Cell Biology', 'week_1_membranes.md'))).toBe(true)
 
     // Rename.
-    await section.getByRole('button', { name: 'Week 1 membranes', exact: true }).click()
+    await section.getByRole('button', { name: 'Rename Week 1 membranes', exact: true }).click()
     await section.getByLabel('Label').fill('Week 1 – Membranes')
     await section.getByRole('button', { name: 'Save' }).click()
     await expect(section).toContainText('Week 1 – Membranes')

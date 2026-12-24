@@ -1095,6 +1095,8 @@ export interface SourceLocation {
   label: string
   /** 1-based page or slide, or null when only the material is known. */
   page: number | null
+  /** What the material calls its pages: 'slide' for PowerPoint. */
+  unit?: 'page' | 'slide'
   /** 'cited': the question names it. 'matched': Tally found the closest page by its words. */
   how: 'cited' | 'matched'
   /** A short phrase from that page, to highlight. */

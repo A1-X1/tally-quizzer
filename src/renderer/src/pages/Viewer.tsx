@@ -1,6 +1,209 @@
-import type { ViewerTarget } from '../../../shared/types'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PackPart, ViewerDocument, ViewerTarget } from '../../../shared/types'
+import { api, errorCode, errorMessage } from '../api'
+import { Icon } from '../components/Icon'
+import { PdfViewer, type Jump, type PdfProblem } from '../components/PdfViewer'
+import { TextPages } from '../components/TextPages'
+import { ErrorNote, Loading, Segmented, useToast } from '../components/ui'
+import { go, href, parseHash } from '../lib/router'
 
-/** The document viewer as a page. */
-export function ViewerPage(_p: { target: ViewerTarget; page: number | null; find: string | null }) {
-  return null
+const keyOf = (t: ViewerTarget): string => (t.kind === 'pack' ? `pack-${t.id}-${t.part}` : `material-${t.id}`)
+
+const PROBLEMS: Record<PdfProblem, string> = {
+  damaged: 'This PDF is damaged, so its pages can’t be shown.',
+  locked: 'This PDF is locked with a password, so its pages aren’t shown.'
+}
+
+/** A material or a study pack. Embedded with `compact` beside the results, or whole in ViewerPage. */
+export function DocumentViewer({
+  target,
+  page,
+  find,
+  compact = false,
+  onClose,
+  onDocument,
+  onPage
+}: {
+  target: ViewerTarget
+  page: number | null
+  find: string | null
+  compact?: boolean
+  onClose?: () => void
+  onDocument?: (doc: ViewerDocument) => void
+  onPage?: (page: number) => void
+}) {
+  const key = keyOf(target)
+  const [loaded, setLoaded] = useState<{ key: string; doc: ViewerDocument } | null>(null)
+  const [error, setError] = useState<{ message: string; gone: boolean } | null>(null)
+  const [problem, setProblem] = useState<{ key: string; kind: PdfProblem } | null>(null)
+  const [tries, setTries] = useState(0)
+  const [jump, setJump] = useState<Jump>({ page, find, n: 0 })
+  const told = useRef(onDocument)
+  useEffect(() => {
+    told.current = onDocument
+  })
+
+  useEffect(() => setJump((j) => (j.page === page && j.find === find ? j : { page, find, n: j.n + 1 })), [page, find])
+  // The address may name the same place twice (the reader has moved on since): go there again.
+  useEffect(() => {
+    if (compact) return
+    const on = (): void => {
+      const r = parseHash(location.hash)
+      if (r.name === 'view' && keyOf(r.target) === key) setJump((j) => ({ page: r.page, find: r.find, n: j.n + 1 }))
+    }
+    window.addEventListener('hashchange', on)
+    return () => window.removeEventListener('hashchange', on)
+  }, [compact, key])
+
+  useEffect(() => {
+    let live = true
+    setError(null)
+    setProblem(null)
+    api('viewer:open', target)
+      .then((doc) => {
+        if (!live) return
+        setLoaded({ key, doc })
+        told.current?.(doc)
+      })
+      .catch((e: unknown) => {
+        if (live) setError({ message: errorMessage(e), gone: errorCode(e) === 'NOT_FOUND' })
+      })
+    return () => {
+      live = false
+    }
+    // `key` stands for the target, which is a new object each time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, tries])
+
+  const doc = loaded?.key === key ? loaded.doc : null
+  const trouble = problem?.key === key ? problem.kind : null
+  const onProblem = useCallback((kind: PdfProblem) => setProblem({ key, kind }), [key])
+  const note = trouble ? `${PROBLEMS[trouble]}${doc?.pages.length ? ' This is the text Tally read from it.' : ' Try opening the original file in another app.'}` : doc?.note
+  const docKey = doc ? `${key}:${doc.filename}` : key
+
+  return (
+    <div className={compact ? 'document-viewer is-compact' : 'document-viewer'} data-testid="document-viewer">
+      {compact ? (
+        <header className="compact-head">
+          <h2 title={doc?.title}>{doc?.title ?? 'Source'}</h2>
+          <a className="btn btn-ghost btn-sm" href={href({ name: 'view', target, page, find })} data-testid="viewer-full">
+            Open full page
+          </a>
+          {onClose ? (
+            <button type="button" className="icon-btn" onClick={onClose} aria-label="Close" title="Close (Esc)">
+              <Icon name="close" />
+            </button>
+          ) : null}
+        </header>
+      ) : null}
+      {error ? (
+        <div className="viewer-message">
+          <ErrorNote>
+            {error.message}
+            {error.gone ? null : (
+              <div>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setTries((n) => n + 1)}>
+                  Try again
+                </button>
+              </div>
+            )}
+          </ErrorNote>
+        </div>
+      ) : !doc ? (
+        <Loading label="Opening the document" />
+      ) : (
+        <>
+          {note ? (
+            <p className="viewer-note" role="status" data-testid="viewer-note">
+              <Icon name="info" size={16} /> {note}
+            </p>
+          ) : null}
+          {doc.pdf && !trouble ? (
+            <PdfViewer key={key} data={doc.pdf} docKey={docKey} jump={jump} compact={compact} onPage={onPage} onProblem={onProblem} />
+          ) : doc.pages.length ? (
+            <TextPages key={key} pages={doc.pages} docKey={docKey} jump={jump} compact={compact} onPage={onPage} />
+          ) : note ? null : (
+            <p className="viewer-note">There is nothing to show for this document.</p>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+/** The document viewer on a page of its own. */
+export function ViewerPage({ target, page, find }: { target: ViewerTarget; page: number | null; find: string | null }) {
+  const [doc, setDoc] = useState<ViewerDocument | null>(null)
+  const [saving, setSaving] = useState(false)
+  const toast = useToast()
+  const key = keyOf(target)
+
+  // Keep the page being read in the address, so coming back to it opens the same place.
+  const timer = useRef(0)
+  const start = useRef({ page, find })
+  useEffect(() => {
+    start.current = { page, find }
+  }, [page, find])
+  const onPage = useCallback(
+    (n: number): void => {
+      window.clearTimeout(timer.current)
+      timer.current = window.setTimeout(() => {
+        const r = parseHash(location.hash)
+        if (r.name !== 'view' || keyOf(r.target) !== key) return
+        history.replaceState(history.state, '', href({ name: 'view', target: r.target, page: n, find: n === start.current.page ? start.current.find : null }))
+      }, 250)
+    },
+    [key]
+  )
+  useEffect(() => () => window.clearTimeout(timer.current), [key])
+
+  const back = (): void => {
+    if (history.length > 1) history.back()
+    else if (doc) go({ name: 'module', id: doc.moduleId })
+    else go({ name: 'modules' })
+  }
+  const save = async (): Promise<void> => {
+    setSaving(true)
+    try {
+      const r = await api('viewer:save', target)
+      if (r) toast(`Saved to ${r.path}.`, 'good')
+    } catch (e) {
+      toast(errorMessage(e), 'bad')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <div className="viewer-screen">
+      <header className="viewer-head">
+        <button type="button" className="icon-btn" onClick={back} aria-label="Back" title="Back" data-testid="viewer-back">
+          <Icon name="arrowLeft" />
+        </button>
+        <div className="viewer-title">
+          <h1 title={doc?.title}>{doc?.title ?? 'Document'}</h1>
+          {doc ? (
+            <a className="small" href={href({ name: 'module', id: doc.moduleId })}>
+              {doc.moduleName}
+            </a>
+          ) : null}
+        </div>
+        {target.kind === 'pack' ? (
+          <Segmented<PackPart>
+            label="Part of the study pack"
+            value={target.part}
+            onChange={(part) => go({ name: 'view', target: { ...target, part }, page: null, find: null }, true)}
+            options={[
+              { value: 'report', label: 'Report' },
+              { value: 'slides', label: 'Slides' }
+            ]}
+          />
+        ) : null}
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => void save()} disabled={!doc || saving} data-testid="viewer-save">
+          <Icon name="download" size={15} /> Save a copy
+        </button>
+      </header>
+      <DocumentViewer target={target} page={page} find={find} onDocument={setDoc} onPage={onPage} />
+    </div>
+  )
 }
