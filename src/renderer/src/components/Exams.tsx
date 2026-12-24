@@ -8,8 +8,8 @@ import { ErrorNote, Swatch, useLoad, useToast } from './ui'
 // Exam dates: how long is left and how much is left to learn. Only information: Tally never plans
 // or holds anything back because of a date.
 
-/** Load again when the window comes back to the front: a new day may have started. */
-function useReloadOnFocus(reload: () => void): void {
+/** Load again when the window comes back to the front: a new day may have started, or Claude added a quiz. */
+export function useReloadOnFocus(reload: () => void): void {
   const latest = useRef(reload)
   latest.current = reload
   useEffect(() => {

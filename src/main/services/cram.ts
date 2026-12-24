@@ -56,7 +56,7 @@ function loadSession(db: DB, attemptId: number): Session {
         `SELECT a.id AS attemptId, a.status, json_extract(a.settings_json, '$.cram') AS cram
          FROM attempts a JOIN quizzes q ON q.id = a.quiz_id
          WHERE q.module_id = ? AND json_extract(a.settings_json, '$.cram.id') = ?
-         ORDER BY COALESCE(a.submitted_at, a.started_at), a.id`
+         ORDER BY json_extract(a.settings_json, '$.cram.round'), COALESCE(a.submitted_at, a.started_at), a.id`
       )
       .all(a.moduleId, own.id) as { attemptId: number; status: Round['status']; cram: string }[]
   ).map((r): Round => ({ ...r, cram: JSON.parse(r.cram) as CramInfo }))

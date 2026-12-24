@@ -827,14 +827,15 @@ function dropUnreached(db: DB, id: number): number {
   return left.length
 }
 
-export function submitAttempt(db: DB, id: number, now: string = nowIso()): void {
+/** Finish an attempt. False when it was a cram round with nothing answered, which is discarded instead. */
+export function submitAttempt(db: DB, id: number, now: string = nowIso()): boolean {
   let a = loadAttempt(db, id)
   requireInProgress(a)
-  const tx = db.transaction(() => {
+  const tx = db.transaction((): boolean => {
     if ((JSON.parse(a.settings_json) as AttemptSettings).cram) {
       if (dropUnreached(db, id) === 0) {
         abandonAttempt(db, id)
-        return
+        return false
       }
       a = loadAttempt(db, id)
     }
@@ -864,8 +865,9 @@ export function submitAttempt(db: DB, id: number, now: string = nowIso()): void 
          attempt_number = ? WHERE id = ?`
     ).run(now, awarded, percentage(awarded, a.marks_available), number, id)
     recomputeAttempt(db, id)
+    return true
   })
-  tx()
+  return tx()
 }
 
 // ---------------------------------------------------------------------------

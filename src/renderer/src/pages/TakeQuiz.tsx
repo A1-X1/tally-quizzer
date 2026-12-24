@@ -756,7 +756,9 @@ export function TakeQuiz({ id }: { id: number }) {
                   ))}
                 </ul>
                 <p className={blanks === true ? 'small blank-warn' : 'muted small'} data-testid="blank-note">
-                  {blanks === true
+                  {cram
+                    ? 'Unanswered questions are left out of the round.'
+                    : blanks === true
                     ? 'Unanswered questions score zero, and a wrong answer costs nothing here, so a guess can only help.'
                     : blanks === false
                       ? 'Leaving a question blank is safe here: a wrong answer can cost marks, a blank never does.'

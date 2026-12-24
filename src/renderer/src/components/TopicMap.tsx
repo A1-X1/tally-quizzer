@@ -4,6 +4,7 @@ import type { TopicTile } from '../../../shared/types'
 import { tileBand } from '../../../shared/topics'
 import { plural } from '../lib/format'
 import { href } from '../lib/router'
+import { useReloadOnFocus } from './Exams'
 import { base, BANDS, DEFAULT_WEAKEST, useStartSet } from './Study'
 import { ErrorNote, useLoad } from './ui'
 
@@ -12,7 +13,8 @@ const FIRST = 12
 
 /** The module's topics, coloured by how well they are known. Press one to practise it. */
 export function TopicMap({ moduleId, archived }: { moduleId: number; archived: boolean }) {
-  const { data, error } = useLoad(() => api('modules:topicMap', { id: moduleId }), [moduleId])
+  const { data, error, reload } = useLoad(() => api('modules:topicMap', { id: moduleId }), [moduleId])
+  useReloadOnFocus(reload) // With the exam countdown, so the two agree.
   const [all, setAll] = useState(false)
   const run = useStartSet()
   const problem = useRef<HTMLDivElement>(null)

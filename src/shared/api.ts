@@ -112,7 +112,8 @@ export interface IpcContract {
   'attempts:reveal': [{ attemptId: number; questionId: number }, QuestionFeedback]
   'attempts:flag': [{ attemptId: number; questionId: number; flagged: boolean }, void]
   'attempts:tick': [TickRequest, void]
-  'attempts:submit': [{ id: number }, AttemptResult]
+  /** Null for a cram round stopped before anything was answered: it is discarded, so it has no result. */
+  'attempts:submit': [{ id: number }, AttemptResult | null]
   'attempts:abandon': [{ id: number }, void]
   'attempts:result': [{ id: number }, AttemptResult]
   'attempts:inProgress': [void, AttemptListRow[]]
