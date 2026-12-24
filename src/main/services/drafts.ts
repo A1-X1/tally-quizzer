@@ -27,7 +27,7 @@ interface RawDraft {
   assets_json: string
 }
 
-const MAX_DRAFTS_PER_MODULE = 20
+export const MAX_DRAFTS_PER_MODULE = 20
 
 function materialIds(json: string): number[] {
   try {

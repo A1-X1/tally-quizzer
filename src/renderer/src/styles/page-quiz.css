@@ -1,0 +1,54 @@
+/* "Quiz me on this page": the dialog that asks Claude for a quiz on a passage. */
+
+.page-quiz {
+  display: grid;
+  gap: 14px;
+}
+
+.page-quiz strong {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.page-quiz-cut {
+  display: flex;
+  gap: 8px;
+  color: var(--ink);
+}
+
+.page-quiz-cut svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.page-quiz-foot {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* While Claude works its line comes first, with the way out after it. */
+.page-quiz-foot:has(> .claude-marking) {
+  flex-direction: column-reverse;
+  align-items: stretch;
+}
+
+.page-quiz-foot:has(> .claude-marking) > .btn {
+  align-self: flex-end;
+}
+
+.page-quiz-foot > .claude-marking {
+  display: flex;
+  padding-left: 4px;
+}
+
+.page-quiz-foot > .claude-marking > span:not(.spinner) {
+  flex: 1 1 200px;
+}
+
+.page-quiz-foot > .claude-marking > :is(.spinner, .btn) {
+  flex: none;
+}
