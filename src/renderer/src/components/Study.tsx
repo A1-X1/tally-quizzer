@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, errorCode, errorMessage } from '../api'
 import type { ModuleRow, SetKind, StartSetRequest, StudyOverview } from '../../../shared/types'
 import { Dialog, ErrorNote, Field, Score, Segmented, Toggle, useLoad, useToast } from './ui'
+import { useReloadOnFocus } from './Exams'
 import { Icon } from './Icon'
 import { plural } from '../lib/format'
 import { go } from '../lib/router'
@@ -10,7 +11,7 @@ import { go } from '../lib/router'
 // traps that keep catching you, and practice sets drawn from all its quizzes.
 
 /** Start a set; offers to start over when one is already open. */
-function useStartSet(): { start: (req: Omit<StartSetRequest, 'replaceInProgress'>, replace?: boolean) => Promise<void>; busy: boolean; error: string | null; clash: (() => void) | null } {
+export function useStartSet(): { start: (req: Omit<StartSetRequest, 'replaceInProgress'>, replace?: boolean) => Promise<void>; busy: boolean; error: string | null; clash: (() => void) | null } {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [clash, setClash] = useState<(() => void) | null>(null)
@@ -36,9 +37,9 @@ function useStartSet(): { start: (req: Omit<StartSetRequest, 'replaceInProgress'
 const MAX_SET = 200
 /** How many questions Weakest first can ask, besides all of them. */
 const WEAKEST_COUNTS = [10, 20, 40]
-const DEFAULT_WEAKEST = 20
+export const DEFAULT_WEAKEST = 20
 
-const base = (moduleId: number, kind: SetKind): Omit<StartSetRequest, 'replaceInProgress'> => ({
+export const base = (moduleId: number, kind: SetKind): Omit<StartSetRequest, 'replaceInProgress'> => ({
   moduleId,
   quizId: null,
   kind,
@@ -51,7 +52,7 @@ const base = (moduleId: number, kind: SetKind): Omit<StartSetRequest, 'replaceIn
   showPace: false
 })
 
-const BANDS = [
+export const BANDS = [
   { key: 'weak', label: 'Weak', hint: 'Wrong last time, or not right yet' },
   { key: 'learning', label: 'Learning', hint: 'Right once or twice, but not secure yet' },
   { key: 'secure', label: 'Secure', hint: 'Right three times without a wrong answer since' },
@@ -79,6 +80,8 @@ function StrengthBar({ strength }: { strength: StudyOverview['strength'] }) {
 
 export function StudySection({ module: m, onChanged }: { module: ModuleRow; onChanged: () => void }) {
   const { data, error, reload } = useLoad(() => api('modules:study', { id: m.id }), [m.id])
+  useReloadOnFocus(reload)
+  const { data: hints } = useLoad(() => api('settings:getHints'), [])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [setOpen, setSetOpen] = useState(false)
   const [picked, setWeakestCount] = useState(DEFAULT_WEAKEST)
@@ -172,7 +175,8 @@ export function StudySection({ module: m, onChanged }: { module: ModuleRow; onCh
           ) : null}
           <p className="viz-note">
             Weakest first starts with the questions you get wrong, then ones you haven't seen, then ones you know. Every question is there whenever you want it. A right answer moves a
-            question up a step, and three steps make it secure; a wrong one takes it back to weak.
+            question up a step, and three steps make it secure; a wrong one, or “I don’t know”, takes it back to weak.
+            {hints ? ' A right answer with a hint leaves it where it was.' : ''}
           </p>
 
           <div className="split">

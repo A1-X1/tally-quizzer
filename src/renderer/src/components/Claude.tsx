@@ -376,9 +376,9 @@ const PERMISSIONS: {
   },
   {
     key: "studyHelp",
-    label: "Make study packs and explain mistakes",
+    label: "Make study packs, explain mistakes and answer questions",
     description:
-      "Claude can read the questions you got wrong and save study packs and explanations. Pressing Make study pack or Explain with Claude turns this on.",
+      "Claude can read the questions you got wrong and the material you ask about, and save study packs, explanations, answers and draft quizzes. Pressing one of Tally’s Claude buttons for these turns this on.",
   },
 ];
 
@@ -1050,6 +1050,7 @@ export function ClaudeTask({
   run,
   check,
   onDone,
+  onStop,
   disabled,
   small = false,
   testId,
@@ -1067,6 +1068,8 @@ export function ClaudeTask({
   /** Whether the result has appeared since the task started (Claude Desktop). */
   check: () => Promise<boolean>;
   onDone: () => void;
+  /** Tally stopped waiting for Claude Desktop: the student chose to, or half an hour passed. */
+  onStop?: () => void;
   disabled?: boolean;
   small?: boolean;
   testId?: string;
@@ -1078,15 +1081,23 @@ export function ClaudeTask({
   const [text, setText] = useState("");
   const [copied, setCopied] = useState(false);
   const toast = useToast();
-  const latest = useRef({ check, onDone });
-  latest.current = { check, onDone };
+  const latest = useRef({ check, onDone, onStop });
+  latest.current = { check, onDone, onStop };
+  // Set from the press until Claude is at work, so that a double press starts one task.
+  const starting = useRef(false);
+
+  const stopWaiting = (): void => {
+    setState("idle");
+    setDialog(null);
+    latest.current.onStop?.();
+  };
 
   useEffect(() => {
     if (state !== "desktop") return;
     let stop = false;
     const deadline = Date.now() + 30 * 60_000;
     const t = setInterval(async () => {
-      if (Date.now() > deadline) return setState("idle");
+      if (Date.now() > deadline) return stopWaiting();
       const done = await latest.current.check().catch(() => false);
       if (stop || !done) return;
       stop = true;
@@ -1107,6 +1118,8 @@ export function ClaudeTask({
   };
 
   const start = async (): Promise<void> => {
+    if (starting.current) return;
+    starting.current = true;
     try {
       const status = await api("claude:status");
       if (status.codeInstalled) {
@@ -1127,6 +1140,8 @@ export function ClaudeTask({
       setState("idle");
       const msg = errorMessage(e);
       if (!/was stopped/i.test(msg)) toast(msg, "bad");
+    } finally {
+      starting.current = false;
     }
   };
 
@@ -1155,7 +1170,7 @@ export function ClaudeTask({
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            onClick={() => (state === "code" ? void api("claude:cancelMark") : (setState("idle"), setDialog(null)))}
+            onClick={() => (state === "code" ? void api("claude:cancelMark") : stopWaiting())}
           >
             {state === "code" ? "Stop" : "Stop waiting"}
           </button>

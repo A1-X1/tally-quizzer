@@ -28,6 +28,9 @@ Everything stays on your computer in a single file you choose. There is no accou
 - Time and accuracy by question, topic and attempt for each quiz, so you can see where your time goes.
 - A settings file beside the CSV can set the quiz's scoring, time limit and warnings.
 - Practice sets drawn from all of a module's quizzes, by topic, source or trap and weighted to weak topics; "Redo my mistakes"; "Weakest first" revision with nothing held back; each question's history followed by its id.
+- **Cram mode:** short rounds against the clock on your weakest questions, with misses coming back until you get them right.
+- **Highlights and notes** in your course materials, **Ask Claude** about any passage, and **Quiz me** on a page.
+- A topic map, exam countdowns, quick search (Ctrl+K), an "I don't know" button and optional hints.
 - **Study packs:** choose quizzes (or all of them) and Claude writes a report on your mistakes and a slide per concept, as PDFs, with new practice questions.
 - **Explain with Claude** on any answer that lost marks, with similar questions if you want them.
 - A PDF viewer for course materials and study packs, and **Open the source** to see the page a question came from beside your results.
@@ -88,7 +91,7 @@ One question per row. The header row must contain `question`, `type` and `correc
 question,option_a,option_b,option_c,option_d,option_e,type,correct
 ```
 
-These columns are optional: `id`, `marks`, `explanation`, `topic`, `source`, `traps`, `image`, `option_marks`, `scoring`, `group`, `group_stem`, `option_feedback`, `pin`, `answer_rules`, `items` (matching questions), and, for written questions (or short answers that take working), `model_answer` and `mark_scheme`. CSVs made for earlier versions of Tally import and score exactly as before.
+These columns are optional: `id`, `marks`, `explanation`, `topic`, `source`, `traps`, `hint`, `image`, `option_marks`, `scoring`, `group`, `group_stem`, `option_feedback`, `pin`, `answer_rules`, `items` (matching questions), and, for written questions (or short answers that take working), `model_answer` and `mark_scheme`. CSVs made for earlier versions of Tally import and score exactly as before.
 
 | Column | What goes in it |
 |---|---|
@@ -102,6 +105,7 @@ These columns are optional: `id`, `marks`, `explanation`, `topic`, `source`, `tr
 | `topic` | A short subtopic name, used for per-topic statistics and for picking practice sets. |
 | `source` | Where the question comes from, such as `2023 paper Q4` or `Lecture 5`. Shown in review; practice sets can be drawn from chosen sources. |
 | `traps` | The mistakes the question is built to catch, separated by semicolons, e.g. `off-by-one;sign error`. When you get the question wrong or partly wrong, its traps are listed under **Traps fallen for** in your results, with a running total for the module. |
+| `hint` | A nudge towards the idea or first step that doesn't give the answer away, up to 300 characters, without pictures. Only shown to students who turn hints on. An imported hint that gives the answer away gets a warning; Claude's are sent back to fix. |
 | `image` | An image shown above the question: a web address (`https://…`) or a path relative to the CSV, such as `images/figure1.png`. |
 | `option_marks` | Marks per option, one number per filled-in option, in option order, separated by semicolons, e.g. `5;5;-5;-5`. The question scores the sum of the marks of the options ticked, never below 0 and never above `marks`. With option marks the question is scored by them ([custom](#scoring-modes)) unless its `scoring` column says otherwise. |
 | `scoring` | How this question is scored, overriding the quiz's mode: `all_or_nothing`, `partial` or `custom` (see [Scoring modes](#scoring-modes)). |
@@ -292,6 +296,20 @@ Each module has its own topic list (in **Module settings**) and statistics, incl
 
 Sets are practice runs: they don't count as numbered attempts at any quiz, but every answer adds to each question's history. In results, each question shows its source, its traps, every past answer to it (✓/✗), and how well you know it.
 
+### Cram, hints and "I don't know"
+
+- **Cram** on a module page: choose 15, 30, 45 or 60 minutes, or no limit. Rounds of about 8 questions, weakest first, show each answer straight away. Questions you miss come back until you get them right. At the end Tally lists what you fixed and what is still weak.
+- **I don't know** (or `?`) scores zero, marks the question as weak and is recorded apart from a wrong answer, so Claude explains the idea from the start instead of guessing what you misread.
+- **Hints** are off until you turn on **Show hints** in Settings, or for one attempt when you start it. They don't change your mark, but a right answer with a hint doesn't move the question towards **Secure**. Every quiz Claude makes through MCP includes them.
+
+### Topic map and exam countdown
+
+The **topic map** on a module page shows each topic as weak, learning, secure or not seen; press one to practise it. Set an **exam date** to see the days left, how many questions aren't secure yet and roughly how long one pass takes at your own pace. Nothing is ever scheduled or held back.
+
+### Quick search
+
+**Ctrl+K** (**Cmd+K** on a Mac) finds modules, quizzes, questions, words inside materials, study packs, notes and pages. It never shows answers or hints, and is off during a quiz.
+
 ### Study packs
 
 **Make a study pack** on a module page lets you tick the quizzes to cover, or all of them, and choose topics, how many slides, and whether to use each question's latest answer or every answer. On a result, the same button covers just that attempt. Tally works out the scores and times itself and gives Claude only the questions you lost marks on. Claude writes the analysis and one slide per concept (definitions, why your answer was wrong, the right idea, an example), and can write new practice questions, which wait in the module as a draft quiz. Tally lays the pack out as two PDFs, a report and slides, which open in Tally and can be saved.
@@ -300,7 +318,7 @@ Sets are practice runs: they don't count as numbered attempts at any quiz, but e
 
 Under any marked answer that lost marks, **Explain with Claude** says why your answer was wrong, the right idea and how to spot it next time. Tick **Also write similar questions** for 3 to 5 on the same idea, as a draft quiz.
 
-Both use your own Claude plan: in the background if Claude Code is installed and signed in, or by pasting a prompt into Claude Desktop.
+Claude's work in Tally uses your own Claude plan: in the background if Claude Code is installed and signed in, or by pasting a prompt into Claude Desktop.
 
 ### Viewing materials
 
@@ -308,13 +326,23 @@ Click a material to open it in Tally. PDFs have search, zoom, thumbnails, select
 
 **Open the source** on a question in your results shows the page it came from beside the question. If the question doesn't name a page, Tally finds the closest one by its words, and shows no button when nothing matches clearly.
 
+### Highlights, questions and page quizzes
+
+Select text in a material to:
+
+- **Highlight** it in one of four colours, with a note if you like. Highlights are saved in Tally, never in the file, and sync between your computers.
+- **Ask Claude** to explain it, or ask your own question. The answer appears beside the page and is kept with your notes.
+- **Quiz me** on it. Claude writes a draft quiz whose questions link back to the page. This also works for a whole page or for everything you've highlighted.
+
+These need selectable text, so they don't work on scanned pages. Claude reads the page's text and can't see its pictures.
+
 ### Pace
 
 With a time limit, results compare your time with the target per question, the time limit spread over the quiz's questions (2 hours for 10 questions is 12 minutes each), overall and by topic. Turn on **Show whether I'm on pace** (in Quiz settings, at the start of an attempt, or when generating a set) for a note by the clock while you answer: *On pace* while your time fits the target for the questions answered plus the one in hand, otherwise how far behind you are.
 
 ### Exporting
 
-**Results** can export the attempt's answers, and **History** every answer in the attempts it shows, as CSV (for a spreadsheet) or JSON. One row per question answered: `attempt_id`, `attempt_date`, `module`, `quiz`, `set`, `attempt_number`, `practice`, `question_id`, `position`, `topic`, `traps`, `source`, `type`, `my_answer`, `correct_answer`, `score`, `marks`, `correct` and `time_seconds`. Answers use the CSV's own option letters whatever order they were shown in (`A;C`, matching as `1:B;2:A`). **Attempts CSV** in History still exports one row per attempt.
+**Results** can export the attempt's answers, and **History** every answer in the attempts it shows, as CSV (for a spreadsheet) or JSON. One row per question answered: `attempt_id`, `attempt_date`, `module`, `quiz`, `set`, `attempt_number`, `practice`, `question_id`, `position`, `topic`, `traps`, `source`, `type`, `my_answer`, `correct_answer`, `score`, `marks`, `correct`, `time_seconds`, `hint_used` and `dont_know`. Answers use the CSV's own option letters whatever order they were shown in (`A;C`, matching as `1:B;2:A`). **Attempts CSV** in History still exports one row per attempt.
 
 ## Creating quizzes with AI
 

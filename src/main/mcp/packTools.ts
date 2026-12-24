@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { MAX_CSV_BYTES } from '../../shared/api'
+import { questionHasPicture } from '../../shared/assets'
 import { GRAPH_RULE, LATEX_RULE } from '../../shared/latex'
 import { fromToolScope, MAX_PACK_SLIDES, type PackToolScope } from '../../shared/packPrompt'
 import type { CsvIssue, PackContent } from '../../shared/types'
@@ -89,14 +90,14 @@ export const PACK_TOOL_DEFS: ToolDef[] = [
   {
     name: 'save_study_pack',
     title: 'Save a study pack',
-    description: `Save the study pack you wrote from study_pack_brief. Tally adds the scores and lays it out as a report and slides. Read every page of the brief first. One concept per root misunderstanding, not per question, and at most max_slides of them. Give each concept definitions of its key terms, why THIS student's answer was wrong, the right idea, a worked example, and a graph or chart block where it helps. All maths in LaTeX ($...$). Cite the source when the question has one; never invent sources or statistics. When the scope asks for practice, write new questions as Tally CSV in practice_csv; they are saved as a draft quiz the student reviews. If anything breaks a rule, nothing is saved and every problem is listed so you can fix them and call again.`,
+    description: `Save the study pack you wrote from study_pack_brief. Tally adds the scores and lays it out as a report and slides. Read every page of the brief first. One concept per root misunderstanding, not per question, and at most max_slides of them. Give each concept definitions of its key terms, why THIS student's answer was wrong, the right idea, a worked example, and a graph or chart block where it helps. All maths in LaTeX ($...$). Cite the source when the question has one; never invent sources or statistics. When the scope asks for practice, write new questions as Tally CSV in practice_csv, each with a hint; they are saved as a draft quiz the student reviews. If anything breaks a rule, nothing is saved and every problem is listed so you can fix them and call again.`,
     input: z
       .object({
         scope: scopeShape,
         title: z.string().trim().min(1).max(120).describe('A short title naming what it covers, e.g. "Enzyme inhibition and kinetics".'),
         ...contentShape,
         practice_title: z.string().trim().min(1).max(160).optional().describe('A title for the practice quiz.'),
-        practice_csv: z.string().min(1).max(MAX_CSV_BYTES).optional().describe('The practice questions as Tally CSV: the header row, then one row per question.')
+        practice_csv: z.string().min(1).max(MAX_CSV_BYTES).optional().describe('The practice questions as Tally CSV: the header row, then one row per question, each with a hint.')
       })
       .strict(),
     needs: 'studyHelp',
@@ -118,6 +119,7 @@ export const PACK_TOOL_DEFS: ToolDef[] = [
       if (scope.practice && !csv) problems.push('practice_csv: the student asked for practice questions too. Write them as Tally CSV, as the brief explains.')
       const draft = csv ? validateDraft(db, scope.moduleId, csv, {}, 'error') : null
       if (draft) problems.push(...draft.errors.map(issue))
+      for (const q of draft?.questions ?? []) if (questionHasPicture(q)) problems.push(`practice_csv, row ${q.row}: practice questions can't have pictures. Describe it in words, or use a graph or chart block.`)
       if (problems.length) {
         const shown = problems.slice(0, 40)
         throw new ToolError(

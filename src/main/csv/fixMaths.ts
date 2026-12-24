@@ -2,7 +2,7 @@ import { fixPlainMaths } from '../../shared/plainMaths'
 import { parseCsv, toCsv } from './parse'
 
 /** The columns whose text is shown as quiz text, so its maths should be LaTeX. */
-const TEXT_COLUMN = /^(question|option_[a-z]{1,2}|explanation|group_stem|model_answer)$/
+const TEXT_COLUMN = /^(question|option_[a-z]{1,2}|explanation|hint|group_stem|model_answer)$/
 
 /**
  * A quiz CSV with maths written as plain text (x^2, sqrt(x)) turned into LaTeX in every quiz-text

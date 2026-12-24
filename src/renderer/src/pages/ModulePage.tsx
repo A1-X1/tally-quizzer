@@ -1,3 +1,6 @@
+import { CramButton } from '../components/CramButton'
+import { ExamPanel } from '../components/Exams'
+import { TopicMap } from '../components/TopicMap'
 import { StudyPacksSection } from '../components/StudyPacks'
 import { useState } from 'react'
 import { api, errorMessage } from '../api'
@@ -74,6 +77,7 @@ export function ModulePage({ id }: { id: number }) {
           <button type="button" className="btn btn-secondary" onClick={() => setEditing(true)}>
             Edit module
           </button>
+          <CramButton moduleId={m.id} topics={m.settings.topics} disabled={!!m.archivedAt || m.quizCount === 0} />
           {!m.archivedAt ? (
             <a className="btn btn-primary" href={href({ name: 'upload', moduleId: m.id })}>
               New quiz
@@ -110,6 +114,8 @@ export function ModulePage({ id }: { id: number }) {
           <dd>{fmtRelative(m.lastStudied)}</dd>
         </div>
       </dl>
+
+      <ExamPanel moduleId={m.id} archived={!!m.archivedAt} />
 
       <section className="section" aria-labelledby="q-h">
         <div className="section-head">
@@ -163,6 +169,8 @@ export function ModulePage({ id }: { id: number }) {
           </ul>
         )}
       </section>
+
+      <TopicMap moduleId={m.id} archived={!!m.archivedAt} />
 
       <StudySection module={m} onChanged={reload} />
 

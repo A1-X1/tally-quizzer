@@ -31,10 +31,10 @@ const CSV = [
 ].join('\n')
 
 const SIMILAR = [
-  'question,option_a,option_b,option_c,type,correct,marks,explanation,topic',
-  'What is $2^3$?,6,8,9,single,B,1,,Powers',
-  'What is $3^2$?,,,,short,9,1,,Powers',
-  'Which equal $16$?,$2^4$,$4^2$,$8^2$,multi,A;B,2,,Powers'
+  'question,option_a,option_b,option_c,type,correct,marks,explanation,hint,topic',
+  'What is $2^3$?,6,8,9,single,B,1,,Write it out as a multiplication.,Powers',
+  'What is $3^2$?,,,,short,9,1,,What does the small number mean?,Powers',
+  'Which equal $16$?,$2^4$,$4^2$,$8^2$,multi,A;B,2,,Work out each one.,Powers'
 ].join('\n')
 
 function setup() {
@@ -138,7 +138,7 @@ describe('get_mistake', () => {
     expect((await tool('save_mistake_explanation', { attempt_id: attemptId, question_id: q.ok, ...good })).text).toMatch(/full marks/)
     writePermissions(db, { studyHelp: false })
     for (const name of ['get_mistake', 'save_mistake_explanation']) {
-      expect((await tool(name, { attempt_id: attemptId, question_id: q.sq, ...good })).text).toMatch(/Make study packs and explain mistakes/)
+      expect((await tool(name, { attempt_id: attemptId, question_id: q.sq, ...good })).text).toMatch(/Make study packs, explain mistakes and answer questions/)
     }
     expect(toolList().find((t) => t.name === 'get_mistake')?.annotations.readOnlyHint).toBe(true)
   })
@@ -179,6 +179,7 @@ describe('save_mistake_explanation', () => {
     const two = SIMILAR.split('\n').slice(0, 3).join('\n')
     expect((await save({ similar_csv: two })).text).toMatch(/has 2 questions. Write 3 to 5/)
     expect((await save({ similar_csv: SIMILAR.split('\n').map((l, i) => `${['id', 'sq', 'n2', 'n3'][i]},${l}`).join('\n') })).text).toMatch(/original question/)
+    expect((await save({ similar_csv: SIMILAR.replace('$2^3$', '$2^3$ ![p](https://example.com/a.png)') })).text).toMatch(/similar_csv, CSV row 2: .*pictures/)
     expect((await save({ why: '  ', similar_csv: SIMILAR })).text).toMatch(/why: this is empty/)
     expect(listDrafts(db, moduleId)).toEqual([])
     expect(attempts.getResult(db, attemptId).questions.find((x) => x.id === q.sq)!.mistake).toBeNull()

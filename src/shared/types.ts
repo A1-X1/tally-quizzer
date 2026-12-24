@@ -61,6 +61,10 @@ export const DEFAULT_QUIZ_SETTINGS: QuizSettings = {
 export interface ModuleSettings {
   /** The module's topics, in order; empty to take them from the quizzes. */
   topics: string[]
+  /** The exam's local date, YYYY-MM-DD; null or missing when none is set. */
+  examDate?: string | null
+  /** When the exam date was last set or removed (ISO), so sync keeps the latest change. */
+  examSetAt?: string
 }
 
 export const DEFAULT_MODULE_SETTINGS: ModuleSettings = { topics: [] }
@@ -198,6 +202,8 @@ export interface QuizVersionInfo {
   writtenCount: number
   shortCount: number
   matchCount: number
+  /** Questions with a hint. */
+  hintCount: number
   topics: string[]
 }
 
@@ -269,6 +275,8 @@ export interface ParsedQuestion {
   source?: string | null
   /** Mistakes the question is built to catch, as short tags. */
   traps?: string[]
+  /** A nudge that doesn't give the answer away. */
+  hint?: string | null
   /** Written questions only. */
   modelAnswer?: string | null
   markScheme?: MarkPoint[]
@@ -405,6 +413,23 @@ export interface AttemptSettings {
   paceSeconds?: number | null
   /** Show the on-pace indicator. */
   showPace?: boolean
+  /** Offer hints in this attempt. Missing: off. */
+  hints?: boolean
+  /** One round of a cram session. */
+  cram?: CramInfo
+}
+
+/** What ties the rounds of a cram session together; saved in each round's attempt. */
+export interface CramInfo {
+  /** Random id shared by the session's rounds. */
+  id: string
+  /** 1-based. */
+  round: number
+  /** Minutes chosen, or null for no limit. */
+  minutes: number | null
+  /** When the session started (ISO). */
+  startedAt: string
+  topics: string[]
 }
 
 /** 'review' is the weakest questions first; the name is kept for sets saved by older versions. */
@@ -471,6 +496,12 @@ export interface SessionQuestion {
   items: string[]
   matchAnswer: MatchAnswer
   flagged: boolean
+  /** "I don't know" was pressed. */
+  unsure: boolean
+  /** The question has a hint and this attempt offers hints. The text is only sent when asked for. */
+  hasHint: boolean
+  /** The hint, once used. */
+  hint: string | null
   timeSpent: number
   /** Written and short-answer questions: the answer typed so far. */
   writtenAnswer: string
@@ -581,6 +612,11 @@ export interface ReviewQuestion {
   /** The question's id across imports, where it comes from and the traps it sets. */
   key: string
   source: string | null
+  /** The hint if it was used here; one that wasn't is never sent. */
+  hint: string | null
+  hintUsed: boolean
+  /** Answered "I don't know". */
+  unsure: boolean
   /** Claude's explanation of this mistake, when there is one. */
   mistake: MistakeExplanation | null
   traps: string[]
@@ -639,6 +675,10 @@ export interface QuestionHistoryEntry {
   awarded: number
   marks: number
   isCorrect: boolean
+  /** A hint was used: a right answer then doesn't move the question up. */
+  hinted?: boolean
+  /** Answered "I don't know". */
+  unsure?: boolean
 }
 
 /** How well a question is known. Worked out from the saved answers, never stored. */
@@ -968,7 +1008,7 @@ export interface McpPermissions {
   createQuiz: boolean
   addMaterial: boolean
   markAnswers: boolean
-  /** Make study packs and explain mistakes. */
+  /** Make study packs, explain mistakes, answer questions about materials and quiz you on them. */
   studyHelp: boolean
 }
 
@@ -1218,4 +1258,123 @@ export interface MistakeExplanation {
   at: string
   /** Title of the draft quiz of similar questions made with it, or null. */
   similarDraft: string | null
+}
+
+// ---------------------------------------------------------------------------
+// Cram mode
+
+export interface CramRequest {
+  moduleId: number
+  minutes: number | null
+  topics: string[]
+  replaceInProgress: boolean
+}
+
+/** Where a cram session stands after a round. */
+export interface CramStatus {
+  moduleId: number
+  moduleName: string
+  cram: CramInfo
+  /** Seconds left, or null for no limit. 0: time is up. */
+  secondsLeft: number | null
+  /** Questions asked so far, and how the session changed them. */
+  asked: number
+  /** Missed at some point in the session and right since. */
+  fixed: { key: string; prompt: string; topic: string | null }[]
+  /** Still not right at the latest try. */
+  stillWeak: { key: string; prompt: string; topic: string | null }[]
+  /** Finished rounds, oldest first. */
+  rounds: { attemptId: number; right: number; questions: number }[]
+  /** Whether another round would have questions to ask. */
+  more: boolean
+  /** An unfinished round to go back to. */
+  inProgressAttemptId: number | null
+}
+
+// ---------------------------------------------------------------------------
+// Quick search
+
+export type SearchKind = 'page' | 'module' | 'quiz' | 'question' | 'material' | 'pack' | 'note'
+
+export interface SearchHit {
+  kind: SearchKind
+  title: string
+  /** Where it is: the module, the quiz, the page of a material. */
+  detail: string
+  /** The app route, as a hash (#/quiz/3). */
+  href: string
+  /** The words found, in one line, when the title doesn't show them. */
+  snippet?: string
+}
+
+// ---------------------------------------------------------------------------
+// Topic map and exam countdown
+
+export interface TopicTile {
+  topic: string
+  questions: number
+  weak: number
+  learning: number
+  secure: number
+  unseen: number
+  /** Marks won in it so far, or null when never answered. */
+  percentage: number | null
+}
+
+export interface ExamCountdown {
+  moduleId: number
+  moduleName: string
+  moduleColour: ModuleColour
+  /** Local date, YYYY-MM-DD. */
+  date: string
+  /** Whole local days left: 0 is today, negative has passed. */
+  daysLeft: number
+  questions: number
+  /** Not secure yet, unseen ones included. */
+  toGo: number
+  /** Seconds to get through them at the student's own pace, or null without enough answers to tell. */
+  seconds: number | null
+}
+
+// ---------------------------------------------------------------------------
+// Highlights, notes and questions on materials
+
+export const MARK_COLOURS = ['yellow', 'green', 'blue', 'pink'] as const
+export type MarkColour = (typeof MARK_COLOURS)[number]
+
+/** A rectangle as fractions (0 to 1) of the unrotated page. */
+export interface MarkRect {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** Text selected in a material. */
+export interface DocSelection {
+  materialId: number
+  page: number
+  text: string
+  /** Empty for text pages. */
+  rects: MarkRect[]
+}
+
+export interface DocMark extends DocSelection {
+  id: number
+  colour: MarkColour
+  note: string
+  /** Asked Claude about it: the question, and the answer once it has come. */
+  question: string | null
+  answer: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** Passages to write questions from. */
+export interface PassageQuizRequest {
+  materialId: number
+  from: 'selection' | 'page' | 'highlights'
+  /** For 'page' the text may be empty: Tally uses the page's own text. */
+  passages: { page: number; text: string }[]
+  count: number
 }

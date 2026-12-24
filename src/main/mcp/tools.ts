@@ -11,11 +11,13 @@ import { UserError } from '../services/rows'
 import { generatedToCsv } from '../ai/generate'
 import { MAX_SVG_BYTES, MAX_SVG_IMAGES, svgAssets } from '../csv/svg'
 import { MAX_CSV_BYTES } from '../../shared/api'
+import { HINT_FOR_CLAUDE, HINT_RULE } from '../../shared/hints'
 import type { CsvIssue } from '../../shared/types'
 import { readPermissions } from './permissions'
 import { QUIZ_CSV_GUIDE } from './guides'
 import { PACK_TOOL_DEFS } from './packTools'
 import { MISTAKE_TOOL_DEFS } from './mistakeTools'
+import { PASSAGE_TOOL_DEFS } from './passageTools'
 import { ToolError, type ToolContext, type ToolDef } from './toolTypes'
 
 export { ToolError, type ToolContext, type ToolDef }
@@ -32,7 +34,7 @@ const PERMISSION_NAMES: Record<keyof McpPermissions, string> = {
   createQuiz: 'Create quizzes',
   addMaterial: 'Add study materials',
   markAnswers: 'Mark written answers',
-  studyHelp: 'Make study packs and explain mistakes'
+  studyHelp: 'Make study packs, explain mistakes and answer questions'
 }
 
 const moduleRef = z
@@ -140,6 +142,9 @@ const questionShape = z
     correct: z.array(z.string()).optional().describe('single and multi only: the correct letters, e.g. ["C"] or ["A","D"].'),
     marks: z.number().positive().optional().describe('Defaults to 1. For written questions it is the total of the mark scheme.'),
     explanation: z.string().max(4000).optional().describe('Why the answer is right, shown after answering.'),
+    // Marked as required below, but checked with the other rules, so a missing one is reported by
+    // question number beside everything else that is wrong.
+    hint: z.string().optional().describe(`Required: ${HINT_RULE}`),
     topic: z.string().max(120).optional().describe('A short subtopic name, used consistently across questions.'),
     model_answer: z.string().max(4000).optional().describe('written only: a full-mark answer.'),
     mark_scheme: z
@@ -148,7 +153,7 @@ const questionShape = z
       .describe('written only: 1 to 6 independent, checkable points that each earn marks.'),
     source: z.string().max(300).optional().describe('Where in the material this comes from: "<material name>, page N" or "<material name>, slide N", from the [Page N] or [Slide N] markers in its text, e.g. "Lecture 13, slide 8".')
   })
-  .describe('One question.')
+  .meta({ description: 'One question.', required: ['type', 'question', 'hint'] })
 
 export const TOOLS: ToolDef[] = [
   {
@@ -304,7 +309,7 @@ export const TOOLS: ToolDef[] = [
   {
     name: 'get_attempt',
     title: 'Get one attempt in full',
-    description: 'One finished attempt question by question: what the student answered (options chosen, typed answer and working, or matches), whether it was right, the right answer, time spent, marks for written answers, the mistakes (traps) each question is built to catch, and where it comes from.',
+    description: 'One finished attempt question by question: what the student answered (options chosen, typed answer and working, or matches), whether it was right, the right answer, time spent, marks for written answers, whether they used a hint or pressed "I do not know" (rather than answering wrong), the mistakes (traps) each question is built to catch, and where it comes from.',
     input: z.object({ attempt_id: z.number().int().positive() }),
     needs: 'progress',
     readOnly: true,
@@ -328,6 +333,8 @@ export const TOOLS: ToolDef[] = [
           right: q.isCorrect,
           marks: `${q.marksAwarded} of ${q.marks}`,
           seconds: Math.round(q.timeSpent),
+          ...(q.unsure ? { said_i_dont_know: true } : {}),
+          ...(q.hintUsed ? { used_a_hint: true } : {}),
           ...(q.group?.stem ? { shared_stem: q.group.stem } : {}),
           ...(q.type === 'written' || q.type === 'short'
             ? {
@@ -459,7 +466,7 @@ export const TOOLS: ToolDef[] = [
     name: 'create_quiz',
     title: 'Create a quiz (as a draft)',
     description:
-      "Save a quiz you wrote into a module. It arrives as a draft that the student reviews in Tally before it can be taken. Read the tally://guide/quiz-format resource first. Multiple-choice questions have exactly five options. Base questions on the student's materials when you were given them, pass their ids in source_material_ids, and give each question its source as \"<material name>, page N\" or \"<material name>, slide N\". If the quiz breaks a rule, nothing is saved and the problems are listed so you can fix them and call again. For pictures, short answers, matching, questions that share a passage or code, or a different number of options, use create_quiz_from_csv instead.",
+      `Save a quiz you wrote into a module. It arrives as a draft that the student reviews in Tally before it can be taken. Read the tally://guide/quiz-format resource first. Multiple-choice questions have exactly five options. ${HINT_FOR_CLAUDE} Base questions on the student's materials when you were given them, pass their ids in source_material_ids, and give each question its source as "<material name>, page N" or "<material name>, slide N". If the quiz breaks a rule, nothing is saved and the problems are listed so you can fix them and call again. For pictures, short answers, matching, questions that share a passage or code, or a different number of options, use create_quiz_from_csv instead.`,
     input: z.object({
       module: moduleRef,
       title: z.string().min(1).max(200),
@@ -472,10 +479,8 @@ export const TOOLS: ToolDef[] = [
     run: ({ db, client }, a) => {
       const m = resolveModule(db, a.module)
       const g = generatedToCsv({ title: a.title, questions: a.questions })
-      if (g.issues.length) {
-        throw new ToolError(`Nothing was saved. Fix these problems and call create_quiz again:\n${g.repairNotes.map((n) => `- ${n}`).join('\n')}`)
-      }
-      // Maths must be LaTeX and graphs must draw: list every problem so Claude can fix them.
+      // Maths must be LaTeX, graphs must draw and every question needs a hint: list every problem
+      // at once so Claude can fix them.
       const check = validateDraft(db, m.id, g.csv, {}, 'error')
       if (!check.ok) {
         const lines = check.errors.slice(0, 40).map((e) => `- ${e.row ? `Question ${e.row - 1}` : 'The quiz'}${e.column ? ` (${e.column})` : ''}: ${e.message} ${e.fix}`.trim())
@@ -513,7 +518,7 @@ export const TOOLS: ToolDef[] = [
     name: 'create_quiz_from_csv',
     title: 'Create a quiz from CSV, with pictures (as a draft)',
     description:
-      "Save a quiz written as Tally CSV into a module, with the SVG drawings its questions show. It can use every question type (single, multi, short, match, written), groups of questions sharing a passage, code or picture, and two or more options. Call get_quiz_csv_guide first. Fill the source column with the material and page or slide each question comes from. It arrives as a draft that the student reviews in Tally before it can be taken. If anything breaks a rule, nothing is saved and every problem is listed so you can fix them and call again.",
+      `Save a quiz written as Tally CSV into a module, with the SVG drawings its questions show. It can use every question type (single, multi, short, match, written), groups of questions sharing a passage, code or picture, and two or more options. Call get_quiz_csv_guide first. ${HINT_FOR_CLAUDE} Fill the source column with the material and page or slide each question comes from. It arrives as a draft that the student reviews in Tally before it can be taken. If anything breaks a rule, nothing is saved and every problem is listed so you can fix them and call again.`,
     input: z.object({
       module: moduleRef,
       title: z.string().min(1).max(200),
@@ -700,7 +705,8 @@ export const TOOLS: ToolDef[] = [
     }
   },
   ...PACK_TOOL_DEFS,
-  ...MISTAKE_TOOL_DEFS
+  ...MISTAKE_TOOL_DEFS,
+  ...PASSAGE_TOOL_DEFS
 ]
 
 /** Run one tool call: check permission and input, then the tool. Errors are returned as text for Claude. */

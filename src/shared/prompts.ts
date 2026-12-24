@@ -1,13 +1,14 @@
 // Prompts for people who generate quizzes in their own AI chat (Claude, ChatGPT,
 // Gemini) and import the CSV. The multiple-choice prompt is the original from the brief.
 
+import { HINT_RULE } from './hints'
 import { GRAPH_RULE, LATEX_RULE } from './latex'
 
 // The classic five-option format, which every AI chat handles well. (The template in samples/
 // shows the newer optional columns too.)
-const CHOICE_EXAMPLE = `question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic
-"Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication P → Q fails only when P is true and Q is false.",Propositional logic
-"Which of these are tautologies?",$P \\lor \\neg P$,$P \\land \\neg P$,$P \\to P$,$P \\to Q$,$\\neg(P \\land \\neg P)$,multi,A;C;E,2,"A, C and E are true under every assignment; B is a contradiction and D is contingent.",Propositional logic`
+const CHOICE_EXAMPLE = `question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,hint,topic
+"Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication P → Q fails only when P is true and Q is false.",Think of a promise that is broken.,Propositional logic
+"Which of these are tautologies?",$P \\lor \\neg P$,$P \\land \\neg P$,$P \\to P$,$P \\to Q$,$\\neg(P \\land \\neg P)$,multi,A;C;E,2,"A, C and E are true under every assignment; B is a contradiction and D is contingent.",Try every truth value and look for any row that comes out false.,Propositional logic`
 
 export const CHOICE_PROMPT = `Create a multiple-choice quiz as raw CSV from the material I provide.
 
@@ -19,7 +20,7 @@ Source material: [PASTE NOTES OR ATTACH FILES]
 Output only the CSV, in a single code block or as a downloadable .csv file. Do not add commentary.
 
 Use exactly this header:
-question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic
+question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,hint,topic
 
 Rules:
 - Every question must have exactly five distinct, non-empty options.
@@ -32,6 +33,7 @@ Rules:
 - ${LATEX_RULE}
 - ${GRAPH_RULE}
 - Every explanation must say why the correct answer is right and address the main misconception.
+- hint: ${HINT_RULE}
 - topic must be a short subtopic name, used consistently.
 - Base every question on the source material. Make distractors plausible and avoid "all of the above" or "none of the above".
 - Vary the position of the correct answers.
@@ -40,9 +42,9 @@ Rules:
 Follow the structure of this example:
 ${CHOICE_EXAMPLE}`
 
-const WRITTEN_EXAMPLE = `question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,model_answer,mark_scheme
-"Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication $P \\to Q$ fails only when $P$ is true and $Q$ is false.",Propositional logic,,
-"Explain why $P \\to Q$ and its contrapositive are logically equivalent.",,,,,,written,,3,"Both are false in exactly one case.",Propositional logic,"$P \\to Q$ is false only when $P$ is true and $Q$ is false. The contrapositive $\\neg Q \\to \\neg P$ is false only when $\\neg Q$ is true and $\\neg P$ is false, which is the same assignment. They have the same truth table, so they are equivalent.","[1] States when $P \\to Q$ is false ($P$ true, $Q$ false); [1] States when $\\neg Q \\to \\neg P$ is false and that it is the same case (accept: a correct truth table); [1] Concludes they always share a truth value, so they are equivalent (do not accept: ""they mean the same thing"" with no reason)"`
+const WRITTEN_EXAMPLE = `question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,hint,topic,model_answer,mark_scheme
+"Which connective is false only when the antecedent is true and the consequent is false?",Conjunction,Disjunction,Implication,Biconditional,Exclusive or,single,C,1,"An implication $P \\to Q$ fails only when $P$ is true and $Q$ is false.",Think of a promise that is broken.,Propositional logic,,
+"Explain why $P \\to Q$ and its contrapositive are logically equivalent.",,,,,,written,,3,"Both are false in exactly one case.",Work out when each of them is false.,Propositional logic,"$P \\to Q$ is false only when $P$ is true and $Q$ is false. The contrapositive $\\neg Q \\to \\neg P$ is false only when $\\neg Q$ is true and $\\neg P$ is false, which is the same assignment. They have the same truth table, so they are equivalent.","[1] States when $P \\to Q$ is false ($P$ true, $Q$ false); [1] States when $\\neg Q \\to \\neg P$ is false and that it is the same case (accept: a correct truth table); [1] Concludes they always share a truth value, so they are equivalent (do not accept: ""they mean the same thing"" with no reason)"`
 
 export const WRITTEN_PROMPT = `Create a quiz as raw CSV from the material I provide. Include written-answer questions.
 
@@ -55,7 +57,7 @@ Source material: [PASTE NOTES OR ATTACH FILES]
 Output only the CSV, in a single code block or as a downloadable .csv file. Do not add commentary.
 
 Use exactly this header:
-question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic,model_answer,mark_scheme
+question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,hint,topic,model_answer,mark_scheme
 
 Rules for every question:
 - type must be "single", "multi" or "written". For MIXED use about two thirds single/multi and one third written; for WRITTEN ONLY use only "written".
@@ -63,6 +65,7 @@ Rules for every question:
 - Wrap any field containing a comma, quote, or line break in double quotes. Escape a double quote by doubling it.
 - ${LATEX_RULE}
 - ${GRAPH_RULE}
+- hint: ${HINT_RULE}
 - topic must be a short subtopic name, used consistently.
 - Base every question, answer and mark scheme on the source material only. Do not add facts from elsewhere.
 
@@ -83,23 +86,23 @@ ${WRITTEN_EXAMPLE}`
 
 // Every question type and images. The AI returns a .zip (or the CSV and each
 // SVG in its own code block), which Tally imports with its images.
-export const FULL_EXAMPLE = `id,question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,option_marks,explanation,topic,source,traps,image,group,group_stem,items
-graphs-01,"How many edges does the graph shown have?",3,4,5,6,,single,B,1,,"Count each line once: there are 4.",Graphs,Lecture 4,counting vertices instead of edges,images/graph.svg,,,
-logic-01,"Which of these are tautologies?",$P \\lor \\neg P$,$P \\land \\neg P$,$P \\to P$,$P \\to Q$,,multi,A;C,2,,"A and C are true under every assignment; B is a contradiction and D is false when $P$ is true and $Q$ false.",Propositional logic,Lecture 2,contradiction vs tautology,,,,
-phys-01,"A pulse travels 22 m in 73.5 ns. How long does it take to travel 44 m? Give your answer in ns.",,,,,,short,147 ns tol=0.5,1,,"Twice the distance at the same speed takes twice the time: $2 \\times 73.5 = 147$ ns.",Waves,Problem sheet 3,forgetting to double,,,,
+export const FULL_EXAMPLE = `id,question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,option_marks,explanation,hint,topic,source,traps,image,group,group_stem,items
+graphs-01,"How many edges does the graph shown have?",3,4,5,6,,single,B,1,,"Count each line once: there are 4.",Go round the graph and tick off each line as you count it.,Graphs,Lecture 4,counting vertices instead of edges,images/graph.svg,,,
+logic-01,"Which of these are tautologies?",$P \\lor \\neg P$,$P \\land \\neg P$,$P \\to P$,$P \\to Q$,,multi,A;C,2,,"A and C are true under every assignment; B is a contradiction and D is false when $P$ is true and $Q$ false.",Look for a row of the truth table that comes out false.,Propositional logic,Lecture 2,contradiction vs tautology,,,,
+phys-01,"A pulse travels 22 m in 73.5 ns. How long does it take to travel 44 m? Give your answer in ns.",,,,,,short,147 ns tol=0.5,1,,"Twice the distance at the same speed takes twice the time: $2 \\times 73.5 = 147$ ns.","How does the distance change, if the speed stays the same?",Waves,Problem sheet 3,forgetting to double,,,,
 calc-01,"The graph shows $f(x) = x^2 - 4x + 3$. At what value of $x$ is $f$ smallest?
 
 \`\`\`graph
 x: -1..5
 y: -2..8
 y = x^2 - 4x + 3 label $f$
-\`\`\`",,,,,,short,2 tol=0.1,1,,"The vertex of the parabola is midway between the roots $x = 1$ and $x = 3$, at $x = 2$.",Quadratics,Lecture 6,giving the minimum value instead of where it is,,,,
-bio-01,"Match each organelle to its job.",Energy,Proteins,DNA storage,,,match,1:A;2:B;3:C,3,,"Mitochondria make ATP, ribosomes build proteins and the nucleus stores DNA.",Cells,Lecture 1,,,,,Mitochondrion;Ribosome;Nucleus
-code-01,What does \`f(3)\` return?,6,9,12,27,,single,B,1,,"\`f\` squares its argument: $3^2 = 9$.",Functions,Past paper 2023 Q5,adding instead of multiplying,,f,"\`\`\`python
+\`\`\`",,,,,,short,2 tol=0.1,1,,"The vertex of the parabola is midway between the roots $x = 1$ and $x = 3$, at $x = 2$.",Where does the turning point of a parabola sit between its roots?,Quadratics,Lecture 6,giving the minimum value instead of where it is,,,,
+bio-01,"Match each organelle to its job.",Energy,Proteins,DNA storage,,,match,1:A;2:B;3:C,3,,"Mitochondria make ATP, ribosomes build proteins and the nucleus stores DNA.",Start with the one you know best and work by elimination.,Cells,Lecture 1,,,,,Mitochondrion;Ribosome;Nucleus
+code-01,What does \`f(3)\` return?,6,9,12,27,,single,B,1,,"\`f\` squares its argument: $3^2 = 9$.",Put the number in place of \`x\` in the return line.,Functions,Past paper 2023 Q5,adding instead of multiplying,,f,"\`\`\`python
 def f(x):
     return x * x
 \`\`\`",
-code-02,What does \`f(-2)\` return?,-4,4,0,-2,,single,B,1,,"$(-2)^2 = 4$: a negative times a negative is positive.",Functions,Past paper 2023 Q5,sign error,,f,,`
+code-02,What does \`f(-2)\` return?,-4,4,0,-2,,single,B,1,,"$(-2)^2 = 4$: a negative times a negative is positive.",What sign does a negative times a negative have?,Functions,Past paper 2023 Q5,sign error,,f,,`
 
 export const FULL_EXAMPLE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 140" width="220" height="140">
   <rect width="220" height="140" fill="white"/>
@@ -125,6 +128,7 @@ export const FULL_COLUMNS = `- id: a short unique name for the question that nev
 - marks: a positive number. Leave it empty for 1.
 - option_marks: usually empty. To give each option its own marks (negative for a wrong tick), one number per filled option separated by semicolons, such as 5;-5;5;-5.
 - explanation: why the right answer is right, and what the tempting wrong answer gets wrong.
+- hint: ${HINT_RULE} Fill it for every question.
 - topic: a short subtopic name, used consistently.
 - source: where the question comes from: the material's name and the page or slide, such as Lecture 4, page 12 or Week 2 slides, slide 8, or a past paper, such as Past paper 2023 Q5.
 - traps: the mistakes the question is designed to catch, separated by semicolons, such as sign error;off-by-one. Leave empty if none.

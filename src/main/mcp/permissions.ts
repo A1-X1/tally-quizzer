@@ -65,3 +65,43 @@ export function recordConnection(db: DB, client: string): void {
 export function lastConnection(db: DB): { at: string | null; client: string | null } {
   return { at: get(db, 'mcp_last_seen') ?? null, client: get(db, 'mcp_last_client') ?? null }
 }
+
+/**
+ * Pages the student asked for a quiz on. With "Read study materials" off, Claude may read these
+ * and nothing else, for a day: long enough to paste a prompt into Claude Desktop later.
+ */
+const PAGES_KEY = 'mcp_quiz_pages'
+const PAGES_FOR_MS = 24 * 3600_000
+
+interface AllowedPages {
+  /** The material's uid: its number can go to another material, or change when a synced copy replaces the data. */
+  material: string
+  pages: number[]
+  at: number
+}
+
+function allowedPages(db: DB, now: Date): AllowedPages[] {
+  try {
+    const v = JSON.parse(get(db, PAGES_KEY) ?? '[]') as AllowedPages[]
+    return v.filter((x) => now.getTime() - x.at < PAGES_FOR_MS)
+  } catch {
+    return []
+  }
+}
+
+const uidOf = (db: DB, materialId: number): string | undefined =>
+  db.prepare('SELECT uid FROM materials WHERE id = ?').pluck().get(materialId) as string | undefined
+
+export function allowPages(db: DB, materialId: number, pages: number[], now: Date = new Date()): void {
+  const material = uidOf(db, materialId)
+  if (!material) return
+  set(db, PAGES_KEY, JSON.stringify([...allowedPages(db, now), { material, pages, at: now.getTime() }].slice(-50)))
+}
+
+export function mayReadPages(db: DB, materialId: number, pages: number[], now: Date = new Date()): boolean {
+  if (readPermissions(db).materials) return true
+  const material = uidOf(db, materialId)
+  if (!material) return false
+  const ok = new Set(allowedPages(db, now).flatMap((x) => (x.material === material ? x.pages : [])))
+  return pages.every((p) => ok.has(p))
+}

@@ -4,6 +4,7 @@ import { OPTION_MARKS_ROUNDING } from '../marking'
 import { MAX_QUESTIONS } from '../../shared/api'
 import { parseAnswerSpec, parseRules } from '../../shared/answers'
 import { classifyImage, markdownImageSources } from '../../shared/assets'
+import { HINT_MAX, hintProblem } from '../../shared/hints'
 import { splitList } from '../../shared/lists'
 import {
   labelIndex,
@@ -26,6 +27,7 @@ export const OPTIONAL_COLUMNS = [
   'traps',
   'marks',
   'explanation',
+  'hint',
   'topic',
   'image',
   'option_marks',
@@ -51,6 +53,8 @@ const TYPES_FIX = 'Write "single" (one answer), "multi" (several answers), "matc
 
 const RULES_FIX =
   'Rules go after the answer or in "answer_rules": tol=0.05 or tol=1% (tolerance), unit=ns, base=16, zeros=keep, logic. For example: 73.5 tol=0.05;  B2 base=16;  p ∨ q logic.'
+
+const HINT_FIX = `Point to the idea, the method or the first step, in at most ${HINT_MAX} characters, without pictures and without stating, naming or ruling out an answer.`
 
 const SCORING_FIX = 'Write all_or_nothing, partial (Moodle-style: a share for each right tick, minus a share for each wrong one) or custom (the marks in option_marks), or leave it empty to use the quiz\'s scoring.'
 
@@ -88,6 +92,11 @@ export interface ValidateOptions {
    * for quizzes Claude writes, so it rewrites them before the student sees them.
    */
   plainMaths?: 'warn' | 'error'
+  /**
+   * Hints: a poor one is a warning and a missing one is fine by default. 'require' is for quizzes
+   * Claude writes: every question needs a hint that doesn't give the answer away.
+   */
+  hints?: 'warn' | 'require'
   /** The module's topic list: a topic outside it is worth a warning. */
   topics?: readonly string[]
 }
@@ -265,8 +274,8 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
   const questions: ParsedQuestion[] = []
   /** Every row's group and stem, valid or not, to check groups are contiguous and agree. */
   const groupRows: { row: number; key: string | null; stem: string | null }[] = []
-  /** Per row: the id, source and traps columns, and whether marks were given. */
-  const extras = new Map<number, { key: string | null; source: string | null; traps: string[]; marksGiven: boolean }>()
+  /** Per row: the id, source, traps and hint columns, and whether marks were given. */
+  const extras = new Map<number, { key: string | null; hint: string | null; source: string | null; traps: string[]; marksGiven: boolean }>()
   const dataRecords = records.slice(1)
   if (dataRecords.length === 0) {
     add({
@@ -354,7 +363,8 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
     const traps = trapsRaw ? splitList(trapsRaw).map((t) => t.trim()) : []
     if (traps.some((t) => t === '')) err('traps', `"${trapsRaw}" has an empty trap.`, 'Separate traps with single semicolons, such as off-by-one;sign error.')
     else if (traps.some((t) => t.length > 60)) err('traps', 'A trap is longer than 60 characters.', 'Use short tags, such as off-by-one or confuses ⊢ with ⊨.')
-    extras.set(row, { key: keyRaw || null, source, traps: [...new Set(traps)], marksGiven: marksRaw !== '' })
+    const hint = index.has('hint') ? get(f, 'hint') || null : null
+    extras.set(row, { key: keyRaw || null, hint, source, traps: [...new Set(traps)], marksGiven: marksRaw !== '' })
     const optionMarksRaw = index.has('option_marks') ? get(f, 'option_marks') : ''
     const feedbackRaw = index.has('option_feedback') ? get(f, 'option_feedback') : ''
     const pinRaw = index.has('pin') ? get(f, 'pin') : ''
@@ -423,6 +433,14 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
     // Graphs and charts are drawn by Tally, so a mistake in one is caught here, not in the quiz.
     if (index.has('model_answer')) textColumns.push(['model_answer', get(f, 'model_answer')])
     for (const [col, t] of textColumns) for (const p of graphProblems(t)) err(col, p.message, p.fix)
+    // A poor hint never stops an import: the question works without it.
+    if (hint) {
+      textColumns.push(['hint', hint])
+      for (const p of graphProblems(hint)) {
+        if (opts.hints === 'require') err('hint', p.message, p.fix)
+        else warn({ row, column: 'hint', message: p.message, fix: p.fix })
+      }
+    } else if (opts.hints === 'require') err('hint', 'This question has no hint.', HINT_FIX)
     for (const [col, t] of textColumns) {
       const pm = col === 'items' || col === 'option_feedback' ? null : findPlainMaths(t)
       if (!pm) continue
@@ -860,6 +878,9 @@ export function validateQuizCsv(text: string, opts: ValidateOptions = {}): QuizV
     const x = extras.get(q.row)
     q.source = x?.source ?? null
     q.traps = x?.traps ?? []
+    q.hint = x?.hint ?? null
+    const poor = hintProblem(q)
+    if (poor) (opts.hints === 'require' ? add : warn)({ row: q.row, column: 'hint', message: poor, fix: HINT_FIX })
     if (x?.key) {
       const first = keyRows.get(x.key.toLowerCase())
       if (first !== undefined) {

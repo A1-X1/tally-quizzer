@@ -15,6 +15,8 @@ import { Recovery } from './pages/Recovery'
 import { ResultsPage } from './pages/Results'
 import { SettingsPage } from './pages/Settings'
 import { TakeQuiz } from './pages/TakeQuiz'
+import { CramPage } from './pages/Cram'
+import { SearchPalette } from './components/SearchPalette'
 import { ViewerPage } from './pages/Viewer'
 import { PrintPack } from './pages/PrintPack'
 import { UploadPage } from './pages/Upload'
@@ -138,6 +140,7 @@ function Shell({ onDataChanged, upgrade }: { onDataChanged: () => void; upgrade:
         </div>
       ) : null}
       <SyncDialogs />
+      <SearchPalette enabled={!focused} />
       <main id="main" className="main">
         {route.name === 'dashboard' && <Dashboard />}
         {route.name === 'modules' && <ModulesPage />}
@@ -148,6 +151,7 @@ function Shell({ onDataChanged, upgrade }: { onDataChanged: () => void; upgrade:
         {route.name === 'history' && <HistoryPage initialModule={route.moduleId} initialQuiz={route.quizId} />}
         {route.name === 'help' && <HelpPage section={route.section} />}
         {route.name === 'settings' && <SettingsPage onDataChanged={onDataChanged} section={route.section ?? null} />}
+        {route.name === 'cram' && <CramPage attemptId={route.attemptId} key={route.attemptId} />}
         {route.name === 'view' && (
           <ViewerPage target={route.target} page={route.page} find={route.find} key={`${route.target.kind}-${route.target.id}`} />
         )}

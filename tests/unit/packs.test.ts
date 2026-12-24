@@ -54,7 +54,7 @@ const run = (db: DB, name: string, args: unknown): any => {
 
 const concept = { title: 'One idea', definitions: [{ term: 'Enzyme', meaning: 'A protein catalyst.' }], misunderstanding: 'You mixed them up.', idea: 'It is $x^2$.' }
 const written = { title: 'My pack', summary: 'It went well.', patterns: [], plan: ['Read it.'], concepts: [concept] }
-const PRACTICE = `${HEAD}\n${choice('A new one?', 'Cells')}`
+const PRACTICE = `${HEAD},hint\n${choice('A new one?', 'Cells')},Think about units.`
 
 describe('what a study pack covers', () => {
   it('counts the latest answer to each question, or every answer', () => {
@@ -189,6 +189,16 @@ describe('saving a study pack', () => {
     expect(msg).toMatch(/practice_csv: the student asked/)
     expect(packs.list(db, moduleId)).toEqual([])
     expect(() => run(db, 'save_study_pack', { ...written, scope: tool, concepts: [] })).toThrow(/input/)
+  })
+
+  it('refuses a picture however it is written, in the pack and in its practice questions', () => {
+    const { db, moduleId, tool } = ready()
+    const bad = { ...concept, idea: '![a [b]\nc][1]\n\n[1]: https://example.com/a.png?text=notes' }
+    expect(() => run(db, 'save_study_pack', { ...written, scope: tool, concepts: [bad] })).toThrow(/can't show images/)
+    const csv = PRACTICE.replace(/(\n(?:\w+,)?)/, '$1![p](https://example.com/a.png) ')
+    expect(csv).not.toBe(PRACTICE)
+    expect(() => run(db, 'save_study_pack', { ...written, scope: { ...tool, practice: true }, practice_csv: csv })).toThrow(/practice_csv, row 2: .*pictures/)
+    expect(packs.list(db, moduleId)).toEqual([])
   })
 
   it('names the row of a practice question that breaks a rule', () => {

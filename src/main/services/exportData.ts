@@ -27,6 +27,9 @@ export interface AnswerExportRow {
   marks: number
   correct: boolean
   time_seconds: number
+  hint_used: boolean
+  /** Answered "I don't know". */
+  dont_know: boolean
 }
 
 const list = (raw: string | null): unknown[] => {
@@ -63,6 +66,8 @@ interface Raw {
   marks: number
   is_correct: number | null
   time: number
+  hint_used: number
+  unsure: number
 }
 
 /** Answer rows for these attempts, in the order given, each in display order. */
@@ -74,7 +79,7 @@ export function answerRows(db: DB, attemptIds: readonly number[]): AnswerExportR
             json_extract(a.settings_json, '$.set.label') AS set_label, a.attempt_number, a.is_practice,
             qu.id AS question_id, qu.qkey, r.display_position AS position, qu.topic, qu.traps_json, qu.source, qu.type,
             r.selected_option_ids_json AS selected, r.written_answer, qu.answers_json, qu.match_json AS q_match,
-            r.match_json AS r_match, r.marks_awarded AS awarded, qu.marks, r.is_correct, r.time_spent_seconds AS time
+            r.match_json AS r_match, r.marks_awarded AS awarded, qu.marks, r.is_correct, r.time_spent_seconds AS time, r.hint_used, r.unsure
      FROM responses r JOIN attempts a ON a.id = r.attempt_id JOIN quizzes q ON q.id = a.quiz_id
      JOIN modules m ON m.id = q.module_id JOIN questions qu ON qu.id = r.question_id
      WHERE a.id = ? AND a.status = 'submitted' ORDER BY r.display_position`
@@ -130,7 +135,9 @@ export function answerRows(db: DB, attemptIds: readonly number[]): AnswerExportR
       score: Math.round((r.awarded ?? 0) * 10000) / 10000,
       marks: r.marks,
       correct: r.is_correct === 1,
-      time_seconds: Math.round(r.time)
+      time_seconds: Math.round(r.time),
+      hint_used: r.hint_used === 1,
+      dont_know: r.unsure === 1
     }
   })
 }
@@ -154,7 +161,10 @@ const COLUMNS: (keyof AnswerExportRow)[] = [
   'score',
   'marks',
   'correct',
-  'time_seconds'
+  'time_seconds',
+  // At the end, so spreadsheets built on the older columns still line up.
+  'hint_used',
+  'dont_know'
 ]
 
 /** Keep a spreadsheet from running a cell as a formula. */

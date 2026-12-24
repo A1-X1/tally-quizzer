@@ -34,7 +34,7 @@ export function historyByKey(db: DB, moduleId: number, now: Date = new Date()): 
   const rows = db
     .prepare(
       `SELECT COALESCE(qu.qkey, 'q' || qu.id) AS key, a.id AS attemptId, a.submitted_at AS at, COALESCE(r.marks_awarded, 0) AS awarded,
-              qu.marks AS marks, COALESCE(r.is_correct, 0) AS correct
+              qu.marks AS marks, COALESCE(r.is_correct, 0) AS correct, r.hint_used AS hinted, r.unsure
        FROM responses r
        JOIN attempts a ON a.id = r.attempt_id
        JOIN quizzes q ON q.id = a.quiz_id
@@ -44,11 +44,19 @@ export function historyByKey(db: DB, moduleId: number, now: Date = new Date()): 
          AND a.submitted_at <= ?
        ORDER BY a.submitted_at, a.id`
     )
-    .all(moduleId, now.toISOString()) as { key: string; attemptId: number; at: string; awarded: number; marks: number; correct: number }[]
+    .all(moduleId, now.toISOString()) as { key: string; attemptId: number; at: string; awarded: number; marks: number; correct: number; hinted: number; unsure: number }[]
   const out = new Map<string, QuestionHistoryEntry[]>()
   for (const r of rows) {
     const list = out.get(r.key) ?? []
-    list.push({ attemptId: r.attemptId, at: r.at, awarded: Math.round(r.awarded * 10000) / 10000, marks: r.marks, isCorrect: r.correct === 1 })
+    list.push({
+      attemptId: r.attemptId,
+      at: r.at,
+      awarded: Math.round(r.awarded * 10000) / 10000,
+      marks: r.marks,
+      isCorrect: r.correct === 1,
+      ...(r.hinted === 1 ? { hinted: true } : {}),
+      ...(r.unsure === 1 ? { unsure: true } : {})
+    })
     out.set(r.key, list)
   }
   return out
@@ -102,7 +110,8 @@ export function candidates(db: DB, moduleId: number, quizId: number | null = nul
     })
   }
   // Back in quiz and question order, so groups sit together.
-  return [...byKey.values()].sort((a, b) => rows.findIndex((r) => r.id === a.id) - rows.findIndex((r) => r.id === b.id))
+  const place = new Map(rows.map((r, i) => [r.id, i]))
+  return [...byKey.values()].sort((a, b) => place.get(a.id)! - place.get(b.id)!)
 }
 
 /** Each topic's score over every finished answer in the module, as a percentage. */
@@ -261,7 +270,8 @@ export function trapCounts(db: DB, attemptId: number, moduleId: number): TrapCou
     for (const r of rows) for (const t of jsonList(r.traps_json)) m.set(t, (m.get(t) ?? 0) + 1)
     return m
   }
-  const wrong = `COALESCE(r.is_correct, 0) = 0 AND NOT ${pendingMarkingSql('r', 'qu')} AND qu.traps_json IS NOT NULL`
+  // "I don't know" isn't falling for a trap.
+  const wrong = `COALESCE(r.is_correct, 0) = 0 AND r.unsure = 0 AND NOT ${pendingMarkingSql('r', 'qu')} AND qu.traps_json IS NOT NULL`
   const here = count(
     db.prepare(`SELECT qu.traps_json FROM responses r JOIN questions qu ON qu.id = r.question_id WHERE r.attempt_id = ? AND ${wrong}`).all(attemptId) as {
       traps_json: string | null
@@ -280,7 +290,7 @@ export function moduleTrapTotals(db: DB, moduleId: number): Map<string, number> 
     .prepare(
       `SELECT qu.traps_json FROM responses r JOIN attempts a ON a.id = r.attempt_id JOIN quizzes q ON q.id = a.quiz_id
        JOIN questions qu ON qu.id = r.question_id
-       WHERE q.module_id = ? AND a.status = 'submitted' AND COALESCE(r.is_correct, 0) = 0
+       WHERE q.module_id = ? AND a.status = 'submitted' AND COALESCE(r.is_correct, 0) = 0 AND r.unsure = 0
          AND NOT ${pendingMarkingSql('r', 'qu')} AND qu.traps_json IS NOT NULL`
     )
     .all(moduleId) as { traps_json: string | null }[]
@@ -321,7 +331,8 @@ export function studyOverview(db: DB, moduleId: number): StudyOverview {
   const acc = topicAccuracy(db, moduleId)
   const declared = readModuleSettings(db, moduleId).topics
   const found = [...new Set(pool.map((q) => q.topic).filter((t): t is string => !!t))]
-  const topics = [...declared, ...found.filter((t) => !declared.some((d) => d.toLowerCase() === t.toLowerCase()))]
+  // Each topic once, whatever its capitals: the module's own spelling, or the first one found.
+  const topics = [...declared, ...found].filter((t, i, all) => all.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i)
   return {
     questions: pool.length,
     seen: pool.length - strength.unseen,

@@ -42,6 +42,13 @@ export function parseModuleSettings(raw: string | null | undefined): ModuleSetti
   }
 }
 
+/** A real calendar date written YYYY-MM-DD. */
+export function isDate(v: unknown): v is string {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const d = new Date(`${v}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v
+}
+
 export function normaliseModuleSettings(v: Partial<ModuleSettings>): ModuleSettings {
   const topics = Array.isArray(v.topics) ? v.topics : []
   const seen = new Set<string>()
@@ -54,7 +61,11 @@ export function normaliseModuleSettings(v: Partial<ModuleSettings>): ModuleSetti
       clean.push(x)
     }
   }
-  return { topics: clean.slice(0, 100) }
+  return {
+    topics: clean.slice(0, 100),
+    examDate: isDate(v.examDate) ? v.examDate : null,
+    ...(typeof v.examSetAt === 'string' ? { examSetAt: v.examSetAt } : {})
+  }
 }
 
 export function readModuleSettings(db: DB, moduleId: number): ModuleSettings {
@@ -63,7 +74,8 @@ export function readModuleSettings(db: DB, moduleId: number): ModuleSettings {
 
 export function setModuleSettings(db: DB, moduleId: number, settings: ModuleSettings): ModuleSettings {
   if (!db.prepare('SELECT 1 FROM modules WHERE id = ?').get(moduleId)) throw new UserError('That module no longer exists.', 'NOT_FOUND')
-  const clean = normaliseModuleSettings(settings)
+  // Settings that aren't sent keep what they had.
+  const clean = normaliseModuleSettings({ ...readModuleSettings(db, moduleId), ...settings })
   db.prepare('UPDATE modules SET settings_json = ? WHERE id = ?').run(JSON.stringify(clean), moduleId)
   return clean
 }

@@ -1,4 +1,5 @@
 import type { DB } from '../db/connection'
+import { parseModuleSettings, readModuleSettings, setModuleSettings } from '../services/quizSettings'
 
 /**
  * Combine another computer's data into this one.
@@ -6,8 +7,8 @@ import type { DB } from '../db/connection'
  * Records are matched by uid. Anything deleted on either side (a tombstone) is removed from
  * the result, so combining never brings a deleted record back. Quiz versions are never edited
  * after they are made, so a version that exists on both sides is the same version. An attempt
- * on both sides keeps whichever copy got further. Everything else that exists on both sides
- * keeps this computer's copy.
+ * on both sides keeps whichever copy got further. A module on both sides keeps the
+ * exam date set or removed last. Everything else that exists on both sides keeps this computer's copy.
  *
  * `other` must be on the same schema version as `local`. Runs in one transaction.
  */
@@ -117,6 +118,11 @@ export function mergeInto(local: DB, other: DB): MergeReport {
       if (id === undefined) {
         id = insert(local, 'modules', m)
         report.modules++
+      } else {
+        const mine = readModuleSettings(local, id)
+        const { examDate, examSetAt } = parseModuleSettings(m.settings_json as string | null)
+        const newer = (examSetAt ?? '') > (mine.examSetAt ?? '')
+        if (newer || (examDate && !mine.examDate && !mine.examSetAt)) setModuleSettings(local, id, { ...mine, examDate, examSetAt })
       }
       moduleMap.set(m.id, id)
     }
@@ -137,6 +143,19 @@ export function mergeInto(local: DB, other: DB): MergeReport {
         report.materials++
       }
       materialMap.set(m.id, id)
+    }
+
+    // 3b. Highlights and notes on materials: the copy edited last wins, but an answer from Claude stays.
+    for (const d of all(other, 'SELECT * FROM doc_marks')) {
+      const materialId = materialMap.get(Number(d.material_id))
+      if (!alive(d) || materialId === undefined) continue
+      // A question still waiting for Claude belongs to the computer it was asked on.
+      if (d.question !== null && d.answer === null && d.note === '') continue
+      const mine = local.prepare('SELECT id, updated_at, answer FROM doc_marks WHERE uid = ?').get(d.uid) as Row | undefined
+      if (!mine) insert(local, 'doc_marks', d, { material_id: materialId })
+      else if (String(d.updated_at) > String(mine.updated_at)) update(local, 'doc_marks', mine.id, d, { material_id: materialId, answer: d.answer ?? mine.answer })
+      // Noted here while the other computer was still waiting for Claude: an answer is never lost to an edit.
+      else if (mine.answer === null && d.answer !== null) local.prepare('UPDATE doc_marks SET answer = ? WHERE id = ?').run(d.answer, mine.id)
     }
 
     // 4. Quizzes.

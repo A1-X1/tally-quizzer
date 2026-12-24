@@ -2,6 +2,32 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.10.0
+
+**Sync between computers?** Update them all: 1.9.0 can't open data from this version.
+
+**Cram mode.** Press **Cram** on a module and choose 15, 30, 45 or 60 minutes, or no limit. Short rounds ask your weakest questions first and show each answer straight away. Questions you miss come back until you get them right.
+
+**Highlights and notes.** Select text in a course material, pick a colour and add a note. They're saved in Tally, not in your file, and sync between your computers.
+
+**Ask Claude.** Select text and press **Explain this**, or ask your own question. The answer appears beside the page and stays with your notes.
+
+**Quiz me on this page.** Claude writes a draft quiz from a page, some selected text or your highlights. Each question links back to its page.
+
+**I don't know.** A button under every answer, or press `?`. It scores zero and marks the question as weak, and Claude explains the idea from the start.
+
+**Hints.** Quizzes Claude makes now come with a hint for every question. They stay hidden until you turn on **Show hints** in Settings, or for one attempt. A right answer with a hint keeps its mark but doesn't count towards **Secure**.
+
+**Quick search.** Ctrl+K (Cmd+K on a Mac) finds any module, quiz, question, material, study pack, note or page.
+
+**Topic map and exam countdown.** See which topics are weak, learning, secure or not seen, and press one to practise it. Set an exam date to see the days left and roughly how long the rest takes at your pace. Nothing is held back.
+
+**Fixed**
+
+- Working typed for a short answer looked empty when you came back to the question, though it was saved.
+- Topics that differed only in capitals were listed twice in the Study panel.
+- Text Claude writes for study packs and explanations can no longer load pictures from the web, however they're written.
+
 ## 1.9.0
 
 **Study packs.** Tick the quizzes to cover, or all of them, and press **Make a study pack**. Claude goes through the questions you lost marks on and writes a report and a slide for each concept you missed: definitions, why your answer was wrong, the right idea and an example. Tally makes them into PDFs, and new practice questions wait in the module as a draft quiz. A result has the same button for one attempt. It uses your own Claude plan.
