@@ -117,7 +117,18 @@ export function topicAccuracy(db: DB, moduleId: number): Map<string, number> {
        GROUP BY qu.topic`
     )
     .all(moduleId) as { topic: string; awarded: number; available: number }[]
-  return new Map(rows.filter((r) => r.available > 0).map((r) => [r.topic, (r.awarded / r.available) * 100]))
+  // Topics are the same whatever their capitals, so each spelling (and the lower-case one) gets the total.
+  const totals = new Map<string, { awarded: number; available: number }>()
+  for (const r of rows) {
+    const t = totals.get(r.topic.toLowerCase()) ?? { awarded: 0, available: 0 }
+    totals.set(r.topic.toLowerCase(), { awarded: t.awarded + r.awarded, available: t.available + r.available })
+  }
+  const out = new Map<string, number>()
+  for (const topic of rows.flatMap((r) => [r.topic, r.topic.toLowerCase()])) {
+    const t = totals.get(topic.toLowerCase())!
+    if (t.available > 0) out.set(topic, (t.awarded / t.available) * 100)
+  }
+  return out
 }
 
 /** Keep each group's questions next to each other, where its first question falls. */
@@ -319,7 +330,7 @@ export function studyOverview(db: DB, moduleId: number): StudyOverview {
     topics: topics.map((t) => ({
       topic: t,
       questions: pool.filter((q) => q.topic?.toLowerCase() === t.toLowerCase()).length,
-      percentage: acc.get(t) ?? null
+      percentage: acc.get(t.toLowerCase()) ?? null
     })),
     sources: [...new Set(pool.map((q) => q.source).filter((s): s is string => !!s))].sort(),
     traps: [...moduleTrapTotals(db, moduleId).entries()].map(([trap, total]) => ({ trap, total })).sort((a, b) => b.total - a.total),
