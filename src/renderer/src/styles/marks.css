@@ -221,13 +221,13 @@
   border-radius: var(--radius-m);
 }
 
-.mark-editor {
+.hl-editor {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.mark-editor-colours {
+.hl-editor-colours {
   display: flex;
   align-items: center;
   margin-left: -5px;
@@ -257,7 +257,7 @@
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
-.mark-editor-foot {
+.hl-editor-foot {
   display: flex;
   justify-content: flex-end;
 }
@@ -444,7 +444,7 @@
   color: var(--ink-3);
 }
 
-.note .mark-editor {
+.note .hl-editor {
   margin-top: 6px;
 }
 
@@ -495,7 +495,19 @@
   border-left: 0;
 }
 
-@media (max-width: 1240px) {
+/* The page needs the room more than the list on its other side does. */
+@media (max-width: 1500px) {
+  .viewer-with-ask:has(> .ask) .viewer-side {
+    display: none;
+  }
+}
+
+/* The controls keep to one line: the least needed go first. */
+.viewer-bar {
+  container: viewer-bar / inline-size;
+}
+
+@container viewer-bar (max-width: 760px) {
   .quiz-page {
     width: 34px;
     padding: 0;
@@ -503,9 +515,21 @@
   .quiz-page span {
     display: none;
   }
+}
 
-  /* The page needs the room more than the panel on its other side does. */
-  .viewer-with-ask:has(> .ask) .viewer-side {
+@container viewer-bar (max-width: 590px) {
+  .viewer-bar [aria-label='Fit width'],
+  .viewer-bar [aria-label='Fit page'],
+  .viewer-bar [data-testid='viewer-present'] {
+    display: none;
+  }
+}
+
+@container viewer-bar (max-width: 440px) {
+  .viewer-bar [aria-label='Rotate'],
+  .viewer-bar [data-testid='viewer-side-toggle'],
+  .viewer-bar [data-testid='viewer-dark'],
+  .viewer-bar .viewer-came {
     display: none;
   }
 }

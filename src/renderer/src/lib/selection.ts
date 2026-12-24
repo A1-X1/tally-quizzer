@@ -220,8 +220,11 @@ export function samePlace(a: DocSelection, b: DocSelection): boolean {
 /** A question Claude hasn't answered yet, or never will: nothing to show. */
 const waiting = (m: DocMark): boolean => m.question !== null && m.answer === null && !m.note
 
-/** A material's marks as highlights, in reading order. The one with the note, if any, stands for the rest. */
-export function groupMarks(list: DocMark[]): MarkGroup[] {
+/**
+ * A material's marks as highlights, in reading order. The one with the note, if any, stands
+ * for the rest. `texts` are the pages' texts, for documents without a fixed layout.
+ */
+export function groupMarks(list: DocMark[], texts: string[] | null = null): MarkGroup[] {
   const groups: DocMark[][] = []
   for (const m of list) {
     if (waiting(m)) continue
@@ -229,13 +232,19 @@ export function groupMarks(list: DocMark[]): MarkGroup[] {
     if (g) g.push(m)
     else groups.push([m])
   }
-  const top = (m: DocMark): number => (m.rects.length ? Math.min(...m.rects.map((r) => r.y)) : 0)
+  const top = (m: DocMark): number => {
+    const text = texts?.[m.page - 1]
+    if (text) return (findQuote(text, m.text, m.rects[0]?.y)?.start ?? 0) / text.length
+    return m.rects.length ? Math.min(...m.rects.map((r) => r.y)) : 0
+  }
+  const tops = new Map(groups.map((g) => [g[0].id, top(g[0])]))
+  const at = (g: MarkGroup): number => tops.get(g.members[0].id) ?? 0
   return groups
     .map((members) => {
       const lead = members.find((m) => m.note) ?? members.find((m) => m.question === null) ?? members[0]
       return { ...lead, members, asked: members.filter((m) => m.question !== null).sort((a, b) => a.createdAt.localeCompare(b.createdAt)) }
     })
-    .sort((a, b) => a.page - b.page || top(a) - top(b) || a.id - b.id)
+    .sort((a, b) => a.page - b.page || at(a) - at(b) || a.id - b.id)
 }
 
 // ---------------------------------------------------------------------------

@@ -44,7 +44,7 @@ const UNDO_MS = 10_000
 export function useDocMarks(materialId: number | null, doc: ViewerDocument | null, asPdf: boolean): { marks: MarksState | null; ask: ReactNode; quiz: ReactNode } {
   const toast = useToast()
   const [all, setAll] = useState<DocMark[]>([])
-  const list = useMemo(() => groupMarks(all), [all])
+  const list = useMemo(() => groupMarks(all, asPdf || !doc ? null : doc.pages.map((p) => p.text)), [all, asPdf, doc])
   const [error, setError] = useState<string | null>(null)
   const [deleted, setDeleted] = useState<DocMark | null>(null)
   const [asking, setAsking] = useState<{ selection: DocSelection; label: string } | null>(null)
@@ -276,6 +276,18 @@ export function MarkTools({ marks, materialId, box, surface, off = false }: { ma
       window.clearTimeout(timer)
       timer = window.setTimeout(read, ms)
     }
+    /** A drag from or to the margin: take the words beside it. */
+    const place = (e: PointerEvent): void => {
+      const s = document.getSelection()
+      if (!s?.anchorNode || !s.focusNode || !from || Math.hypot(e.clientX - from.x, e.clientY - from.y) <= 4) return
+      let to = now.current.surface.nearest?.(e.clientX, e.clientY)
+      // Chromium loses track of a drag that began on no text, so work out where it is too.
+      const over = from.text && !to ? document.caretPositionFromPoint(e.clientX, e.clientY) : null
+      if (over?.offsetNode instanceof Text && el.contains(over.offsetNode)) to = { node: over.offsetNode, offset: over.offset }
+      if (from.text || to) {
+        s.setBaseAndExtent(from.text?.node ?? s.anchorNode, from.text?.offset ?? s.anchorOffset, to?.node ?? s.focusNode, to?.offset ?? s.focusOffset)
+      }
+    }
     const inTools = (t: EventTarget | null): boolean => t instanceof Node && !!(menu.current?.contains(t) || card.current?.contains(t))
     const onDown = (e: PointerEvent): void => {
       if (inTools(e.target)) return
@@ -287,14 +299,7 @@ export function MarkTools({ marks, materialId, box, surface, off = false }: { ma
     const onUp = (e: PointerEvent): void => {
       if (!down) return
       down = false
-      // A drag from or to the margin: take the words beside it.
-      const s = document.getSelection()
-      if (s?.anchorNode && s.focusNode && from && e.type === 'pointerup' && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4) {
-        const to = now.current.surface.nearest?.(e.clientX, e.clientY)
-        if (from.text || to) {
-          s.setBaseAndExtent(from.text?.node ?? s.anchorNode, from.text?.offset ?? s.anchorOffset, to?.node ?? s.focusNode, to?.offset ?? s.focusOffset)
-        }
-      }
+      if (e.type === 'pointerup') place(e)
       if (e.button === 0) later(10)
     }
     const onSelect = (): void => {
@@ -310,6 +315,7 @@ export function MarkTools({ marks, materialId, box, surface, off = false }: { ma
       if (frame) return
       frame = requestAnimationFrame(() => {
         frame = 0
+        if (down && from?.text) place(e)
         el.classList.toggle('over-mark', !e.buttons && now.current.marks.list.length > 0 && now.current.surface.at(e.clientX, e.clientY).length > 0)
       })
     }
@@ -508,8 +514,8 @@ function MarkEditor({ mark, marks, focus, answer = false, onClose }: { mark: Mar
   }
 
   return (
-    <div className="mark-editor" data-testid="mark-editor">
-      <div className="mark-editor-colours" role="group" aria-label="Colour">
+    <div className="hl-editor" data-testid="hl-editor">
+      <div className="hl-editor-colours" role="group" aria-label="Colour">
         {MARK_COLOURS.map((c) => (
           <button key={c} type="button" className={mark.colour === c ? 'mark-colour is-on' : 'mark-colour'} aria-pressed={mark.colour === c} aria-label={NAMES[c]} title={NAMES[c]} onClick={() => void marks.change(mark, { colour: c })}>
             <span className={`mark-dot mark-${c}`}>{mark.colour === c ? <Icon name="check" size={13} weight={2.6} /> : null}</span>
@@ -544,7 +550,7 @@ function MarkEditor({ mark, marks, focus, answer = false, onClose }: { mark: Mar
             }}
           />
           {answer ? <Asked mark={mark} marks={marks} /> : null}
-          <div className="mark-editor-foot">
+          <div className="hl-editor-foot">
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => void close()} data-testid="mark-done">
               Done
             </button>
@@ -588,7 +594,7 @@ function Asked({ mark, marks }: { mark: MarkGroup; marks: MarksState }) {
       {m.answer === null ? (
         <p className="mark-waiting">No answer yet.</p>
       ) : (
-        <details open={m.answer.length < 280}>
+        <details open={m.answer.length < 280 && !m.answer.includes('```')}>
           <summary>Claude’s answer</summary>
           <RichText text={m.answer} className="mark-answer" />
         </details>

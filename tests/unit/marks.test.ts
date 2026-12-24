@@ -165,6 +165,11 @@ describe('several marks on the same words', () => {
   it('stay apart when the words are somewhere else', () => {
     expect(groupMarks([mark(1, {}), mark(2, { rects: [{ ...rect, y: 0.2 }] }), mark(3, { page: 2 }), mark(4, { text: 'osmosis is' })]).map((g) => g.id)).toEqual([2, 1, 4, 3])
   })
+  it('are in reading order on a page of text, where only some have a place', () => {
+    const text = 'One cell. Another cell, and the end.'
+    const list = [mark(1, { text: 'the end', rects: [] }), mark(2, { text: 'cell', rects: [{ x: 0, y: 18 / text.length, w: 0, h: 0 }] })]
+    expect(groupMarks(list, [text]).map((g) => g.id)).toEqual([2, 1])
+  })
   it('leaves out questions still waiting for an answer, unless they have a note', () => {
     expect(groupMarks([mark(1, { question: 'Why?' }), mark(2, { question: 'How?', note: 'mine', page: 2 })]).map((g) => g.id)).toEqual([2])
   })
