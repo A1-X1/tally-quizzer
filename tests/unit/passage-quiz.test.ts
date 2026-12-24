@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { createDataFolder, DATA_FOLDER_NAME, DB_FILE } from '../../src/main/storage'
 import { openDatabase } from '../../src/main/db/connection'
 import { archiveModule, createModule } from '../../src/main/services/modules'
-import { addMaterial, renameMaterial } from '../../src/main/services/materials'
+import { addMaterial, removeMaterial, renameMaterial } from '../../src/main/services/materials'
 import { approveDraft, createDraft, discardDraft, draftCsv, listDrafts } from '../../src/main/services/drafts'
 import { resolveSource } from '../../src/main/services/sources'
 import { draftUids, makePrompt, newDraft, planQuiz } from '../../src/main/services/passageQuiz'
@@ -184,6 +184,29 @@ describe('passage_quiz_guide', () => {
     expect(other.text).not.toContain('Membranes')
   })
 
+  it('with study materials switched off, saving says nothing about other pages or materials', async () => {
+    const { db, id, save } = await setup()
+    writePermissions(db, { materials: false })
+    allowPages(db, id, [2])
+    for (const pages of [[1], [9]]) {
+      const r = await save(pages, ['x'])
+      expect(r.isError).toBe(true)
+      expect(r.text).not.toContain('Lecture 3')
+    }
+    expect((await save([1], ['Lecture 3, page 1'])).isError).toBe(true)
+    expect((await save([2], ['Lecture 3, page 2'])).isError).toBe(false)
+  })
+
+  it('leave to read a page does not pass to another material that gets the same number', async () => {
+    const { db, dataDir, moduleId, id, tool } = await setup()
+    writePermissions(db, { materials: false })
+    allowPages(db, id, [1])
+    removeMaterial(db, dataDir, id)
+    const next = await addMaterial(db, dataDir, moduleId, 'other.md', new TextEncoder().encode('Something never asked about.'), 'Private')
+    expect(next.id).toBe(id)
+    expect((await tool('passage_quiz_guide', { material_id: id, pages: [1] })).isError).toBe(true)
+  })
+
   it('needs only the study help permission', async () => {
     const { db, id, tool, save } = await setup()
     writePermissions(db, { studyHelp: false, createQuiz: true, materials: true })
@@ -233,6 +256,11 @@ describe('save_passage_quiz', () => {
     expect(maths.text).toMatch(/CSV row 2 \(correct\)/)
     const web = await save([2], [], { csv: good.replace('What moves', '![p](https://example.com/a.png) What moves') })
     expect(web.text).toMatch(/picture/)
+    // However it is written, and in any column.
+    const hidden = await save([2], [], { csv: good.replace('Only water moves.', '"![p][1]\n\n[1]: https://example.com/a.png?q=1"') })
+    expect(hidden.text).toMatch(/picture/)
+    const model = await save([2], [], { csv: 'question,type,correct,marks,source,hint,model_answer,mark_scheme\nWhy?,written,,1,"Lecture 3, page 2",Think of the membrane.,![p](https://example.com/a.png),[1] Water moves' })
+    expect(model.text).toMatch(/picture/)
     expect((await save([2], Array.from({ length: 21 }, () => 'Lecture 3, page 2'))).text).toMatch(/21 questions.*20/s)
     expect((await save([8], ['Lecture 3, page 8'])).text).toMatch(/no page 8/i)
     expect((await save([2], ['Lecture 3, page 2'], { material_id: 99 })).isError).toBe(true)
@@ -264,6 +292,22 @@ describe('save_passage_quiz', () => {
     renameMaterial(db, id, 'Cells, "part 1"')
     expect((await save([2], ['Lecture 3, page 2'])).text).toContain('"Cells, "part 1", page 2"')
     expect((await save([2], ['Cells, ""part 1"", page 2'])).isError).toBe(false)
+  })
+
+  it('opens the source of a file without pages, whatever it is called', () => {
+    const q = { prompt: 'Why?', explanation: null, topic: null, answer: 'So' }
+    const other = { id: 2, label: 'Week 3', filename: 'b.pdf', text: LECTURE }
+    for (const label of ['Notes', 'Week 3, page 3', 'A; B']) {
+      const place = resolveSource({ ...q, source: label }, [{ id: 1, label, filename: 'a.docx', text: 'Plain words.' }, other], { ids: [1], only: true })
+      expect(place, label).toMatchObject({ materialId: 1, page: null })
+    }
+  })
+
+  it('names the material as the draft will, so the dialog knows the draft when it arrives', async () => {
+    const { db, id, req, save } = await setup()
+    db.prepare("UPDATE materials SET label = 'Lecture  3' WHERE id = ?").run(id)
+    await save([2], ['Lecture 3, page 2'])
+    expect(listDrafts(db, null)[0].materials).toEqual([planQuiz(db, req()).material])
   })
 
   it('questions need hints', async () => {

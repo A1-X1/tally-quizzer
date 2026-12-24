@@ -1,7 +1,7 @@
 import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
 import type { AttemptResult, CsvIssue, MistakeExplanation, QuizDraftRow, ReviewQuestion } from '../../shared/types'
-import { markdownImageSources } from '../../shared/assets'
+import { markdownImageSources, mayHavePicture } from '../../shared/assets'
 import { graphProblems } from '../../shared/graph'
 import { GRAPH_RULE, LATEX_RULE } from '../../shared/latex'
 import { canExplain } from '../../shared/mistakePrompt'
@@ -177,7 +177,7 @@ export function textProblems(field: string, text: string): string[] {
   const out = graphProblems(text).map((p) => `${field}: ${p.message} ${p.fix}`)
   const pm = findPlainMaths(text)
   if (pm) out.push(`${field}: "${pm.sample}" looks like maths written as plain text. Write maths in LaTeX between dollar signs, such as $x^2$.`)
-  if (markdownImageSources(text).length) out.push(`${field}: an explanation can't have pictures. Describe it in words, or use a graph or chart block.`)
+  if (mayHavePicture(text)) out.push(`${field}: an explanation can't have pictures. Describe it in words, or use a graph or chart block.`)
   return out
 }
 

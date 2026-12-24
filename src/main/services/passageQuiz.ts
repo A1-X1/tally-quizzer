@@ -1,6 +1,6 @@
 import type { DB } from '../db/connection'
 import type { CsvIssue, ParsedQuestion, PassageQuizRequest, QuizDraftRow } from '../../shared/types'
-import { markdownImageSources } from '../../shared/assets'
+import { mayHavePicture } from '../../shared/assets'
 import { HINT_FOR_CLAUDE } from '../../shared/hints'
 import { GRAPH_RULE, LATEX_RULE } from '../../shared/latex'
 import { clampCount, listPages, MAX_PASSAGE_CHARS, MAX_QUIZ_COUNT, MAX_QUIZ_PAGES, passageQuizPrompt, type PageUnit } from '../../shared/passageQuizPrompt'
@@ -83,7 +83,7 @@ export interface QuizPlan {
   prompt: string
   /** What the quiz is about: "Lecture 3, page 12". */
   title: string
-  /** The material's name. */
+  /** The material's name, exactly as its draft will show it. */
   material: string
   pages: number[]
   /** Whether some of the text was too long to send. */
@@ -135,7 +135,7 @@ export function planQuiz(db: DB, req: PassageQuizRequest): QuizPlan {
       passages: passages.flatMap((p, i) => (p.text ? [{ page: pages[i], text: p.text }] : []))
     }),
     title,
-    material: m.label,
+    material: getMaterial(db, m.id).label,
     pages,
     cut: all.length > pages.length || [...passages, ...whole].some((p) => p.cut)
   }
@@ -212,7 +212,7 @@ function questionProblems(q: ParsedQuestion, sources: string[]): string[] {
       `CSV row ${q.row} (source): ${q.source ? `"${q.source}" is not one of the pages asked for` : 'this is empty'}. Write ${shown.join(' or ')}${sources.length > shown.length ? ', or another source from passage_quiz_guide' : ''}.`
     )
   }
-  if (q.image || markdownImageSources([q.groupStem ?? '', q.prompt, q.explanation ?? '', ...q.options.map((o) => o.text), ...(q.items ?? [])].join('\n')).length) {
+  if (q.image || mayHavePicture(JSON.stringify(q))) {
     out.push(`CSV row ${q.row}: this quiz can't have pictures. Describe it in words, or use a graph or chart block.`)
   }
   return out

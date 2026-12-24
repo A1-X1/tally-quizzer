@@ -84,6 +84,12 @@ export function markdownImageSources(text: string): string[] {
   return out
 }
 
+/**
+ * Whether text Claude wrote could hold a picture, however Markdown lets one be written (its address
+ * may be on another line). A picture from the web would send whatever is in its address when shown.
+ */
+export const mayHavePicture = (text: string): boolean => /!\[/.test(text) && /\]\s*[(:]/.test(text)
+
 /** The address an image should load from: a web or data URL as written, or a bundled image. */
 export function resolveImage(raw: string, assets: Record<string, string> | undefined): string | null {
   const c = classifyImage(raw)

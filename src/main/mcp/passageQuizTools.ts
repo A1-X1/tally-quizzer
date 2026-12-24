@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { DB } from '../db/connection'
 import { MAX_CSV_BYTES } from '../../shared/api'
 import { MAX_QUIZ_COUNT, MAX_QUIZ_PAGES } from '../../shared/passageQuizPrompt'
 import { quizGuide, savePassageQuiz } from '../services/passageQuiz'
@@ -9,6 +10,14 @@ import type { ToolDef } from './toolTypes'
 const where = {
   material_id: z.number().int().positive(),
   pages: z.array(z.number().int().positive()).min(1).max(MAX_QUIZ_PAGES).describe('The pages the student asked for, as numbers.')
+}
+
+/** With "Read study materials" off, even a message about another page would say what is there. */
+function checkPages(db: DB, id: number, pages: number[]): void {
+  if (mayReadPages(db, id, pages)) return
+  throw new UserError(
+    'Reading study materials is turned off in Tally, so only pages the student asked for a quiz on can be used. Ask them to use Quiz me on the page in Tally, or to turn on Read study materials in Settings.'
+  )
 }
 
 export const PASSAGE_QUIZ_TOOL_DEFS: ToolDef[] = [
@@ -22,11 +31,7 @@ export const PASSAGE_QUIZ_TOOL_DEFS: ToolDef[] = [
     readOnly: true,
     run: ({ db }, a) => {
       const [id, pages] = [a.material_id as number, a.pages as number[]]
-      if (!mayReadPages(db, id, pages)) {
-        throw new UserError(
-          'Reading study materials is turned off in Tally, so only pages the student asked for a quiz on can be read. Ask them to use Quiz me on the page in Tally, or to turn on Read study materials in Settings.'
-        )
-      }
+      checkPages(db, id, pages)
       return quizGuide(db, id, pages)
     }
   },
@@ -42,6 +47,7 @@ export const PASSAGE_QUIZ_TOOL_DEFS: ToolDef[] = [
     needs: 'studyHelp',
     readOnly: false,
     run: ({ db, client }, a) => {
+      checkPages(db, a.material_id as number, a.pages as number[])
       const { draft, moduleName } = savePassageQuiz(db, {
         materialId: a.material_id as number,
         title: String(a.title),
