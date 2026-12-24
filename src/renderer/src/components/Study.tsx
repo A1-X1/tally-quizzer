@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api, errorCode, errorMessage } from '../api'
 import type { ModuleRow, SetKind, StartSetRequest, StudyOverview } from '../../../shared/types'
 import { Dialog, ErrorNote, Field, Score, Segmented, Toggle, useLoad, useToast } from './ui'
+import { useReloadOnFocus } from './Exams'
 import { Icon } from './Icon'
 import { plural } from '../lib/format'
 import { go } from '../lib/router'
@@ -79,6 +80,7 @@ function StrengthBar({ strength }: { strength: StudyOverview['strength'] }) {
 
 export function StudySection({ module: m, onChanged }: { module: ModuleRow; onChanged: () => void }) {
   const { data, error, reload } = useLoad(() => api('modules:study', { id: m.id }), [m.id])
+  useReloadOnFocus(reload)
   const { data: hints } = useLoad(() => api('settings:getHints'), [])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [setOpen, setSetOpen] = useState(false)

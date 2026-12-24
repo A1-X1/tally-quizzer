@@ -494,7 +494,10 @@ export function registerIpc(): void {
   )
   handle('attempts:submit', z.object({ id }).strict(), async (req) => {
     const { db } = requireDb()
-    attempts.submitAttempt(db, req.id)
+    if (!attempts.submitAttempt(db, req.id)) {
+      sync.afterQuiz()
+      return null
+    }
     if (attemptUsesAi(db, req.id) && attempts.unmarkedWritten(db, req.id).length > 0) {
       // Any answer the AI cannot mark stays pending for the student to mark.
       await ai.markAll(db, req.id).catch(() => undefined)

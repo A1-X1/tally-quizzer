@@ -110,7 +110,8 @@ export function candidates(db: DB, moduleId: number, quizId: number | null = nul
     })
   }
   // Back in quiz and question order, so groups sit together.
-  return [...byKey.values()].sort((a, b) => rows.findIndex((r) => r.id === a.id) - rows.findIndex((r) => r.id === b.id))
+  const place = new Map(rows.map((r, i) => [r.id, i]))
+  return [...byKey.values()].sort((a, b) => place.get(a.id)! - place.get(b.id)!)
 }
 
 /** Each topic's score over every finished answer in the module, as a percentage. */
