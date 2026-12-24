@@ -1,7 +1,7 @@
-question,option_a,option_b,option_c,option_d,option_e,option_f,type,correct,marks,option_marks,explanation,topic
-"True or false: every tree with $n$ vertices has $n - 1$ edges.",True,False,,,,,single,A,1,,"Induction on $n$: removing a leaf removes one vertex and one edge.",Graphs
-"Which of these are valid MARIE instructions?",Load X,Add X,Push X,Halt,Jump X,Mul X,multi,A;B;D;E,4,,"MARIE has no stack instructions and no multiply.",Architecture
-"Which of these are prime? (+5 for each right tick, −5 for each wrong tick, never below 0)",2,9,11,15,,,multi,A;C,10,5;-5;5;-5,"2 and 11 are prime; $9 = 3^2$ and $15 = 3 \times 5$. Ticking 2, 11 and 9 scores $5 + 5 - 5 = 5$.",Number theory
+question,option_a,option_b,option_c,option_d,option_e,option_f,type,correct,marks,option_marks,explanation,hint,topic
+"True or false: every tree with $n$ vertices has $n - 1$ edges.",True,False,,,,,single,A,1,,"Induction on $n$: removing a leaf removes one vertex and one edge.","Try a tree with one vertex, then add a leaf at a time.",Graphs
+"Which of these are valid MARIE instructions?",Load X,Add X,Push X,Halt,Jump X,Mul X,multi,A;B;D;E,4,,"MARIE has no stack instructions and no multiply.","Think about what MARIE can do with its one accumulator.",Architecture
+"Which of these are prime? (+5 for each right tick, −5 for each wrong tick, never below 0)",2,9,11,15,,,multi,A;C,10,5;-5;5;-5,"2 and 11 are prime; $9 = 3^2$ and $15 = 3 \times 5$. Ticking 2, 11 and 9 scores $5 + 5 - 5 = 5$.","For each number, look for a divisor other than 1 and itself.",Number theory
 "Pick the truth table of $P \land Q$.","| $P$ | $Q$ | $P \land Q$ |
 |---|---|---|
 | T | T | T |
@@ -12,6 +12,6 @@ question,option_a,option_b,option_c,option_d,option_e,option_f,type,correct,mark
 | T | T | T |
 | T | F | T |
 | F | T | T |
-| F | F | F |",,,,,single,A,2,,"Conjunction is true only when both sides are; B is the table of $P \lor Q$.",Propositional logic
-"In how many ways can the 9 letters of `ABCDEFGHI` be arranged if A must come before B?",,,,,,,short,181440,2,,"Half of the $9! = 362880$ arrangements have A before B: $9!/2 = 181440$.",Counting
-"Write $\frac{1}{2}$ as a decimal.",,,,,,,short,0.5;1/2,1,,"Accepted answers are compared as numbers when both sides are numbers, so 0.50 also counts.",Number theory
+| F | F | F |",,,,,single,A,2,,"Conjunction is true only when both sides are; B is the table of $P \lor Q$.","A conjunction needs both of its parts. Go through the rows one at a time.",Propositional logic
+"In how many ways can the 9 letters of `ABCDEFGHI` be arranged if A must come before B?",,,,,,,short,181440,2,,"Half of the $9! = 362880$ arrangements have A before B: $9!/2 = 181440$.","Pair up the arrangements: what happens if you swap A and B?",Counting
+"Write $\frac{1}{2}$ as a decimal.",,,,,,,short,0.5;1/2,1,,"Accepted answers are compared as numbers when both sides are numbers, so 0.50 also counts.","Divide the top by the bottom.",Number theory

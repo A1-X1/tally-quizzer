@@ -8,10 +8,10 @@ export default async function (prompt, tool) {
   const chose = m.student_answer.chose?.map((o) => o.option).join(' and ')
   const topic = JSON.stringify(m.question.topic ?? 'Practice').replace(/^"|"$/g, '')
   const similar_csv = [
-    'question,option_a,option_b,option_c,type,correct,marks,explanation,topic',
-    `What is $2^3$?,6,8,9,single,B,1,"$2 \\times 2 \\times 2 = 8$.",${topic}`,
-    `What is $3^2$?,,,,short,9,1,"$3 \\times 3 = 9$.",${topic}`,
-    `Which of these equal $16$?,$2^4$,$4^2$,$8^2$,multi,A;B,2,"$8^2 = 64$.",${topic}`
+    'question,option_a,option_b,option_c,type,correct,marks,explanation,hint,topic',
+    `What is $2^3$?,6,8,9,single,B,1,"$2 \\times 2 \\times 2 = 8$.",Write the power out as a multiplication.,${topic}`,
+    `What is $3^2$?,,,,short,9,1,"$3 \\times 3 = 9$.",What does the small number tell you to do?,${topic}`,
+    `Which of these equal $16$?,$2^4$,$4^2$,$8^2$,multi,A;B,2,"$8^2 = 64$.",Work out each one before you choose.,${topic}`
   ].join('\n')
   await tool('save_mistake_explanation', {
     attempt_id,

@@ -33,7 +33,7 @@ export default async function (prompt, tool) {
     ...(scope.practice
       ? {
           practice_title: 'Practice from the test stand-in',
-          practice_csv: 'question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,topic\n"What is $3 + 4$?",5,6,7,8,9,single,C,1,"Because $3 + 4 = 7$.",Sums'
+          practice_csv: 'question,option_a,option_b,option_c,option_d,option_e,type,correct,marks,explanation,hint,topic\n"What is $3 + 4$?",5,6,7,8,9,single,C,1,"Because $3 + 4 = 7$.",Count on from the larger number.,Sums'
         }
       : {})
   })
