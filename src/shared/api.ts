@@ -202,6 +202,7 @@ export interface IpcContract {
   'search:query': [{ text: string }, SearchHit[]]
   'modules:topicMap': [{ id: number }, TopicTile[]]
   'exams:list': [void, ExamCountdown[]]
+  'exams:get': [{ moduleId: number }, ExamCountdown | null]
   'exams:set': [{ moduleId: number; date: string | null }, ExamCountdown | null]
   'marks:list': [{ materialId: number }, DocMark[]]
   'marks:add': [DocSelection & { colour: MarkColour; note: string }, DocMark]
@@ -361,6 +362,7 @@ export const CHANNELS = [
   'search:query',
   'modules:topicMap',
   'exams:list',
+  'exams:get',
   'exams:set',
   'marks:list',
   'marks:add',

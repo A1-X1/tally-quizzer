@@ -1,4 +1,5 @@
 import type { DB } from '../db/connection'
+import { parseModuleSettings, readModuleSettings, setModuleSettings } from '../services/quizSettings'
 
 /**
  * Combine another computer's data into this one.
@@ -6,8 +7,8 @@ import type { DB } from '../db/connection'
  * Records are matched by uid. Anything deleted on either side (a tombstone) is removed from
  * the result, so combining never brings a deleted record back. Quiz versions are never edited
  * after they are made, so a version that exists on both sides is the same version. An attempt
- * on both sides keeps whichever copy got further. Everything else that exists on both sides
- * keeps this computer's copy.
+ * on both sides keeps whichever copy got further. A module on both sides takes the other's exam
+ * date if it has none here. Everything else that exists on both sides keeps this computer's copy.
  *
  * `other` must be on the same schema version as `local`. Runs in one transaction.
  */
@@ -117,6 +118,10 @@ export function mergeInto(local: DB, other: DB): MergeReport {
       if (id === undefined) {
         id = insert(local, 'modules', m)
         report.modules++
+      } else {
+        const mine = readModuleSettings(local, id)
+        const { examDate } = parseModuleSettings(m.settings_json as string | null)
+        if (examDate && !mine.examDate) setModuleSettings(local, id, { ...mine, examDate })
       }
       moduleMap.set(m.id, id)
     }

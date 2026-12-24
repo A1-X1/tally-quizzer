@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Dashboard as DashboardData, DashboardPatterns, DateRange, QuestionType, TopicStat } from '../../../shared/types'
 import { api, errorCode, errorMessage } from '../api'
 import { AttemptsTable } from '../components/AttemptsTable'
+import { ExamList } from '../components/Exams'
 import { Icon } from '../components/Icon'
 import { LineChart } from '../components/LineChart'
 import { Bars, CountUp, Donut, HBars, Heatmap, Scatter } from '../components/Charts'
@@ -383,6 +384,8 @@ export function Dashboard() {
           ))}
         </section>
       ) : null}
+
+      <ExamList />
 
       <dl className="stat-strip stat-strip-wide" aria-label="Totals">
         <div>

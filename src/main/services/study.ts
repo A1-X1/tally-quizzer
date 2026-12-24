@@ -321,7 +321,8 @@ export function studyOverview(db: DB, moduleId: number): StudyOverview {
   const acc = topicAccuracy(db, moduleId)
   const declared = readModuleSettings(db, moduleId).topics
   const found = [...new Set(pool.map((q) => q.topic).filter((t): t is string => !!t))]
-  const topics = [...declared, ...found.filter((t) => !declared.some((d) => d.toLowerCase() === t.toLowerCase()))]
+  // Each topic once, whatever its capitals: the module's own spelling, or the first one found.
+  const topics = [...declared, ...found].filter((t, i, all) => all.findIndex((x) => x.toLowerCase() === t.toLowerCase()) === i)
   return {
     questions: pool.length,
     seen: pool.length - strength.unseen,
