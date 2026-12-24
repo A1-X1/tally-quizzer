@@ -10,6 +10,12 @@ import './styles/dashboard.css'
 import './styles/viewer.css'
 import './styles/packs.css'
 import './styles/mistakes.css'
+import './styles/cram.css'
+import './styles/search.css'
+import './styles/topics.css'
+import './styles/marks.css'
+import './styles/passages.css'
+import './styles/hints.css'
 import { App } from './App'
 
 const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches

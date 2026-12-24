@@ -15,6 +15,8 @@ export type Route =
   | { name: 'view'; target: ViewerTarget; page: number | null; find: string | null }
   /** A study pack laid out for printing to PDF; opened only by a hidden window. */
   | { name: 'print'; id: number; part: PackPart }
+  /** Between and after the rounds of a cram session, by any of its attempts. */
+  | { name: 'cram'; attemptId: number }
   | { name: 'upload'; moduleId: number | null; materialIds?: number[]; quizId?: number | null; extend?: boolean }
 
 export function parseHash(hash: string): Route {
@@ -49,6 +51,8 @@ export function parseHash(hash: string): Route {
       const target: ViewerTarget = parts[1] === 'pack' ? { kind: 'pack', id, part: q.get('part') === 'slides' ? 'slides' : 'report' } : { kind: 'material', id }
       return { name: 'view', target, page: num(q.get('page')), find: q.get('find') }
     }
+    case 'cram':
+      return num(parts[1]) ? { name: 'cram', attemptId: num(parts[1]) as number } : { name: 'dashboard' }
     case 'print':
       return num(parts[1]) ? { name: 'print', id: num(parts[1]) as number, part: parts[2] === 'slides' ? 'slides' : 'report' } : { name: 'dashboard' }
     case 'upload':
@@ -100,6 +104,8 @@ export function href(r: Route): string {
       const s = q.toString()
       return `#/view/${r.target.kind}/${r.target.id}${s ? `?${s}` : ''}`
     }
+    case 'cram':
+      return `#/cram/${r.attemptId}`
     case 'print':
       return `#/print/${r.id}/${r.part}`
     case 'upload': {

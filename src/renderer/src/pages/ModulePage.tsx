@@ -1,3 +1,6 @@
+import { CramButton } from '../components/CramButton'
+import { ExamPanel } from '../components/Exams'
+import { TopicMap } from '../components/TopicMap'
 import { StudyPacksSection } from '../components/StudyPacks'
 import { useState } from 'react'
 import { api, errorMessage } from '../api'
@@ -111,6 +114,8 @@ export function ModulePage({ id }: { id: number }) {
         </div>
       </dl>
 
+      <ExamPanel moduleId={m.id} archived={!!m.archivedAt} />
+
       <section className="section" aria-labelledby="q-h">
         <div className="section-head">
           <h2 id="q-h">Quizzes</h2>
@@ -163,6 +168,10 @@ export function ModulePage({ id }: { id: number }) {
           </ul>
         )}
       </section>
+
+      <TopicMap moduleId={m.id} archived={!!m.archivedAt} />
+
+      <CramButton moduleId={m.id} topics={m.settings.topics} disabled={!!m.archivedAt || m.quizCount === 0} />
 
       <StudySection module={m} onChanged={reload} />
 

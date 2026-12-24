@@ -16,6 +16,7 @@ import { readPermissions } from './permissions'
 import { QUIZ_CSV_GUIDE } from './guides'
 import { PACK_TOOL_DEFS } from './packTools'
 import { MISTAKE_TOOL_DEFS } from './mistakeTools'
+import { PASSAGE_TOOL_DEFS } from './passageTools'
 import { ToolError, type ToolContext, type ToolDef } from './toolTypes'
 
 export { ToolError, type ToolContext, type ToolDef }
@@ -700,7 +701,8 @@ export const TOOLS: ToolDef[] = [
     }
   },
   ...PACK_TOOL_DEFS,
-  ...MISTAKE_TOOL_DEFS
+  ...MISTAKE_TOOL_DEFS,
+  ...PASSAGE_TOOL_DEFS
 ]
 
 /** Run one tool call: check permission and input, then the tool. Errors are returned as text for Claude. */

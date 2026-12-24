@@ -16,6 +16,10 @@ export const PACK_TOOLS = [`mcp__${SERVER_NAME}__study_pack_brief`, `mcp__${SERV
 /** Explaining a mistake: read the question and answer, save the explanation. */
 export const MISTAKE_TOOLS = [`mcp__${SERVER_NAME}__get_mistake`, `mcp__${SERVER_NAME}__save_mistake_explanation`]
 
+/** Questions about a passage of a material, and quizzes from passages. */
+export const ASK_TOOLS = [`mcp__${SERVER_NAME}__get_passage`, `mcp__${SERVER_NAME}__save_passage_answer`]
+export const PASSAGE_QUIZ_TOOLS = [`mcp__${SERVER_NAME}__passage_quiz_guide`, `mcp__${SERVER_NAME}__save_passage_quiz`]
+
 export const MARKING_TOOLS = [`mcp__${SERVER_NAME}__unmarked_answers`, `mcp__${SERVER_NAME}__save_marking`]
 
 const exeNames = (platform: NodeJS.Platform): string[] => (platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude'])

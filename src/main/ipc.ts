@@ -64,6 +64,13 @@ import { handle } from './ipc/handle'
 import { registerViewerIpc } from './ipc/viewer'
 import { registerPacksIpc } from './ipc/packs'
 import { registerMistakesIpc } from './ipc/mistakes'
+import { registerHintsIpc } from './ipc/hints'
+import { registerCramIpc } from './ipc/cram'
+import { registerSearchIpc } from './ipc/search'
+import { registerTopicsIpc } from './ipc/topics'
+import { registerExamsIpc } from './ipc/exams'
+import { registerMarksIpc } from './ipc/marks'
+import { registerPassagesIpc } from './ipc/passages'
 import { cancelClaudeRun, runClaudeTask } from './claudeRun'
 
 /** Whether an attempt asked for AI marking and a key is available to do it. */
@@ -834,6 +841,13 @@ export function registerIpc(): void {
   registerViewerIpc()
   registerPacksIpc()
   registerMistakesIpc()
+  registerHintsIpc()
+  registerCramIpc()
+  registerSearchIpc()
+  registerTopicsIpc()
+  registerExamsIpc()
+  registerMarksIpc()
+  registerPassagesIpc()
 
   handle('drafts:list', z.object({ moduleId: id.nullable() }).strict(), (req) => drafts.listDrafts(requireDb().db, req.moduleId))
   handle('drafts:preview', z.object({ id }).strict(), (req) => {

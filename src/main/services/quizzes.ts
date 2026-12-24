@@ -192,8 +192,8 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
     const insQ = db.prepare(
       `INSERT INTO questions (quiz_version_id, position, prompt, type, marks, explanation, topic, model_answer,
          mark_scheme_json, answers_json, image, scoring, group_key, group_stem, items_json, match_json, answer_rules,
-         qkey, source, traps_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         qkey, source, traps_json, hint)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     const insO = db.prepare('INSERT INTO options (question_id, label, text, is_correct, marks, feedback, pinned) VALUES (?, ?, ?, ?, ?, ?, ?)')
     if (req.generation) recordGeneration(db, versionId, req.generation)
@@ -223,7 +223,8 @@ export function commitImport(db: DB, req: ImportRequest): ImportResult {
         q.type === 'short' ? (q.answerRules ?? null) : null,
         q.key ?? null,
         q.source ?? null,
-        q.traps?.length ? JSON.stringify(q.traps) : null
+        q.traps?.length ? JSON.stringify(q.traps) : null,
+        q.hint?.trim() || null
       )
       const qid = Number(qInfo.lastInsertRowid)
       for (const o of q.options) insO.run(qid, o.label, o.text, o.isCorrect ? 1 : 0, o.marks ?? null, o.feedback ?? null, o.pinned ? 1 : 0)

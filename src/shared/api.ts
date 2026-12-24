@@ -1,4 +1,13 @@
 import type {
+  CramRequest,
+  CramStatus,
+  SearchHit,
+  TopicTile,
+  ExamCountdown,
+  DocMark,
+  DocSelection,
+  MarkColour,
+  PassageQuizRequest,
   ViewerTarget,
   ViewerDocument,
   SourceLocation,
@@ -183,6 +192,25 @@ export interface IpcContract {
   'packs:prompt': [PackScope, { prompt: string }]
   'packs:make': [PackScope, StudyPackRow]
   'packs:remove': [{ id: number }, void]
+  'attempts:hint': [{ attemptId: number; questionId: number }, { hint: string }]
+  'attempts:unsure': [{ attemptId: number; questionId: number; unsure: boolean }, void]
+  'settings:getHints': [void, boolean]
+  'settings:setHints': [{ on: boolean }, void]
+  'cram:start': [CramRequest, { attemptId: number }]
+  'cram:next': [{ attemptId: number }, { attemptId: number }]
+  'cram:status': [{ attemptId: number }, CramStatus]
+  'search:query': [{ text: string }, SearchHit[]]
+  'modules:topicMap': [{ id: number }, TopicTile[]]
+  'exams:list': [void, ExamCountdown[]]
+  'exams:set': [{ moduleId: number; date: string | null }, ExamCountdown | null]
+  'marks:list': [{ materialId: number }, DocMark[]]
+  'marks:add': [DocSelection & { colour: MarkColour; note: string }, DocMark]
+  'marks:update': [{ id: number; colour?: MarkColour; note?: string }, DocMark]
+  'marks:remove': [{ id: number }, void]
+  'passages:ask': [DocSelection & { question: string }, DocMark]
+  'passages:askPrompt': [DocSelection & { question: string }, { mark: DocMark; prompt: string }]
+  'passages:quiz': [PassageQuizRequest, QuizDraftRow]
+  'passages:quizPrompt': [PassageQuizRequest, { prompt: string }]
   'mistakes:prompt': [{ attemptId: number; questionId: number; similar: boolean }, { prompt: string }]
   'mistakes:explain': [{ attemptId: number; questionId: number; similar: boolean }, AttemptResult]
   'drafts:list': [{ moduleId: number | null }, QuizDraftRow[]]
@@ -323,6 +351,25 @@ export const CHANNELS = [
   'packs:prompt',
   'packs:make',
   'packs:remove',
+  'attempts:hint',
+  'attempts:unsure',
+  'settings:getHints',
+  'settings:setHints',
+  'cram:start',
+  'cram:next',
+  'cram:status',
+  'search:query',
+  'modules:topicMap',
+  'exams:list',
+  'exams:set',
+  'marks:list',
+  'marks:add',
+  'marks:update',
+  'marks:remove',
+  'passages:ask',
+  'passages:askPrompt',
+  'passages:quiz',
+  'passages:quizPrompt',
   'mistakes:prompt',
   'mistakes:explain',
   'drafts:list',

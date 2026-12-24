@@ -139,6 +139,15 @@ export function mergeInto(local: DB, other: DB): MergeReport {
       materialMap.set(m.id, id)
     }
 
+    // 3b. Highlights and notes on materials: the copy edited last wins.
+    for (const d of all(other, 'SELECT * FROM doc_marks')) {
+      const materialId = materialMap.get(Number(d.material_id))
+      if (!alive(d) || materialId === undefined) continue
+      const mine = local.prepare('SELECT id, updated_at FROM doc_marks WHERE uid = ?').get(d.uid) as Row | undefined
+      if (!mine) insert(local, 'doc_marks', d, { material_id: materialId })
+      else if (String(d.updated_at) > String(mine.updated_at)) update(local, 'doc_marks', mine.id, d, { material_id: materialId })
+    }
+
     // 4. Quizzes.
     const quizMap = new Map<number, number>()
     for (const q of all(other, 'SELECT * FROM quizzes')) {

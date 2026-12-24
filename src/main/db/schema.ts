@@ -23,7 +23,7 @@ const SYNCED_TABLES_V6 = [
 ] as const
 
 /** Every table whose contents sync. Settings stay on each computer. */
-export const SYNCED_TABLES = [...SYNCED_TABLES_V6, 'quiz_assets', 'study_packs'] as const
+export const SYNCED_TABLES = [...SYNCED_TABLES_V6, 'quiz_assets', 'study_packs', 'doc_marks'] as const
 
 /** SQL for the triggers that tell sync a table has changed. */
 function clockTriggers(table: string): string {
@@ -429,6 +429,39 @@ export const MIGRATIONS: ((db: Database.Database) => void)[] = [
       END;
     `)
     db.exec(clockTriggers('study_packs'))
+  },
+  // 13: hints (written with the question, shown only if the student turns them on), "I don't
+  // know" and hints used per answer, and highlights, notes and questions to Claude on materials.
+  (db) => {
+    db.exec(`
+      ALTER TABLE questions ADD COLUMN hint TEXT;
+      ALTER TABLE responses ADD COLUMN unsure INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE responses ADD COLUMN hint_used INTEGER NOT NULL DEFAULT 0;
+      CREATE TABLE doc_marks (
+        id INTEGER PRIMARY KEY,
+        uid TEXT,
+        material_id INTEGER NOT NULL REFERENCES materials(id) ON DELETE CASCADE,
+        page INTEGER NOT NULL CHECK (page > 0),
+        quote TEXT NOT NULL,
+        rects_json TEXT NOT NULL DEFAULT '[]',
+        colour TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        question TEXT,
+        answer TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE INDEX doc_marks_material ON doc_marks(material_id, page);
+      CREATE UNIQUE INDEX doc_marks_uid ON doc_marks(uid);
+      CREATE TRIGGER doc_marks_uid AFTER INSERT ON doc_marks WHEN NEW.uid IS NULL BEGIN
+        UPDATE doc_marks SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+      END;
+      CREATE TRIGGER doc_marks_tombstone AFTER DELETE ON doc_marks WHEN OLD.uid IS NOT NULL BEGIN
+        INSERT OR IGNORE INTO sync_tombstones (uid, kind, deleted_at)
+          VALUES (OLD.uid, 'doc_marks', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+      END;
+    `)
+    db.exec(clockTriggers('doc_marks'))
   }
 ]
 

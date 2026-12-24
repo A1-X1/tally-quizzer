@@ -22,7 +22,9 @@ const allowed = (flag('--allowedTools') ?? '').split(',').sort().join()
 const TASKS = {
   'mcp__tally__save_marking,mcp__tally__unmarked_answers': './fake-claude/marking.mjs',
   'mcp__tally__save_study_pack,mcp__tally__study_pack_brief': './fake-claude/pack.mjs',
-  'mcp__tally__get_mistake,mcp__tally__save_mistake_explanation': './fake-claude/mistake.mjs'
+  'mcp__tally__get_mistake,mcp__tally__save_mistake_explanation': './fake-claude/mistake.mjs',
+  'mcp__tally__get_passage,mcp__tally__save_passage_answer': './fake-claude/ask.mjs',
+  'mcp__tally__passage_quiz_guide,mcp__tally__save_passage_quiz': './fake-claude/passageQuiz.mjs'
 }
 if (!TASKS[allowed]) result(true, `unexpected tools: ${allowed}`, 2)
 

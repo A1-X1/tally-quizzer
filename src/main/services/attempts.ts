@@ -98,6 +98,9 @@ interface RawResponse {
   qkey: string | null
   source: string | null
   traps_json: string | null
+  hint: string | null
+  hint_used: number
+  unsure: number
 }
 
 function mistakeOf(json: string | null): MistakeExplanation | null {
@@ -133,7 +136,7 @@ export { MAX_TICK_SECONDS }
 /** Every column a response needs, with its question's. */
 const RESPONSE_SELECT = `SELECT r.*, q.prompt, q.type, q.marks, q.explanation, q.topic, q.model_answer, q.mark_scheme_json,
   q.answers_json, q.image, q.scoring, q.group_key, q.group_stem, q.items_json, q.match_json AS q_match_json, q.answer_rules,
-  q.quiz_version_id AS q_version_id, q.qkey, q.source, q.traps_json
+  q.quiz_version_id AS q_version_id, q.qkey, q.source, q.traps_json, q.hint
   FROM responses r JOIN questions q ON q.id = r.question_id`
 
 const MODES: readonly MarkingMode[] = ['strict', 'partial', 'moodle', 'custom']
@@ -604,6 +607,7 @@ export function getSession(db: DB, id: number): AttemptSession {
   const assets = attemptAssets(db, a, responses, options)
   const mode = attemptMode(a)
   const groups = groupsOf(responses, a.quiz_version_id)
+  const offersHints = (JSON.parse(a.settings_json) as AttemptSettings).hints === true
   const questions: SessionQuestion[] = responses.map((r) => {
     const opts = orderedOptions(r, options)
     const items = r.type === 'match' ? jsonStrings(r.items_json) : []
@@ -622,6 +626,9 @@ export function getSession(db: DB, id: number): AttemptSession {
       items,
       matchAnswer: matchAnswerOf(r, items.length),
       flagged: r.flagged === 1,
+      unsure: r.unsure === 1,
+      hasHint: offersHints && !!r.hint,
+      hint: r.hint_used === 1 ? r.hint : null,
       timeSpent: Math.round(r.time_spent_seconds),
       writtenAnswer: r.written_answer ?? '',
       takesWorking: r.type === 'short' && usesScheme(r),
@@ -1010,6 +1017,9 @@ export function getResult(db: DB, id: number): AttemptResult {
       acceptedAnswers: r.type === 'short' ? answersOf(r).map((x) => describeAnswer(x, r.answer_rules)) : null,
       key: r.qkey ?? `q${r.question_id}`,
       source: r.source,
+      hint: r.hint,
+      hintUsed: r.hint_used === 1,
+      unsure: r.unsure === 1,
       mistake: mistakeOf(r.mistake_json),
       traps: jsonStrings(r.traps_json),
       ...recordOf(history, r.qkey ?? `q${r.question_id}`)
