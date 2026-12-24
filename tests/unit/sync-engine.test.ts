@@ -8,6 +8,7 @@ import { createModule } from '../../src/main/services/modules'
 import { addMaterial } from '../../src/main/services/materials'
 import { getSession, saveAnswer, startAttempt, submitAttempt } from '../../src/main/services/attempts'
 import { commitImport } from '../../src/main/services/quizzes'
+import { allowPages, mayReadPages, writePermissions } from '../../src/main/mcp/permissions'
 import { NewerVersionError, SyncEngine, pickHead, readClock, readHead, settleWithoutAsking, type Base, type Head } from '../../src/main/sync/engine'
 import { replaceLiveDatabase } from '../../src/main/sync/replace'
 import { FolderStore } from '../../src/main/sync/store'
@@ -370,5 +371,29 @@ describe('sync between two computers through a shared folder', () => {
     expect(await home.sync()).toBe('same')
     home.db.prepare('UPDATE modules SET description = ?').run('Logic and sets')
     expect(await home.sync()).toBe('pushed')
+  })
+})
+
+describe('settings that point at records', () => {
+  it('a page opened to Claude for a quiz stays that page when the synced copy numbers materials differently', async () => {
+    const folder = tmpDir()
+    const home = new Computer('Home', folder)
+    const laptop = new Computer('Laptop', folder)
+    const add = async (c: Computer, name: string): Promise<void> => {
+      await addMaterial(c.db, null, c.db.prepare('SELECT id FROM modules').pluck().get() as number, name, Buffer.from(`The text of ${name}, long enough to read.`))
+    }
+    const id = (name: string): number => laptop.db.prepare('SELECT id FROM materials WHERE filename = ?').pluck().get(name) as number
+    seed(home)
+    await home.sync()
+    await laptop.sync()
+    await add(laptop, 'asked.txt')
+    await add(home, 'private.txt')
+    writePermissions(laptop.db, { materials: false })
+    allowPages(laptop.db, id('asked.txt'), [1])
+    await laptop.sync()
+    await home.combine()
+    expect(await laptop.sync()).toBe('pulled')
+    expect(mayReadPages(laptop.db, id('private.txt'), [1])).toBe(false)
+    expect(mayReadPages(laptop.db, id('asked.txt'), [1])).toBe(true)
   })
 })

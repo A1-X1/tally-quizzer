@@ -145,15 +145,17 @@ export function mergeInto(local: DB, other: DB): MergeReport {
       materialMap.set(m.id, id)
     }
 
-    // 3b. Highlights and notes on materials: the copy edited last wins.
+    // 3b. Highlights and notes on materials: the copy edited last wins, but an answer from Claude stays.
     for (const d of all(other, 'SELECT * FROM doc_marks')) {
       const materialId = materialMap.get(Number(d.material_id))
       if (!alive(d) || materialId === undefined) continue
       // A question still waiting for Claude belongs to the computer it was asked on.
       if (d.question !== null && d.answer === null && d.note === '') continue
-      const mine = local.prepare('SELECT id, updated_at FROM doc_marks WHERE uid = ?').get(d.uid) as Row | undefined
+      const mine = local.prepare('SELECT id, updated_at, answer FROM doc_marks WHERE uid = ?').get(d.uid) as Row | undefined
       if (!mine) insert(local, 'doc_marks', d, { material_id: materialId })
-      else if (String(d.updated_at) > String(mine.updated_at)) update(local, 'doc_marks', mine.id, d, { material_id: materialId })
+      else if (String(d.updated_at) > String(mine.updated_at)) update(local, 'doc_marks', mine.id, d, { material_id: materialId, answer: d.answer ?? mine.answer })
+      // Noted here while the other computer was still waiting for Claude: an answer is never lost to an edit.
+      else if (mine.answer === null && d.answer !== null) local.prepare('UPDATE doc_marks SET answer = ? WHERE id = ?').run(d.answer, mine.id)
     }
 
     // 4. Quizzes.

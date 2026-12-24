@@ -74,7 +74,8 @@ const PAGES_KEY = 'mcp_quiz_pages'
 const PAGES_FOR_MS = 24 * 3600_000
 
 interface AllowedPages {
-  materialId: number
+  /** The material's uid: its number can change when a synced copy replaces the data. */
+  material: string
   pages: number[]
   at: number
 }
@@ -88,12 +89,19 @@ function allowedPages(db: DB, now: Date): AllowedPages[] {
   }
 }
 
+const uidOf = (db: DB, materialId: number): string | undefined =>
+  db.prepare('SELECT uid FROM materials WHERE id = ?').pluck().get(materialId) as string | undefined
+
 export function allowPages(db: DB, materialId: number, pages: number[], now: Date = new Date()): void {
-  set(db, PAGES_KEY, JSON.stringify([...allowedPages(db, now), { materialId, pages, at: now.getTime() }].slice(-50)))
+  const material = uidOf(db, materialId)
+  if (!material) return
+  set(db, PAGES_KEY, JSON.stringify([...allowedPages(db, now), { material, pages, at: now.getTime() }].slice(-50)))
 }
 
 export function mayReadPages(db: DB, materialId: number, pages: number[], now: Date = new Date()): boolean {
   if (readPermissions(db).materials) return true
-  const ok = new Set(allowedPages(db, now).flatMap((x) => (x.materialId === materialId ? x.pages : [])))
+  const material = uidOf(db, materialId)
+  if (!material) return false
+  const ok = new Set(allowedPages(db, now).flatMap((x) => (x.material === material ? x.pages : [])))
   return pages.every((p) => ok.has(p))
 }
