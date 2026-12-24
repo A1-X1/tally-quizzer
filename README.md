@@ -27,7 +27,10 @@ Everything stays on your computer in a single file you choose. There is no accou
 - Results with per-topic breakdowns, time spent on every question and topic, a full review, retries and practice runs on the questions you got wrong.
 - Time and accuracy by question, topic and attempt for each quiz, so you can see where your time goes.
 - A settings file beside the CSV can set the quiz's scoring, time limit and warnings.
-- Practice sets drawn from all of a module's quizzes, by topic, source or trap and weighted to weak topics; "Redo my mistakes"; spaced-repetition review; each question's history followed by its id.
+- Practice sets drawn from all of a module's quizzes, by topic, source or trap and weighted to weak topics; "Redo my mistakes"; "Weakest first" revision with nothing held back; each question's history followed by its id.
+- **Study packs:** choose quizzes (or all of them) and Claude writes a report on your mistakes and a slide per concept, as PDFs, with new practice questions.
+- **Explain with Claude** on any answer that lost marks, with similar questions if you want them.
+- A PDF viewer for course materials and study packs, and **Open the source** to see the page a question came from beside your results.
 - Pace against the exam's target per question, traps fallen for, and every answer exportable as CSV or JSON.
 - A dashboard with score trends (per attempt, weekly or as a spread), a twelve-week activity calendar, time by module, and time against accuracy by topic; module pages; and a filterable, exportable history.
 - Light and dark themes.
@@ -285,9 +288,25 @@ Each module has its own topic list (in **Module settings**) and statistics, incl
 
 - **Generate a set** picks N questions, optionally only from chosen topics, sources or traps, and optionally more often from your weak topics (a topic you always get wrong is picked about three times as often as one you always get right). Questions that share a stem stay together, so a set can run a question or two over N. Sets from the whole module are all or nothing and untimed; a set from one quiz uses that quiz's scoring and pace.
 - **Redo my mistakes** asks every question whose latest answer was wrong or partly wrong.
-- **Review due** is spaced repetition: a question you get right comes back after 1 day, then 3, 7, 14, 30 and 60; partly right moves it back a step; wrong brings it back at once. Most overdue first.
+- **Weakest first** asks the questions you get wrong first, then ones you're still learning, then ones you haven't seen, then ones you know. Nothing is held back: every question is there whenever you want it. A right answer moves a question up a step and three steps make it **Secure**; partly right moves it down one, and wrong or blank takes it back to **Weak**. Several answers on the same day all count.
 
-Sets are practice runs: they don't count as numbered attempts at any quiz, but every answer adds to each question's history. In results, each question shows its source, its traps, every past answer to it (✓/✗), and when it is next due.
+Sets are practice runs: they don't count as numbered attempts at any quiz, but every answer adds to each question's history. In results, each question shows its source, its traps, every past answer to it (✓/✗), and how well you know it.
+
+### Study packs
+
+**Make a study pack** on a module page lets you tick the quizzes to cover, or all of them, and choose topics, how many slides, and whether to use each question's latest answer or every answer. On a result, the same button covers just that attempt. Tally works out the scores and times itself and gives Claude only the questions you lost marks on. Claude writes the analysis and one slide per concept (definitions, why your answer was wrong, the right idea, an example), and can write new practice questions, which wait in the module as a draft quiz. Tally lays the pack out as two PDFs, a report and slides, which open in Tally and can be saved.
+
+### Explain with Claude
+
+Under any marked answer that lost marks, **Explain with Claude** says why your answer was wrong, the right idea and how to spot it next time. Tick **Also write similar questions** for 3 to 5 on the same idea, as a draft quiz.
+
+Both use your own Claude plan: in the background if Claude Code is installed and signed in, or by pasting a prompt into Claude Desktop.
+
+### Viewing materials
+
+Click a material to open it in Tally. PDFs have search, zoom, thumbnails, selectable text, rotation and a full-window presentation mode. Word, PowerPoint and text files show as text. Original files stay on the computer you added them on; on a synced computer without the file, Tally shows its text.
+
+**Open the source** on a question in your results shows the page it came from beside the question. If the question doesn't name a page, Tally finds the closest one by its words, and shows no button when nothing matches clearly.
 
 ### Pace
 

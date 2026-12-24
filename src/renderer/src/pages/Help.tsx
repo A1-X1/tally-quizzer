@@ -435,8 +435,21 @@ export function HelpPage({ section }: { section: string | null }) {
                 <strong>Redo my mistakes</strong> asks every question whose latest answer was wrong or partly wrong.
               </li>
               <li>
-                <strong>Review due</strong> is spaced repetition: right answers come back after 1, 3, 7, 14, 30 and 60 days; a wrong answer brings the
-                question back at once.
+                <strong>Weakest first</strong> asks questions you get wrong first, then ones you’re still learning, then ones you haven’t seen, then
+                ones you know. Nothing is held back. Three right answers make a question <strong>Secure</strong>; a wrong one takes it back to weak.
+              </li>
+              <li>
+                <strong>Make a study pack</strong> on a module page: tick the quizzes to cover, or all of them, and Claude writes a report on your
+                mistakes and a slide per concept, as PDFs that open in Tally. New practice questions wait in the module as a draft. A result has the same
+                button for that attempt.
+              </li>
+              <li>
+                <strong>Explain with Claude</strong>, under an answer that lost marks, says why it was wrong and how to spot it next time. Written answers
+                need marking first. Claude does one task at a time.
+              </li>
+              <li>
+                <strong>Open the source</strong> shows the page a question came from beside your results. Click any material in a module to open it: PDFs
+                can be searched, zoomed and presented; Word, PowerPoint and text files show as text.
               </li>
               <li>
                 <strong>Pace</strong>: with a time limit, results compare your time per question and per topic with the target: the time limit spread
