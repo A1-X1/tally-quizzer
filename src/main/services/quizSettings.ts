@@ -61,7 +61,11 @@ export function normaliseModuleSettings(v: Partial<ModuleSettings>): ModuleSetti
       clean.push(x)
     }
   }
-  return { topics: clean.slice(0, 100), examDate: isDate(v.examDate) ? v.examDate : null }
+  return {
+    topics: clean.slice(0, 100),
+    examDate: isDate(v.examDate) ? v.examDate : null,
+    ...(typeof v.examSetAt === 'string' ? { examSetAt: v.examSetAt } : {})
+  }
 }
 
 export function readModuleSettings(db: DB, moduleId: number): ModuleSettings {

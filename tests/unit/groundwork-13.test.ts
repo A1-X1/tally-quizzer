@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { describe, expect, it } from 'vitest'
 import { MIGRATIONS } from '../../src/main/db/schema'
 import { isDate, readModuleSettings, setModuleSettings } from '../../src/main/services/quizSettings'
+import { setExam } from '../../src/main/services/exams'
 import { mergeInto } from '../../src/main/sync/merge'
 import type { DB } from '../../src/main/db/connection'
 import { freshDb, seedQuiz } from './helpers'
@@ -60,6 +61,28 @@ describe('highlights when combining two computers', () => {
     mark(b.db, bm, 'new', 'new')
     mergeInto(a.db, b.db)
     expect(notes(a.db)).toEqual(['mine', 'new', 'theirs'])
+  })
+})
+
+describe('exam dates when combining two computers', () => {
+  it('the latest change wins, a removal included', () => {
+    const a = freshDb()
+    const { moduleId } = seedQuiz(a.db)
+    setExam(a.db, moduleId, '2027-01-15', new Date('2026-12-01T10:00:00Z'))
+    const b = freshDb()
+    mergeInto(b.db, a.db)
+    const other = b.db.prepare('SELECT id FROM modules').pluck().get() as number
+    expect(readModuleSettings(b.db, other).examDate).toBe('2027-01-15')
+
+    setExam(b.db, other, '2027-01-20', new Date('2026-12-02T10:00:00Z'))
+    mergeInto(a.db, b.db)
+    expect(readModuleSettings(a.db, moduleId).examDate).toBe('2027-01-20')
+
+    setExam(a.db, moduleId, null, new Date('2026-12-03T10:00:00Z'))
+    mergeInto(a.db, b.db)
+    expect(readModuleSettings(a.db, moduleId).examDate).toBeNull()
+    mergeInto(b.db, a.db)
+    expect(readModuleSettings(b.db, other).examDate).toBeNull()
   })
 })
 

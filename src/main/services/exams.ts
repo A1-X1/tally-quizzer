@@ -73,6 +73,6 @@ export function setExam(db: DB, moduleId: number, date: string | null, now: Date
     if (!isDate(date)) throw new UserError('Choose a date for the exam.')
     if (daysLeft(date, now) < 0) throw new UserError('This date has passed. Choose today or a later date.')
   }
-  setModuleSettings(db, moduleId, { ...readModuleSettings(db, moduleId), examDate: date })
+  setModuleSettings(db, moduleId, { ...readModuleSettings(db, moduleId), examDate: date, examSetAt: now.toISOString() })
   return countdown(db, moduleId, now)
 }

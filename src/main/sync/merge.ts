@@ -7,8 +7,8 @@ import { parseModuleSettings, readModuleSettings, setModuleSettings } from '../s
  * Records are matched by uid. Anything deleted on either side (a tombstone) is removed from
  * the result, so combining never brings a deleted record back. Quiz versions are never edited
  * after they are made, so a version that exists on both sides is the same version. An attempt
- * on both sides keeps whichever copy got further. A module on both sides takes the other's exam
- * date if it has none here. Everything else that exists on both sides keeps this computer's copy.
+ * on both sides keeps whichever copy got further. A module on both sides keeps the
+ * exam date set or removed last. Everything else that exists on both sides keeps this computer's copy.
  *
  * `other` must be on the same schema version as `local`. Runs in one transaction.
  */
@@ -120,8 +120,9 @@ export function mergeInto(local: DB, other: DB): MergeReport {
         report.modules++
       } else {
         const mine = readModuleSettings(local, id)
-        const { examDate } = parseModuleSettings(m.settings_json as string | null)
-        if (examDate && !mine.examDate) setModuleSettings(local, id, { ...mine, examDate })
+        const { examDate, examSetAt } = parseModuleSettings(m.settings_json as string | null)
+        const newer = (examSetAt ?? '') > (mine.examSetAt ?? '')
+        if (newer || (examDate && !mine.examDate && !mine.examSetAt)) setModuleSettings(local, id, { ...mine, examDate, examSetAt })
       }
       moduleMap.set(m.id, id)
     }

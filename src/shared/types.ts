@@ -63,6 +63,8 @@ export interface ModuleSettings {
   topics: string[]
   /** The exam's local date, YYYY-MM-DD; null or missing when none is set. */
   examDate?: string | null
+  /** When the exam date was last set or removed (ISO), so sync keeps the latest change. */
+  examSetAt?: string
 }
 
 export const DEFAULT_MODULE_SETTINGS: ModuleSettings = { topics: [] }
