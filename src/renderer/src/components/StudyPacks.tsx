@@ -423,14 +423,14 @@ function PackDialog({ moduleId, attemptId, onClose, onMake }: { moduleId: number
         <div className="pack-options">
           {from === 'quizzes' ? (
             <div className="field">
-              <span className="field-label">Answers to go over</span>
+              <span className="field-label">Mistakes to cover</span>
               <Segmented
-                label="Answers to go over"
+                label="Mistakes to cover"
                 value={answers}
                 onChange={setAnswers}
                 options={[
-                  { value: 'latest', label: 'My latest to each question' },
-                  { value: 'all', label: 'Every answer' }
+                  { value: 'latest', label: 'Ones I still get wrong' },
+                  { value: 'all', label: 'Every mistake I’ve made' }
                 ]}
               />
             </div>

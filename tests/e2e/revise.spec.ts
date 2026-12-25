@@ -104,6 +104,7 @@ test('a mistake: open its source, have it explained, and make a study pack that 
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByTestId('pack-quizzes')).toContainText('cells', { ignoreCase: true })
   await expect(dialog.getByTestId('pack-total')).toContainText('1')
+  await expect(dialog.getByRole('radio', { name: 'Ones I still get wrong' })).toBeChecked()
   await shot('4-pack-dialog')
   await dialog.getByRole('button', { name: /^Make/ }).last().click()
 
