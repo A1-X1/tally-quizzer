@@ -53,12 +53,11 @@
   text-decoration-thickness: 2px;
 }
 
-/* Maths, code and pictures don't take the line through the text, so it is drawn across them:
-   at a slant, as a level one would look like a fraction's bar. */
+/* Maths, code and pictures don't take the line through the text, so it is drawn across them. */
 .opt.is-crossed .opt-text:has(.katex, pre, table, img, svg) {
   justify-self: start;
   text-decoration: none;
-  background: linear-gradient(to top right, transparent calc(50% - 1px), currentColor calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+  background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
 }
 
 @media (max-width: 640px) {
