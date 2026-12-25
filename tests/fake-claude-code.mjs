@@ -62,7 +62,9 @@ const rpc = (method, params) =>
 const tool = async (name, args) => {
   const r = await rpc('tools/call', { name, arguments: args })
   if (r.result.isError) result(true, `${name}: ${r.result.content[0].text}`, 1)
-  return JSON.parse(r.result.content[0].text)
+  const { text } = r.result.content[0]
+  // The quiz guide is plain text; everything else is JSON.
+  return name === 'get_quiz_csv_guide' ? text : JSON.parse(text)
 }
 
 await rpc('initialize', { protocolVersion: '2025-06-18', clientInfo: { name: 'claude-code', version: 'fake' }, capabilities: {} })

@@ -27,3 +27,11 @@
   color: var(--ink);
   overflow-wrap: anywhere;
 }
+
+.make-quiz .gen-options {
+  align-items: flex-start;
+}
+
+.make-quiz .gen-option > .field-label {
+  line-height: 20px;
+}

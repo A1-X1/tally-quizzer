@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createDataFolder, DATA_FOLDER_NAME } from '../../src/main/storage'
 import { archiveModule, createModule } from '../../src/main/services/modules'
 import { addMaterial } from '../../src/main/services/materials'
-import { createDraft } from '../../src/main/services/drafts'
+import { createDraft, listDrafts } from '../../src/main/services/drafts'
 import { madeDraft, planMakeQuiz } from '../../src/main/services/makeQuiz'
 import { draftUids } from '../../src/main/services/passageQuiz'
 import { callTool } from '../../src/main/mcp/tools'
@@ -63,6 +63,18 @@ describe('a quiz made from the form', () => {
     const { db, moduleId, req } = await setup()
     for (let i = 0; i < 20; i++) createDraft(db, { moduleId, title: `D${i}`, csv: CSV, source: 'Claude', materialIds: [], note: null })
     expect(() => planMakeQuiz(db, req())).toThrow(/20 drafts/)
+  })
+
+  it('a run through the real tools ends in a draft with its table and drawing', async () => {
+    const { db, dataDir, moduleId, req } = await setup()
+    writePermissions(db, { createQuiz: true })
+    const { default: claude } = await import('../fake-claude/makeQuiz.mjs' as string)
+    await claude(planMakeQuiz(db, req({ count: 7 })), async (name: string, args: unknown) => {
+      const r = await callTool({ db, dataDir, client: 'Claude' }, name, args)
+      if (r.isError) throw new Error(`${name}: ${r.text}`)
+      return name === 'get_quiz_csv_guide' ? r.text : JSON.parse(r.text)
+    })
+    expect(listDrafts(db, moduleId)).toMatchObject([{ title: 'Osmosis', questionCount: 7, imageCount: 1, materials: ['Lecture 3'] }])
   })
 
   it('finds the draft this run saved, in this module only', async () => {

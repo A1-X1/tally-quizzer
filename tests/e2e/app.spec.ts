@@ -1209,7 +1209,8 @@ test.describe('packaged app', () => {
     fs.mkdirSync(claudeDir)
     const claudeConfig = path.join(claudeDir, 'claude_desktop_config.json')
     fs.writeFileSync(claudeConfig, JSON.stringify({ mcpServers: { other: { command: 'other-server' } }, theme: 'dark' }))
-    const r = await launch(env, { TALLY_CLAUDE_DESKTOP_CONFIG: claudeConfig })
+    // Without Claude Code: New quiz shows the prompt for Claude Desktop.
+    const r = await launch(env, { TALLY_CLAUDE_CLI: path.join(env.root, 'no-claude-code'), TALLY_CLAUDE_DESKTOP_CONFIG: claudeConfig })
     await r.app.evaluate(({ shell }) => {
       shell.openExternal = (async () => undefined) as typeof shell.openExternal
     })
