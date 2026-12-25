@@ -1063,3 +1063,13 @@ tr:hover .material-rename,
     opacity: 0.5;
   }
 }
+
+/* In a window of its own there is no sidebar or title bar to leave room for. */
+.main.viewer-window {
+  top: 0;
+  left: 0;
+}
+
+.viewer-window .viewer-head {
+  padding: 10px 16px;
+}

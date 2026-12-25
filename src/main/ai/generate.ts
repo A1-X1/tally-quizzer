@@ -1,3 +1,4 @@
+import { systemPromptFor } from '../../shared/claudeTasks'
 import { parseCsv, toCsv } from '../csv/parse'
 import { formatMarkScheme, validateQuizCsv } from '../csv/validate'
 import { optionLabel, SCORING_WORDS, type CsvIssue, type GenerateFormat, type GenerateRequest, type MarkPoint, type ParsedQuestion } from '../../shared/types'
@@ -32,7 +33,7 @@ const FORMAT_RULES: Record<GenerateFormat, string> = {
   written: 'Every question is a "written" question that the student answers in their own words. Do not write any multiple-choice questions.'
 }
 
-export function buildGenerationMessages(req: GenerateRequest, material: string | null, avoid: string[] = []): ChatMessage[] {
+export function buildGenerationMessages(req: GenerateRequest, material: string | null, avoid: string[] = [], own = ''): ChatMessage[] {
   const system = `You write revision quizzes for a student. You return ONLY a JSON object, with no commentary and no code fences.
 
 JSON shape:
@@ -100,7 +101,7 @@ Before answering, check every question against these rules.`
     .join('\n')
 
   return [
-    { role: 'system', content: system },
+    { role: 'system', content: own ? `${system}\n\n${systemPromptFor(own)}` : system },
     { role: 'user', content: user }
   ]
 }

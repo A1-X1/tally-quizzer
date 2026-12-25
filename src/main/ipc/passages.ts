@@ -3,6 +3,7 @@ import { ASK_TOOLS } from '../claudeCode'
 import { runClaudeTask } from '../claudeRun'
 import { requireDb } from '../context'
 import { writePermissions } from '../mcp/permissions'
+import { withInstructions } from '../services/claudeTasks'
 import { ask, startAsk } from '../services/passages'
 import { handle } from './handle'
 import { registerPassageQuizIpc } from './passageQuiz'
@@ -24,9 +25,13 @@ export function registerPassagesIpc(): void {
     ask(
       () => requireDb().db,
       req,
-      (prompt) => runClaudeTask('Asking', prompt, ASK_TOOLS, () => writePermissions(requireDb().db, { studyHelp: true }))
+      (prompt) => runClaudeTask('ask', 'Asking', prompt, ASK_TOOLS, () => writePermissions(requireDb().db, { studyHelp: true }))
     )
   )
-  handle('passages:askPrompt', askRequest, (req) => startAsk(requireDb().db, req))
+  handle('passages:askPrompt', askRequest, (req) => {
+    const { db } = requireDb()
+    const { mark, prompt } = startAsk(db, req)
+    return { mark, prompt: withInstructions(db, 'ask', prompt) }
+  })
   registerPassageQuizIpc()
 }

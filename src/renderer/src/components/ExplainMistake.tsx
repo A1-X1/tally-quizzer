@@ -3,6 +3,7 @@ import { api } from '../api'
 import type { AttemptResult, MistakeExplanation, ReviewQuestion } from '../../../shared/types'
 import { href } from '../lib/router'
 import { ClaudeTask } from './Claude'
+import { MistakeChat } from './MistakeChat'
 import { RichText } from './RichText'
 import { useToast } from './ui'
 
@@ -70,11 +71,16 @@ export function ExplainMistake({
 
   return (
     <div className="mistake" data-testid="mistake">
-      {saved ? <Explanation mistake={saved} module={module} /> : null}
+      {saved ? (
+        <MistakeChat attemptId={attemptId} questionId={q.id} mistake={saved} onResult={onResult}>
+          <Explanation mistake={saved} module={module} />
+        </MistakeChat>
+      ) : null}
       <div className="mistake-ask">
         <ClaudeTask
           label={saved ? 'Explain again' : 'Explain with Claude'}
           busyLabel="Claude is explaining this mistake…"
+          progressLabel="Explaining"
           dialogTitle="Explain in Claude Desktop"
           dialogText="The prompt is copied. Paste it into a new chat in Claude Desktop and send it. Claude reads this question and your answer, and the explanation appears here when it saves it."
           prompt={async () => (await api('mistakes:prompt', request())).prompt}
@@ -103,13 +109,12 @@ export function ExplainMistake({
 
 function Explanation({ mistake: m, module }: { mistake: MistakeExplanation; module: { id: number; name: string } }) {
   return (
-    <section className="mistake-text" aria-label="Claude's explanation" data-testid="mistake-text">
+    <>
       <Part title="Why your answer was wrong" text={m.why} />
       <Part title="The right idea" text={m.correct} />
       {m.tip.trim() ? <Part title="How to spot it next time" text={m.tip} /> : null}
       {m.similarDraft ? <SimilarQuestions title={m.similarDraft} module={module} /> : null}
-      <p className="faint small">Explained by Claude. Check anything that looks wrong against your notes.</p>
-    </section>
+    </>
   )
 }
 

@@ -17,7 +17,7 @@ import { SettingsPage } from './pages/Settings'
 import { TakeQuiz } from './pages/TakeQuiz'
 import { CramPage } from './pages/Cram'
 import { SearchPalette } from './components/SearchPalette'
-import { ViewerPage } from './pages/Viewer'
+import { ViewerPage, ViewerWindow } from './pages/Viewer'
 import { PrintPack } from './pages/PrintPack'
 import { UploadPage } from './pages/Upload'
 import { Welcome } from './pages/Welcome'
@@ -31,7 +31,8 @@ export function App() {
     const r = parseHash(location.hash)
     return r.name === 'print' ? r : null
   })
-  return print ? <PrintPack id={print.id} part={print.part} /> : <Main />
+  if (print) return <PrintPack id={print.id} part={print.part} />
+  return new URLSearchParams(location.search).get('window') === 'viewer' ? <ViewerWindow /> : <Main />
 }
 
 function Main() {

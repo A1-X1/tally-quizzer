@@ -9,7 +9,7 @@ import { MAX_ASSET_BYTES, MAX_IMAGE_BYTES } from '../shared/assets'
 import { MAX_ZIP_BYTES, readCsvWithImages, unpackQuizZip } from './csv/bundle'
 import { MODULE_COLOURS, type HistoryFilter, type ImportResult, type MaterialRow } from '../shared/types'
 import {
-  adopt,
+  adopt as adoptDb,
   afterOpen,
   bootState,
   closeDb,
@@ -46,12 +46,13 @@ import * as drafts from './services/drafts'
 import { claudeStatus, installInDesktop, openClaudeDesktop, removeFromDesktop } from './claude'
 import { permissionsSchema, writePermissions } from './mcp/permissions'
 import { MARKING_TOOLS } from './claudeCode'
+import { setTaskSettings, taskSettings, withInstructions } from './services/claudeTasks'
 import { markingPrompt } from '../shared/claudeMarking'
 import { UserError } from './services/rows'
 import { toCsv } from './csv/parse'
 import templateCsv from '../../samples/template.csv?raw'
 import exampleCsv from '../../samples/example_quiz.csv?raw'
-import { applyTitleBarTheme } from './window'
+import { applyTitleBarTheme, closeViewerWindow } from './window'
 import { checkForUpdates, installUpdate, isOfferedDownload, startInAppUpdate, updateProgress } from './updates'
 import * as ai from './ai/service'
 import { aiSettings, forgetKey, loadKey, saveKey, setAiMarking, setModel } from './ai/keystore'
@@ -144,6 +145,12 @@ const assetsSchema = z
   .optional()
 
 // ---------------------------------------------------------------------------
+
+/** Another folder or a restored backup: what the viewer's window shows may not be in it. */
+const adopt: typeof adoptDb = (...args) => {
+  closeViewerWindow()
+  adoptDb(...args)
+}
 
 const win = (e: IpcMainInvokeEvent): BrowserWindow | undefined => BrowserWindow.fromWebContents(e.sender) ?? undefined
 
@@ -805,7 +812,7 @@ export function registerIpc(): void {
     const { db } = requireDb()
     const before = attempts.getResult(db, req.attemptId)
     if (before.needsMarking === 0) return { marked: 0, remaining: 0, summary: '', result: before }
-    const summary = await runClaudeTask('Marking', markingPrompt(req.attemptId, before.attempt.quizTitle), MARKING_TOOLS, () =>
+    const summary = await runClaudeTask('mark', 'Marking', markingPrompt(req.attemptId, before.attempt.quizTitle), MARKING_TOOLS, () =>
       writePermissions(db, { markAnswers: true })
     )
     const after = attempts.getResult(requireDb().db, req.attemptId)
@@ -814,6 +821,22 @@ export function registerIpc(): void {
     }
     return { marked: before.needsMarking - after.needsMarking, remaining: after.needsMarking, summary: summary.slice(0, 800), result: after }
   })
+  handle('claude:markPrompt', z.object({ attemptId: id }).strict(), (req) => {
+    const { db } = requireDb()
+    return { prompt: withInstructions(db, 'mark', markingPrompt(req.attemptId, attempts.getResult(db, req.attemptId).attempt.quizTitle)) }
+  })
+  handle('claude:tasks', null, () => taskSettings(requireDb().db))
+  handle(
+    'claude:setTask',
+    z
+      .object({
+        kind: z.enum(['explain', 'pack', 'quiz', 'mark', 'ask']),
+        model: z.string().max(200).optional(),
+        instructions: z.string().max(100_000).optional()
+      })
+      .strict(),
+    ({ kind, ...change }) => setTaskSettings(requireDb().db, kind, change)
+  )
   handle('claude:cancelMark', null, () => cancelClaudeRun())
   // Pressing Make study pack or Explain with Claude is the student's go-ahead for those tools.
   handle('claude:allowStudyHelp', null, () => {

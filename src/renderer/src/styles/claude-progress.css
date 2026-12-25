@@ -1,0 +1,53 @@
+/* Claude at work: one line at the foot of the sidebar, and the time beside each task's ring. */
+.claude-elapsed {
+  flex: none;
+  color: var(--ink-3);
+  font-size: 13px;
+}
+
+.sidebar-claude {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding-left: 10px;
+  font-size: 13.5px;
+}
+
+.sidebar-claude a {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+
+.sidebar-claude a:hover {
+  text-decoration: underline;
+}
+
+.sidebar-claude .icon-btn {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+
+.sidebar-claude.is-failed {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.sidebar-claude.is-failed > svg {
+  flex: none;
+  color: var(--bad-text);
+}
+
+.sidebar-claude p {
+  flex: 1 1 100%;
+  margin: 0;
+  max-height: 12em;
+  overflow-y: auto;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}

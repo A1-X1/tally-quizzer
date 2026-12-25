@@ -12,7 +12,9 @@ import { api, errorMessage } from "../api";
 import { fmtRelative, plural } from "../lib/format";
 import { ClaudeLogo } from "./Brand";
 import { Icon } from "./Icon";
-import { markingPrompt } from "../../../shared/claudeMarking";
+import { trackClaude } from "../lib/claudeActivity";
+import { ClaudeElapsed } from "./ClaudeProgress";
+import { ClaudeTaskSettings } from "./ClaudeTaskSettings";
 import { QuestionPreview } from "./QuestionView";
 import { QuizAssetsProvider } from "./RichText";
 import { Dialog, ErrorNote, Toggle, useToast } from "./ui";
@@ -462,6 +464,8 @@ export function ClaudeSettings() {
         ))}
       </div>
 
+      <ClaudeTaskSettings />
+
       <details className="claude-code-details">
         <summary>Using Claude Code</summary>
         <p className="small muted">
@@ -903,12 +907,10 @@ type MarkState = "idle" | "code" | "desktop";
  */
 export function MarkWithClaude({
   attemptId,
-  quizTitle,
   pending,
   onResult,
 }: {
   attemptId: number;
-  quizTitle: string;
   /** Written answers still waiting for marks. */
   pending: number;
   onResult: (r: AttemptResult) => void;
@@ -917,7 +919,7 @@ export function MarkWithClaude({
   const [dialog, setDialog] = useState<"desktop" | "connect" | null>(null);
   const [copied, setCopied] = useState(false);
   const toast = useToast();
-  const prompt = markingPrompt(attemptId, quizTitle);
+  const [prompt, setPrompt] = useState("");
   const started = useRef(pending);
 
   // While Claude works, show each mark as it's saved.
@@ -947,8 +949,8 @@ export function MarkWithClaude({
     };
   }, [state, attemptId, onResult, toast]);
 
-  const copy = async (): Promise<void> => {
-    await api("help:copy", { text: prompt });
+  const copy = async (text = prompt): Promise<void> => {
+    await api("help:copy", { text });
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
@@ -965,7 +967,7 @@ export function MarkWithClaude({
     if (status.codeInstalled) {
       setState("code");
       try {
-        const r = await api("claude:markWithCode", { attemptId });
+        const r = await trackClaude("Marking", () => api("claude:markWithCode", { attemptId }), errorMessage);
         onResult(r.result);
         toast(
           r.remaining > 0
@@ -984,7 +986,9 @@ export function MarkWithClaude({
     }
     if (status.desktopInstalled) {
       await api("claude:allowMarking");
-      await copy().catch(() => undefined);
+      const p = (await api("claude:markPrompt", { attemptId })).prompt;
+      setPrompt(p);
+      await copy(p).catch(() => undefined);
       setDialog("desktop");
       setState("desktop");
       return;
@@ -997,6 +1001,7 @@ export function MarkWithClaude({
       <div className="claude-marking" role="status" data-testid="claude-marking">
         <span className="spinner" aria-hidden="true" />
         <span>Claude is marking your answers…</span>
+        <ClaudeElapsed />
         <button type="button" className="btn btn-ghost btn-sm" onClick={() => void api("claude:cancelMark")}>
           Stop
         </button>
@@ -1061,6 +1066,7 @@ export function MarkWithClaude({
 export function ClaudeTask({
   label,
   busyLabel,
+  progressLabel,
   dialogTitle,
   dialogText,
   prompt,
@@ -1077,6 +1083,8 @@ export function ClaudeTask({
   label: string;
   /** Shown while Claude Code works: "Claude is making your study pack…". */
   busyLabel: string;
+  /** A few words for the sidebar: "Making your study pack". */
+  progressLabel: string;
   dialogTitle: string;
   /** What pasting the prompt will do, for the Claude Desktop dialog. */
   dialogText: string;
@@ -1144,7 +1152,7 @@ export function ClaudeTask({
       const status = await api("claude:status");
       if (status.codeInstalled) {
         setState("code");
-        await run();
+        await trackClaude(progressLabel, run, errorMessage);
         setState("idle");
         latest.current.onDone();
         return;
@@ -1182,6 +1190,7 @@ export function ClaudeTask({
         <div className="claude-marking" role="status" data-testid={testId ? `${testId}-busy` : undefined}>
           <span className="spinner" aria-hidden="true" />
           <span>{state === "code" ? busyLabel : "Waiting for Claude. The result appears here when Claude saves it."}</span>
+          {state === "code" ? <ClaudeElapsed /> : null}
           {state === "desktop" ? (
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDialog("desktop")}>
               Show prompt

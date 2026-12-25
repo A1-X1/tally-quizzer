@@ -1,5 +1,8 @@
 import type { ReviewQuestion } from './types'
 
+/** Longest follow-up question, in characters. */
+export const FOLLOW_UP_MAX = 2000
+
 /** Whether Claude can explain this answer: it is marked, and it lost marks. */
 export function canExplain(q: Pick<ReviewQuestion, 'isCorrect' | 'marksAwarded' | 'marks' | 'written'>): boolean {
   if (q.written && !q.written.marking) return false

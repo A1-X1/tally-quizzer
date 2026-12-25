@@ -5,7 +5,8 @@ import { runClaudeTask } from '../claudeRun'
 import { requireDb } from '../context'
 import { writePermissions } from '../mcp/permissions'
 import { getResult } from '../services/attempts'
-import { findMistake } from '../services/mistakes'
+import { withInstructions } from '../services/claudeTasks'
+import { findMistake, followUpPrompt, saveFollowUp } from '../services/mistakes'
 import { UserError } from '../services/rows'
 import { handle } from './handle'
 
@@ -20,7 +21,13 @@ function promptFor(req: Request): string {
 }
 
 export function registerMistakesIpc(): void {
-  handle('mistakes:prompt', request, (req) => ({ prompt: promptFor(req) }))
+  handle('mistakes:prompt', request, (req) => ({ prompt: withInstructions(requireDb().db, 'explain', promptFor(req)) }))
+  handle('mistakes:ask', z.object({ attemptId: id, questionId: id, question: z.string().max(100_000) }).strict(), async (req) => {
+    const prompt = followUpPrompt(requireDb().db, req.attemptId, req.questionId, req.question)
+    const answer = await runClaudeTask('explain', 'Answering', prompt, [], () => undefined)
+    saveFollowUp(requireDb().db, req.attemptId, req.questionId, req.question, answer)
+    return getResult(requireDb().db, req.attemptId)
+  })
   handle('mistakes:explain', request, async (req) => {
     const { db } = requireDb()
     const prompt = promptFor(req)
@@ -31,7 +38,7 @@ export function registerMistakesIpc(): void {
     }
     let summary = ''
     try {
-      summary = await runClaudeTask('Explaining', prompt, MISTAKE_TOOLS, () => writePermissions(db, { studyHelp: true }))
+      summary = await runClaudeTask('explain', 'Explaining', prompt, MISTAKE_TOOLS, () => writePermissions(db, { studyHelp: true }))
     } catch (e) {
       // Stopped or failed after saving: the explanation is there, so show it.
       if (!savedNew()) throw e

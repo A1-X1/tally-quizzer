@@ -101,16 +101,17 @@ interface WindowState {
   maximized: boolean
 }
 
-const stateFile = (): string => path.join(app.getPath('userData'), 'window-state.json')
+const stateFile = (name: string): string => path.join(app.getPath('userData'), name)
+const MAIN_STATE = 'window-state.json'
+const VIEWER_STATE = 'viewer-window.json'
 export const MIN_WIDTH = 900
 export const MIN_HEIGHT = 620
 
-function loadState(): WindowState {
-  const fallback: WindowState = { width: 1280, height: 820, maximized: false }
+function loadState(name: string, fallback: WindowState, min: { width: number; height: number }): WindowState {
   try {
-    const s = JSON.parse(fs.readFileSync(stateFile(), 'utf8')) as Partial<WindowState>
-    const width = Math.max(MIN_WIDTH, Number(s.width) || fallback.width)
-    const height = Math.max(MIN_HEIGHT, Number(s.height) || fallback.height)
+    const s = JSON.parse(fs.readFileSync(stateFile(name), 'utf8')) as Partial<WindowState>
+    const width = Math.max(min.width, Number(s.width) || fallback.width)
+    const height = Math.max(min.height, Number(s.height) || fallback.height)
     const state: WindowState = { width, height, maximized: !!s.maximized }
     if (typeof s.x === 'number' && typeof s.y === 'number') {
       // Only restore a position that is still on a connected display.
@@ -128,12 +129,12 @@ function loadState(): WindowState {
   }
 }
 
-function saveState(win: BrowserWindow): void {
+function saveState(win: BrowserWindow, name: string): void {
   try {
     const b = win.getNormalBounds()
     const s: WindowState = { x: b.x, y: b.y, width: b.width, height: b.height, maximized: win.isMaximized() }
-    fs.mkdirSync(path.dirname(stateFile()), { recursive: true })
-    fs.writeFileSync(stateFile(), JSON.stringify(s))
+    fs.mkdirSync(path.dirname(stateFile(name)), { recursive: true })
+    fs.writeFileSync(stateFile(name), JSON.stringify(s))
   } catch {
     /* non-essential */
   }
@@ -201,8 +202,66 @@ export function closePrintWindows(): void {
   for (const w of printWindows) if (!w.isDestroyed()) w.destroy()
 }
 
+let mainWindow: BrowserWindow | null = null
+/** The document viewer in a window of its own, to read beside the questions. There is one at most. */
+let viewerWindow: BrowserWindow | null = null
+const VIEWER_MIN = { width: 460, height: 420 }
+
+const reveal = (win: BrowserWindow): void => {
+  if (process.env.TALLY_HIDDEN === '1') return
+  if (win.isMinimized()) win.restore()
+  win.show()
+  win.focus()
+}
+
+/** Show a document (a `#/view/...` address) in the viewer's window, opening it if needed. */
+export function openViewerWindow(hash: string): void {
+  const url = `${appUrl()}?window=viewer${hash}`
+  if (viewerWindow) {
+    if (viewerWindow.webContents.getURL() !== url) void viewerWindow.loadURL(url).catch(() => undefined)
+    reveal(viewerWindow)
+    return
+  }
+  const state = loadState(VIEWER_STATE, { width: 820, height: 900, maximized: false }, VIEWER_MIN)
+  const win = new BrowserWindow({
+    x: state.x,
+    y: state.y,
+    width: state.width,
+    height: state.height,
+    minWidth: VIEWER_MIN.width,
+    minHeight: VIEWER_MIN.height,
+    show: false,
+    title: 'Tally',
+    autoHideMenuBar: true,
+    backgroundColor: (nativeTheme.shouldUseDarkColors ? COLOURS.dark : COLOURS.light).bg,
+    ...(process.platform === 'linux' ? { icon: path.join(__dirname, '../../resources/icon.png') } : {}),
+    webPreferences: webPreferences()
+  })
+  viewerWindow = win
+  if (state.maximized) win.maximize()
+  win.once('ready-to-show', () => reveal(win))
+  win.on('close', () => saveState(win, VIEWER_STATE))
+  win.on('closed', () => {
+    viewerWindow = null
+  })
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  void win.loadURL(url).catch(() => undefined)
+}
+
+/** It belongs to the main window and to the data folder that is open, so it closes with either. */
+export function closeViewerWindow(): void {
+  if (viewerWindow && !viewerWindow.isDestroyed()) viewerWindow.close()
+}
+
+/** Follow a link from the viewer's window in the main one. */
+export function showInMain(hash: string): void {
+  if (!mainWindow) return
+  void mainWindow.webContents.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`).catch(() => undefined)
+  reveal(mainWindow)
+}
+
 export function createMainWindow(): BrowserWindow {
-  const state = loadState()
+  const state = loadState(MAIN_STATE, { width: 1280, height: 820, maximized: false }, { width: MIN_WIDTH, height: MIN_HEIGHT })
   const dark = nativeTheme.shouldUseDarkColors
   const c = dark ? COLOURS.dark : COLOURS.light
   const isMac = process.platform === 'darwin'
@@ -228,7 +287,12 @@ export function createMainWindow(): BrowserWindow {
   win.once('ready-to-show', () => {
     if (process.env.TALLY_HIDDEN !== '1') win.show()
   })
-  win.on('close', () => saveState(win))
+  win.on('close', () => saveState(win, MAIN_STATE))
+  mainWindow = win
+  win.on('closed', () => {
+    mainWindow = null
+    closeViewerWindow()
+  })
 
   // External links: only http(s) and only through an explicit user click in the
   // renderer, which calls app:openReleases. Anything else that tries to open is denied.

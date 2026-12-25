@@ -494,7 +494,8 @@ export function HelpPage({ section }: { section: string | null }) {
               </li>
               <li>
                 <strong>Explain with Claude</strong>, under an answer that lost marks, says why it was wrong and how to spot it next time. Written answers
-                need marking first. Claude does one task at a time.
+                need marking first. Type in the box under the explanation to ask follow-up questions (this needs Claude Code). Claude does one
+                task at a time, and a turning ring in the sidebar shows when it is working.
               </li>
               <li>
                 <strong>Open the source</strong> shows the page a question came from beside your results. Click any material in a module to open it: PDFs

@@ -4,16 +4,6 @@
   max-width: 72ch;
 }
 
-.mistake-text {
-  display: grid;
-  gap: 14px;
-  padding: 14px 16px 12px;
-  margin-bottom: 12px;
-  border: 1px solid var(--rule-card);
-  border-radius: var(--radius-m);
-  background: var(--bg-quiet);
-}
-
 .mistake-part {
   min-width: 0;
   color: var(--ink-2);

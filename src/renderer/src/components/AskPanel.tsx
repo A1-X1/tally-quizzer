@@ -171,6 +171,7 @@ function Panel({ selection, label, onSaved, onRemoved, onClose }: Props) {
           key={task}
           label="Ask Claude"
           busyLabel="Claude is answering…"
+          progressLabel="Answering"
           dialogTitle="Ask in Claude Desktop"
           dialogText="The prompt is copied. Paste it into a new chat in Claude Desktop and send it. Claude reads the passage and its page, and the answer appears here when it saves it."
           prompt={async () => {

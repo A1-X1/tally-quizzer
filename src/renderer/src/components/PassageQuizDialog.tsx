@@ -179,6 +179,7 @@ export function PassageQuizDialog({
               <ClaudeTask
                 label="Write the quiz"
                 busyLabel="Claude is writing your quiz. You can close this and carry on: Tally tells you when it is ready."
+                progressLabel="Writing quiz"
                 dialogTitle="Write a quiz with Claude"
                 dialogText="The prompt is copied. Paste it into a new chat in Claude Desktop and send it. Claude writes the questions and saves them in Tally as a draft."
                 prompt={prompt}

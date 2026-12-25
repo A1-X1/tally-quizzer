@@ -20,6 +20,7 @@ const flag = (name) => {
 if (!args.includes('-p') || !args.includes('--strict-mcp-config') || flag('--tools') !== '') result(true, `unexpected arguments: ${args.join(' ')}`, 2)
 const allowed = (flag('--allowedTools') ?? '').split(',').sort().join()
 const TASKS = {
+  '': './fake-claude/followUp.mjs',
   'mcp__tally__create_quiz_from_csv,mcp__tally__get_quiz_csv_guide,mcp__tally__read_material': './fake-claude/makeQuiz.mjs',
   'mcp__tally__save_marking,mcp__tally__unmarked_answers': './fake-claude/marking.mjs',
   'mcp__tally__save_study_pack,mcp__tally__study_pack_brief': './fake-claude/pack.mjs',
@@ -35,8 +36,18 @@ const prompt = await new Promise((resolve) => {
   process.stdin.on('data', (d) => (text += d))
   process.stdin.on('end', () => resolve(text))
 })
+// FAKE_CLAUDE_LOG names a file that gets each run's model and system prompt, a line each.
+const model = flag('--model') ?? ''
+const systemFile = flag('--append-system-prompt-file')
+if (process.env.FAKE_CLAUDE_LOG) {
+  fs.appendFileSync(process.env.FAKE_CLAUDE_LOG, `${JSON.stringify({ task: TASKS[allowed], model, system: systemFile ? fs.readFileSync(systemFile, 'utf8') : '' })}\n`)
+}
+if (model === 'no-such-model') result(true, "There's an issue with the selected model (no-such-model). It may not exist or you may not have access to it.", 1)
 if (process.env.FAKE_CLAUDE_MODE === 'signed-out') result(false, 'Not logged in · Please run /login', 1)
 const server = JSON.parse(fs.readFileSync(flag('--mcp-config'), 'utf8')).mcpServers.tally
+
+// A follow-up question gets no tools and no servers: the reply is the answer.
+if (!server) result(false, await (await import(TASKS[''])).default(prompt))
 
 const child = spawn(server.command, server.args, { env: { ...process.env, ...server.env }, stdio: ['pipe', 'pipe', 'inherit'] })
 let buf = ''

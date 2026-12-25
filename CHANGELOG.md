@@ -6,6 +6,16 @@ Each version's section becomes its release notes, which Tally shows under **What
 
 **Cross out answers.** Press the ✕ beside an option to rule it out, and again to bring it back. Or press Shift and the option's number. It's only a visual aid: it never changes your answer or your score, and choosing a crossed-out option brings it back.
 
+**Choose the model for each task.** In **Settings → Claude**, pick Opus, Sonnet, Haiku, Fable or any other model for each thing Claude does: explaining mistakes, study packs, quizzes, marking, and questions about your materials.
+
+**Your own instructions.** Under each task, add instructions to Claude's system prompt, such as “start with an everyday analogy”. They also apply in Claude Desktop and with an AI key.
+
+**Ask follow-ups about a mistake.** An explanation from Claude is now a small conversation under the question. Type in the box below it to ask more, and the answers stay with the question. This needs Claude Code.
+
+**The source in its own window.** Press **Open the source**, then **New window**, to keep the document beside your questions, or on another screen. It opens at the page you were reading.
+
+**See when Claude is working.** A small turning ring with the time so far shows at the foot of the sidebar, whichever page you're on. If something goes wrong, the reason stays there until you dismiss it.
+
 ## 1.10.1
 
 **Make with Claude.** A new button beside the quizzes on every module page. Choose how many questions, the type, the difficulty, what to cover and which study materials to use, and add anything specific. Claude writes the quiz and it waits in the module as a draft, with tables, graphs and diagrams where they help. With Claude Code installed there's nothing to paste. It's in **New quiz** too.

@@ -79,7 +79,7 @@ export function childEnv(base: NodeJS.ProcessEnv, platform: NodeJS.Platform, hom
 export class ClaudeCodeError extends Error {
   constructor(
     message: string,
-    readonly code: 'NOT_SIGNED_IN' | 'LIMIT' | 'CANCELLED' | 'TIMEOUT' | 'FAILED'
+    readonly code: 'NOT_SIGNED_IN' | 'MODEL' | 'LIMIT' | 'CANCELLED' | 'TIMEOUT' | 'FAILED'
   ) {
     super(message)
   }
@@ -88,6 +88,9 @@ export class ClaudeCodeError extends Error {
 /** Turn Claude Code's reply into a message for the student. */
 export function explainFailure(text: string): ClaudeCodeError {
   const t = text.toLowerCase()
+  if (/issue with the selected model|model.{0,40}(not found|may not exist)/.test(t)) {
+    return new ClaudeCodeError('Claude can’t use the model chosen for this. Your plan may not include it. Choose another in Settings, under Claude.', 'MODEL')
+  }
   if (/not logged in|please run \/login|invalid api key|authentication|unauthori[sz]ed|oauth token|401/.test(t)) {
     return new ClaudeCodeError("Claude Code isn't signed in on this computer. Open a terminal, run claude, sign in, then try again.", 'NOT_SIGNED_IN')
   }
@@ -99,7 +102,7 @@ export function explainFailure(text: string): ClaudeCodeError {
 }
 
 /** Arguments for a non-interactive run limited to Tally's MCP server and the given tools. */
-export function claudeCodeArgs(mcpConfigFile: string, tools: string[]): string[] {
+export function claudeCodeArgs(mcpConfigFile: string, tools: string[], own: { model?: string; systemFile?: string } = {}): string[] {
   return [
     '-p',
     '--output-format',
@@ -111,8 +114,10 @@ export function claudeCodeArgs(mcpConfigFile: string, tools: string[]): string[]
     // No built-in tools (files, shell, web): only Tally's tools are available.
     '--tools',
     '',
-    '--allowedTools',
-    tools.join(',')
+    ...(tools.length ? ['--allowedTools', tools.join(',')] : []),
+    ...(own.model ? ['--model', own.model] : []),
+    // From a file: the student's own words never go on a command line.
+    ...(own.systemFile ? ['--append-system-prompt-file', own.systemFile] : [])
   ]
 }
 
@@ -127,6 +132,10 @@ export interface RunOptions {
   timeoutMs?: number
   /** What Claude is doing, for messages: "Marking". */
   task?: string
+  /** The model to use, or '' for Claude Code's own choice. */
+  model?: string
+  /** Added to the system prompt. */
+  system?: string
 }
 
 /** Run Claude Code once with the prompt on stdin. Resolves with Claude's final reply. */
@@ -135,11 +144,14 @@ export async function runClaudeCode(o: RunOptions): Promise<string> {
   const configFile = path.join(dir, 'mcp.json')
   fs.writeFileSync(
     configFile,
-    JSON.stringify({ mcpServers: { [SERVER_NAME]: { type: 'stdio', command: o.spec.command, args: o.spec.args, env: o.spec.env } } }),
+    // With no tools to use, Claude isn't connected to Tally at all.
+    JSON.stringify({ mcpServers: !o.tools.length ? {} : { [SERVER_NAME]: { type: 'stdio', command: o.spec.command, args: o.spec.args, env: o.spec.env } } }),
     'utf8'
   )
   const env = childEnv(process.env, process.platform, os.homedir())
-  const args = claudeCodeArgs(configFile, o.tools)
+  const systemFile = o.system ? path.join(dir, 'system.txt') : undefined
+  if (systemFile) fs.writeFileSync(systemFile, o.system ?? '', 'utf8')
+  const args = claudeCodeArgs(configFile, o.tools, { model: o.model, systemFile })
   const isCmd = process.platform === 'win32' && /\.cmd$/i.test(o.cli)
   try {
     return await new Promise<string>((resolve, reject) => {

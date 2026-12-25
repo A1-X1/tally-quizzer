@@ -89,7 +89,7 @@ export function ResultsPage({ id }: { id: number }) {
             The score below counts {data.needsMarking === 1 ? 'it' : 'them'} as zero until then.
           </p>
           <div className="row-actions">
-            <MarkWithClaude attemptId={a.id} quizTitle={a.quizTitle} pending={data.needsMarking} onResult={setOverride} />
+            <MarkWithClaude attemptId={a.id} pending={data.needsMarking} onResult={setOverride} />
             {aiStatus?.configured ? (
               <button
                 type="button"

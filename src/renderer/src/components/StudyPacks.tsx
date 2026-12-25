@@ -5,6 +5,7 @@ import { api, errorMessage } from '../api'
 import { fmtDate, plural } from '../lib/format'
 import { go, href } from '../lib/router'
 import { ClaudeButton, ClaudeTask } from './Claude'
+import { ClaudeElapsed } from './ClaudeProgress'
 import { Icon } from './Icon'
 import { Dialog, Empty, ErrorNote, Field, Score, Segmented, Toggle, useLoad, useToast } from './ui'
 
@@ -107,6 +108,7 @@ function usePackTask(onChanged: () => void): {
 }
 
 const TASK_TEXT = {
+  progressLabel: 'Study pack',
   busyLabel: 'Claude is making your study pack. This can take a few minutes, and you can carry on using Tally.',
   dialogTitle: 'Make a study pack with Claude',
   dialogText:
@@ -170,6 +172,7 @@ export function StudyPacksSection({ moduleId, archived, asked = 0 }: { moduleId:
           <div className="claude-marking pack-busy" role="status">
             <span className="spinner" aria-hidden="true" />
             <span>{TASK_TEXT.busyLabel}</span>
+            <ClaudeElapsed />
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => void api('claude:cancelMark')}>
               Stop
             </button>

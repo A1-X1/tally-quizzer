@@ -1,0 +1,61 @@
+/* Settings, Claude: a model and instructions for each task. */
+.claude-tasks {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.claude-task {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 14px 0 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.claude-task-head,
+.claude-task-other {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+}
+
+.claude-task-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.claude-task-text p {
+  margin: 0;
+}
+
+.claude-task .select {
+  flex: none;
+  width: 210px;
+}
+
+.claude-task-other .input {
+  flex: 1;
+}
+
+.claude-task-more {
+  margin-left: -10px;
+}
+
+.claude-task-peek {
+  margin: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.claude-task-own {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding-bottom: 6px;
+}

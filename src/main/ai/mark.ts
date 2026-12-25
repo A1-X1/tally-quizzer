@@ -1,5 +1,6 @@
 import type { MarkPoint, PointMark, WrittenMarking } from '../../shared/types'
 import type { ChatMessage } from './openrouter'
+import { systemPromptFor } from '../../shared/claudeTasks'
 import { protectLatexInJson } from './generate'
 
 /**
@@ -68,11 +69,12 @@ export function buildMarkingMessages(
   scheme: MarkPoint[],
   modelAnswer: string,
   answer: string,
-  note: string | null = null
+  note: string | null = null,
+  own = ''
 ): ChatMessage[] {
   const schemeText = scheme.map((p, i) => `${i + 1}. [${p.marks}] ${p.text}`).join('\n')
   return [
-    { role: 'system', content: MARKING_RULES },
+    { role: 'system', content: own ? `${MARKING_RULES}\n\n${systemPromptFor(own)}` : MARKING_RULES },
     ...EXAMPLES,
     {
       role: 'user',

@@ -25,6 +25,8 @@ import type {
   ImportPreviewRequest,
   AiModel,
   ClaudeStatus,
+  ClaudeTaskKind,
+  ClaudeTaskSettings,
   McpPermissions,
   QuizDraftRow,
   AiStatus,
@@ -181,10 +183,17 @@ export interface IpcContract {
   'claude:removeDesktop': [void, ClaudeStatus]
   'claude:openDesktop': [void, void]
   'claude:markWithCode': [{ attemptId: number }, ClaudeMarkResult]
+  'claude:markPrompt': [{ attemptId: number }, { prompt: string }]
+  'claude:tasks': [void, Record<ClaudeTaskKind, ClaudeTaskSettings>]
+  'claude:setTask': [{ kind: ClaudeTaskKind } & Partial<ClaudeTaskSettings>, Record<ClaudeTaskKind, ClaudeTaskSettings>]
   'claude:cancelMark': [void, void]
   'claude:allowMarking': [void, ClaudeStatus]
   'claude:allowStudyHelp': [void, ClaudeStatus]
   'viewer:open': [ViewerTarget, ViewerDocument]
+  /** Show a document in the viewer's own window. `hash` is its address in the app. */
+  'viewer:window': [{ hash: string }, void]
+  /** From the viewer's window: open another page in the main one. */
+  'viewer:showInMain': [{ hash: string }, void]
   'viewer:save': [ViewerTarget, { path: string } | null]
   'viewer:source': [{ attemptId: number; questionId: number }, SourceLocation | null]
   'packs:choices': [{ moduleId: number }, PackQuizChoice[]]
@@ -220,6 +229,8 @@ export interface IpcContract {
   /** The same request as a prompt for Claude Desktop. */
   'quizzes:makePrompt': [MakeQuizRequest, { prompt: string }]
   'mistakes:prompt': [{ attemptId: number; questionId: number; similar: boolean }, { prompt: string }]
+  /** A follow-up question about an explanation. Answers with the attempt, the answer in it. */
+  'mistakes:ask': [{ attemptId: number; questionId: number; question: string }, AttemptResult]
   'mistakes:explain': [{ attemptId: number; questionId: number; similar: boolean }, AttemptResult]
   'drafts:list': [{ moduleId: number | null }, QuizDraftRow[]]
   'drafts:preview': [{ id: number }, { draft: QuizDraftRow; preview: ImportPreview }]
@@ -346,10 +357,15 @@ export const CHANNELS = [
   'claude:removeDesktop',
   'claude:openDesktop',
   'claude:markWithCode',
+  'claude:markPrompt',
+  'claude:tasks',
+  'claude:setTask',
   'claude:cancelMark',
   'claude:allowMarking',
   'claude:allowStudyHelp',
   'viewer:open',
+  'viewer:window',
+  'viewer:showInMain',
   'viewer:save',
   'viewer:source',
   'packs:choices',
@@ -382,6 +398,7 @@ export const CHANNELS = [
   'quizzes:make',
   'quizzes:makePrompt',
   'mistakes:prompt',
+  'mistakes:ask',
   'mistakes:explain',
   'drafts:list',
   'drafts:preview',

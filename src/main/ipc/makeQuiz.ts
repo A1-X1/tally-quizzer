@@ -6,6 +6,7 @@ import { runClaudeTask } from '../claudeRun'
 import { requireDb } from '../context'
 import { nowIso } from '../db/connection'
 import { writePermissions } from '../mcp/permissions'
+import { withInstructions } from '../services/claudeTasks'
 import { madeDraft, planMakeQuiz } from '../services/makeQuiz'
 import { draftUids } from '../services/passageQuiz'
 import { UserError } from '../services/rows'
@@ -37,7 +38,7 @@ async function make(req: MakeQuizRequest): Promise<QuizDraftRow> {
   const saved = (): QuizDraftRow | null => madeDraft(requireDb().db, req.moduleId, before, since)
   let reply = ''
   try {
-    reply = await runClaudeTask('Writing the quiz', prompt, MAKE_QUIZ_TOOLS, allow, TIMEOUT_MS)
+    reply = await runClaudeTask('quiz', 'Writing the quiz', prompt, MAKE_QUIZ_TOOLS, allow, TIMEOUT_MS)
   } catch (e) {
     // Stopped or failed after saving: the draft is there, so say so.
     const kept = saved()
@@ -52,7 +53,8 @@ async function make(req: MakeQuizRequest): Promise<QuizDraftRow> {
 export function registerMakeQuizIpc(): void {
   handle('quizzes:make', request, make)
   handle('quizzes:makePrompt', request, (req) => {
-    const prompt = planMakeQuiz(requireDb().db, req)
+    const { db } = requireDb()
+    const prompt = withInstructions(db, 'quiz', planMakeQuiz(db, req))
     allow()
     return { prompt }
   })

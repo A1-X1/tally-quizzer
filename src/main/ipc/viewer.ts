@@ -7,6 +7,7 @@ import { packPdf } from '../services/packPdf'
 import { UserError } from '../services/rows'
 import { questionSource } from '../services/sources'
 import { materialOriginal, openMaterial } from '../services/viewer'
+import { openViewerWindow, showInMain } from '../window'
 import { handle } from './handle'
 
 const id = z.number().int().positive()
@@ -36,6 +37,10 @@ async function save(write: () => Promise<void>): Promise<void> {
 }
 
 export function registerViewerIpc(): void {
+  // Addresses inside the app only: a document for the viewer's window, any page for the main one.
+  handle('viewer:window', z.object({ hash: z.string().max(20_000).regex(/^#\/view\/(material|pack)\/\d+(\?\S*)?$/) }).strict(), (req) => openViewerWindow(req.hash))
+  handle('viewer:showInMain', z.object({ hash: z.string().max(20_000).regex(/^#\/\S*$/) }).strict(), (req) => showInMain(req.hash))
+
   handle('viewer:open', target, async (req) => {
     const { db, dataDir } = requireDb()
     if (req.kind === 'material') return openMaterial(db, dataDir, req.id)

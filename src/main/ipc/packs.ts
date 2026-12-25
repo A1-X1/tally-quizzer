@@ -5,6 +5,7 @@ import { PACK_TOOLS } from '../claudeCode'
 import { runClaudeTask } from '../claudeRun'
 import { requireDb } from '../context'
 import { writePermissions } from '../mcp/permissions'
+import { withInstructions } from '../services/claudeTasks'
 import { getModule } from '../services/modules'
 import * as packs from '../services/packs'
 import { UserError } from '../services/rows'
@@ -39,7 +40,7 @@ async function make(asked: PackScope): Promise<StudyPackRow> {
   const saved = (): StudyPackRow | null => packs.addedSince(requireDb().db, before, s)
   let reply: string
   try {
-    reply = await runClaudeTask('Making the study pack', prompt, PACK_TOOLS, () => writePermissions(requireDb().db, { studyHelp: true }), 25 * 60_000)
+    reply = await runClaudeTask('pack', 'Making the study pack', prompt, PACK_TOOLS, () => writePermissions(requireDb().db, { studyHelp: true }), 25 * 60_000)
   } catch (e) {
     // Claude can save the pack and then run out of time or usage on its closing words.
     const kept = e instanceof UserError && e.code !== 'CANCELLED' && e.code !== 'BUSY' ? saved() : null
@@ -56,7 +57,7 @@ export function registerPacksIpc(): void {
   handle('packs:preview', scope, (req) => packs.preview(requireDb().db, req))
   handle('packs:list', z.object({ moduleId: id }).strict(), (req) => packs.list(requireDb().db, req.moduleId))
   handle('packs:get', z.object({ id }).strict(), (req) => packs.get(requireDb().db, req.id))
-  handle('packs:prompt', scope, (req) => ({ prompt: promptFor(req).prompt }))
+  handle('packs:prompt', scope, (req) => ({ prompt: withInstructions(requireDb().db, 'pack', promptFor(req).prompt) }))
   handle('packs:make', scope, make)
   handle('packs:remove', z.object({ id }).strict(), (req) => packs.remove(requireDb().db, req.id))
 }

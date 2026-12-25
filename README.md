@@ -32,8 +32,9 @@ Everything stays on your computer in a single file you choose. There is no accou
 - **Highlights and notes** in your course materials, **Ask Claude** about any passage, and **Quiz me** on a page.
 - A topic map, exam countdowns, quick search (Ctrl+K), an "I don't know" button and optional hints.
 - **Study packs:** choose quizzes (or all of them) and Claude writes a report on your mistakes and a slide per concept, as PDFs, with new practice questions.
-- **Explain with Claude** on any answer that lost marks, with similar questions if you want them.
-- A PDF viewer for course materials and study packs, and **Open the source** to see the page a question came from beside your results.
+- **Explain with Claude** on any answer that lost marks, with follow-up questions, and similar questions if you want them.
+- Choose Claude's model, and add your own instructions, for each thing it does in Tally.
+- A PDF viewer for course materials and study packs, and **Open the source** to see the page a question came from beside your results, or in its own window.
 - Pace against the exam's target per question, traps fallen for, and every answer exportable as CSV or JSON.
 - A dashboard with score trends (per attempt, weekly or as a spread), a twelve-week activity calendar, time by module, and time against accuracy by topic; module pages; and a filterable, exportable history.
 - Light and dark themes.
@@ -319,13 +320,17 @@ The **topic map** on a module page shows each topic as weak, learning, secure or
 
 Under any marked answer that lost marks, **Explain with Claude** says why your answer was wrong, the right idea and how to spot it next time. Tick **Also write similar questions** for 3 to 5 on the same idea, as a draft quiz.
 
+With Claude Code, type in the box under the explanation to ask follow-up questions. The conversation stays with the question.
+
+In **Settings → Claude**, under **Models and instructions**, choose which model explains mistakes, makes study packs, writes quizzes, marks and answers questions, and add your own instructions to each. The model applies when Tally runs Claude Code.
+
 Claude's work in Tally uses your own Claude plan: in the background if Claude Code is installed and signed in, or by pasting a prompt into Claude Desktop.
 
 ### Viewing materials
 
 Click a material to open it in Tally. PDFs have search, zoom, thumbnails, selectable text, rotation and a full-window presentation mode. Word, PowerPoint and text files show as text. With sync, original files reach your other computers only if **Include study material files** is on in the sync settings; without the file, Tally shows its text.
 
-**Open the source** on a question in your results shows the page it came from beside the question. If the question doesn't name a page, Tally finds the closest one by its words, and shows no button when nothing matches clearly.
+**Open the source** on a question in your results shows the page it came from beside the question. Press **New window** to read it in a window of its own. If the question doesn't name a page, Tally finds the closest one by its words, and shows no button when nothing matches clearly.
 
 ### Highlights, questions and page quizzes
 

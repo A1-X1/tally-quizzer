@@ -1012,6 +1012,16 @@ export interface McpPermissions {
   studyHelp: boolean
 }
 
+/** What Tally has Claude do. Each kind can have its own model and instructions. */
+export type ClaudeTaskKind = 'explain' | 'pack' | 'quiz' | 'mark' | 'ask'
+
+export interface ClaudeTaskSettings {
+  /** A model's name, or '' for the one Claude Code normally uses. */
+  model: string
+  /** Added to Claude's system prompt for this task. */
+  instructions: string
+}
+
 export type ClaudeClient = 'desktop' | 'code'
 
 export interface ClaudeStatus {
@@ -1258,6 +1268,14 @@ export interface MistakeExplanation {
   at: string
   /** Title of the draft quiz of similar questions made with it, or null. */
   similarDraft: string | null
+  /** Follow-up questions about it, oldest first. */
+  chat: FollowUp[]
+}
+
+export interface FollowUp {
+  question: string
+  answer: string
+  at: string
 }
 
 // ---------------------------------------------------------------------------

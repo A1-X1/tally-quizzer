@@ -113,7 +113,10 @@ function mistakeOf(json: string | null): MistakeExplanation | null {
       correct: v.correct,
       tip: typeof v.tip === 'string' ? v.tip : '',
       at: typeof v.at === 'string' ? v.at : '',
-      similarDraft: typeof v.similarDraft === 'string' ? v.similarDraft : null
+      similarDraft: typeof v.similarDraft === 'string' ? v.similarDraft : null,
+      chat: Array.isArray(v.chat)
+        ? v.chat.filter((c) => typeof c?.question === 'string' && typeof c.answer === 'string').map((c) => ({ question: c.question, answer: c.answer, at: String(c.at ?? '') }))
+        : []
     }
   } catch {
     return null

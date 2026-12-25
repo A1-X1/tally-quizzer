@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ModuleRow } from '../../../shared/types'
 import { api } from '../api'
 import { href, type Route } from '../lib/router'
+import { SidebarClaude } from './ClaudeProgress'
 import { Icon, TallyMark, type IconName } from './Icon'
 import { openSearch, SEARCH_KEYS } from './SearchPalette'
 import { Swatch } from './ui'
@@ -87,6 +88,7 @@ export function Navbar({ route }: { route: Route }) {
         ) : null}
       </nav>
       <div className="sidebar-foot">
+        <SidebarClaude />
         <SyncSidebar />
         <a className="btn btn-ink sidebar-cta" href={href({ name: 'upload', moduleId: currentModule })}>
           <Icon name="plus" size={16} weight={2.4} />
