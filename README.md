@@ -300,6 +300,7 @@ Sets are practice runs: they don't count as numbered attempts at any quiz, but e
 
 - **Cram** on a module page: choose 15, 30, 45 or 60 minutes, or no limit. Rounds of about 8 questions, weakest first, show each answer straight away. Questions you miss come back until you get them right. At the end Tally lists what you fixed and what is still weak.
 - **I don't know** (or `?`) scores zero, marks the question as weak and is recorded apart from a wrong answer, so Claude explains the idea from the start instead of guessing what you misread.
+- **Cross out** an option with the ✕ beside it, or Shift and its number. It is only a visual aid, kept on this computer, and never changes your answer or score.
 - **Hints** are off until you turn on **Show hints**, on the page where you start a quiz, a cram or a practice set. Tally remembers your choice. They don't change your mark, but a right answer with a hint doesn't move the question towards **Secure**. Every quiz Claude makes through MCP includes them.
 
 ### Topic map and exam countdown

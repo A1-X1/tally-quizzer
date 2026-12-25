@@ -477,6 +477,10 @@ export function HelpPage({ section }: { section: string | null }) {
                 your weak topics. Questions sharing a stem stay together.
               </li>
               <li>
+                <strong>Cross out an option</strong> with the ✕ beside it, or Shift and its number, to rule it out while you think. It never changes your answer
+                or your score.
+              </li>
+              <li>
                 <strong>Redo my mistakes</strong> asks every question whose latest answer was wrong or partly wrong.
               </li>
               <li>

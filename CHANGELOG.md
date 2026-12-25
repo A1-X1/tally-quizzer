@@ -2,6 +2,10 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.10.2
+
+**Cross out answers.** Press the ✕ beside an option to rule it out, and again to bring it back. Or press Shift and the option's number. It's only a visual aid: it never changes your answer or your score, and choosing a crossed-out option brings it back.
+
 ## 1.10.1
 
 **Make with Claude.** A new button beside the quizzes on every module page. Choose how many questions, the type, the difficulty, what to cover and which study materials to use, and add anything specific. Claude writes the quiz and it waits in the module as a draft, with tables, graphs and diagrams where they help. With Claude Code installed there's nothing to paste. It's in **New quiz** too.

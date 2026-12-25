@@ -8,8 +8,10 @@ import { GroupStem, MatchChoices, OptionMarks, SCORING_LABEL } from '../componen
 import { QuestionImage, QuizAssetsProvider, RichText } from '../components/RichText'
 import { Dialog, ErrorNote, Loading, Swatch, useToast } from '../components/ui'
 import { fmtClock, fmtDuration, fmtMarks, plural } from '../lib/format'
+import { useCrossedOut } from '../lib/crossedOut'
 import { go } from '../lib/router'
 import { sendSeconds, TypedSaves } from '../lib/saves'
+import '../styles/cross-out.css'
 
 const FLUSH_EVERY = 5
 /** More than this between two ticks of the clock means the computer was asleep: not counted. */
@@ -60,6 +62,7 @@ export function TakeQuiz({ id }: { id: number }) {
   const pausedRef = useRef(false)
   const warnedRef = useRef(false)
   const toast = useToast()
+  const { isCrossed, cross } = useCrossedOut(session ? `${session.id} ${session.startedAt}` : null)
 
   const pending = useRef(0)
   const indexRef = useRef(0)
@@ -183,6 +186,7 @@ export function TakeQuiz({ id }: { id: number }) {
             ? q.selected.filter((x) => x !== optionId)
             : [...q.selected, optionId]
       updateQuestion(q.id, { selected, unsure: false })
+      cross(q.id, optionId, false)
       setSaveState('saving')
       api('attempts:answer', { attemptId: s.id, questionId: q.id, selected })
         .then(() => setSaveState('saved'))
@@ -191,7 +195,7 @@ export function TakeQuiz({ id }: { id: number }) {
           toast(`Your answer was not saved: ${errorMessage(e)}`, 'bad')
         })
     },
-    [toast]
+    [toast, cross]
   )
 
   const answerMatch = useCallback(
@@ -373,6 +377,14 @@ export function TakeQuiz({ id }: { id: number }) {
       const q = s.questions[i] as SessionQuestion | undefined
       const key = e.key.toLowerCase()
       if (q) {
+        // Shift with a number crosses an option out. Where digits themselves need Shift, they still pick.
+        const crossing = e.shiftKey && key !== '?' && !/^[0-9]$/.test(key) ? /^Digit([1-9])$/.exec(e.code) : null
+        const struck = crossing && !typed(q) && q.type !== 'match' ? q.options[Number(crossing[1]) - 1] : undefined
+        if (struck) {
+          e.preventDefault()
+          if (!e.repeat && !q.feedback && !q.selected.includes(struck.id)) cross(q.id, struck.id, !isCrossed(q.id, struck.id))
+          return
+        }
         // 1–9 pick the first nine options; letters pick by label, except F, which flags.
         const letter = /^[a-z]$/.test(key) && key !== 'f' ? key.charCodeAt(0) - 97 : -1
         const digit = /^[1-9]$/.test(key) ? Number(key) - 1 : -1
@@ -411,7 +423,7 @@ export function TakeQuiz({ id }: { id: number }) {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [exitOpen, blankOpen, submitting, select, toggleFlag, toggleUnsure, reveal, goTo])
+  }, [exitOpen, blankOpen, submitting, isCrossed, cross, select, toggleFlag, toggleUnsure, reveal, goTo])
 
   if (error) {
     return (
@@ -621,11 +633,12 @@ export function TakeQuiz({ id }: { id: number }) {
                 const state = fb ? (isRight ? (on ? 'right' : 'missed') : on ? 'wrong' : 'idle') : on ? 'on' : 'idle'
                 const om = fb?.optionMarks ? fb.optionMarks[o.id] : undefined
                 const note = fb?.optionFeedback?.[o.id]
+                const crossed = !fb && !on && isCrossed(q.id, o.id)
                 return (
+                  <div key={o.id} className="opt-row" role="presentation">
                   <button
                     type="button"
-                    key={o.id}
-                    className={`opt opt-${state}`}
+                    className={crossed ? `opt opt-${state} is-crossed` : `opt opt-${state}`}
                     role={q.type === 'single' ? 'radio' : 'checkbox'}
                     aria-checked={on}
                     aria-disabled={!!fb}
@@ -637,6 +650,7 @@ export function TakeQuiz({ id }: { id: number }) {
                     </span>
                     <span className="opt-text">
                       <RichText text={o.text} large />
+                      {crossed ? <span className="sr-only"> (crossed out)</span> : null}
                       {note ? (
                         <span className="opt-feedback">
                           <RichText text={note} />
@@ -654,6 +668,21 @@ export function TakeQuiz({ id }: { id: number }) {
                       </kbd>
                     )}
                   </button>
+                  {fb ? null : (
+                    <button
+                      type="button"
+                      className="opt-cross"
+                      aria-pressed={crossed}
+                      aria-label={`Cross out ${o.label}`}
+                      title={on ? 'This is your answer, so it can’t be crossed out' : crossed ? 'Bring it back' : 'Cross out'}
+                      disabled={on}
+                      onClick={() => cross(q.id, o.id, !crossed)}
+                      data-testid={`cross-${o.label}`}
+                    >
+                      <Icon name={crossed ? 'retry' : 'close'} size={16} weight={2.2} />
+                    </button>
+                  )}
+                  </div>
                 )
               })}
             </div>
@@ -729,7 +758,7 @@ export function TakeQuiz({ id }: { id: number }) {
                 ? `Keys: Esc leaves the answer box, then the arrow keys move between questions, F flags${q.feedback ? '' : ' and ? is “I don’t know”'}.`
                 : q.type === 'match'
                   ? 'Keys: Tab moves between the items; the arrow keys choose within a list. F flags' + (q.feedback ? '.' : ' and ? is “I don’t know”, outside a list.')
-                  : `Keys: ${q.options.length <= 9 ? `1 to ${q.options.length}` : '1 to 9'} or the option letter${q.options.length > 5 ? ' (not F)' : ''} choose an option, Enter goes ${session.settings.feedback === 'each' && !q.feedback ? 'on' : 'to the next question'}, F flags it${q.feedback ? '' : ', ? is “I don’t know”'}.`}
+                  : `Keys: ${q.options.length <= 9 ? `1 to ${q.options.length}` : '1 to 9'} or the option letter${q.options.length > 5 ? ' (not F)' : ''} choose an option${q.feedback ? '' : ', Shift and its number crosses it out'}, Enter goes ${session.settings.feedback === 'each' && !q.feedback ? 'on' : 'to the next question'}, F flags it${q.feedback ? '' : ', ? is “I don’t know”'}.`}
             </p>
           </article>
         ) : (

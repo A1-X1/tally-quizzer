@@ -1,0 +1,72 @@
+/* Crossing out options while taking a quiz. */
+
+.opt-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.opt-row > .opt {
+  flex: 1;
+}
+
+.opt-cross {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  border: 2px solid transparent;
+  border-radius: var(--radius-l);
+  color: var(--ink-4);
+  background: none;
+  cursor: pointer;
+  transition:
+    color 140ms var(--ease-out),
+    background 140ms var(--ease-out);
+}
+
+.opt-cross:hover:not(:disabled) {
+  color: var(--ink);
+  background: var(--rule);
+}
+
+.opt-cross[aria-pressed='true'] {
+  color: var(--ink-2);
+}
+
+/* Room is kept, so the options stay the same width. */
+.opt-cross:disabled {
+  visibility: hidden;
+}
+
+.opt.is-crossed {
+  border-style: dashed;
+  background: none;
+}
+
+.opt.is-crossed > * {
+  opacity: 0.5;
+}
+
+.opt.is-crossed .opt-text {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+/* Maths, code and pictures don't take the line through the text, so it is drawn across them:
+   at a slant, as a level one would look like a fraction's bar. */
+.opt.is-crossed .opt-text:has(.katex, pre, table, img, svg) {
+  justify-self: start;
+  text-decoration: none;
+  background: linear-gradient(to top right, transparent calc(50% - 1px), currentColor calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+}
+
+@media (max-width: 640px) {
+  .opt-row {
+    gap: 2px;
+  }
+
+  .opt-cross {
+    width: 38px;
+  }
+}
