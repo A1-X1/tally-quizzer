@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
 import * as attempts from '../../src/main/services/attempts'
-import { claudeCodeArgs } from '../../src/main/claudeCode'
+import { claudeCodeArgs, runClaudeCode } from '../../src/main/claudeCode'
 import { followUpPrompt, saveFollowUp, saveMistake } from '../../src/main/services/mistakes'
 import { freshDb, seedQuiz } from './helpers'
 
@@ -62,5 +64,29 @@ describe('follow-up questions about an explanation', () => {
     const a = claudeCodeArgs('/tmp/mcp.json', [])
     expect(a).not.toContain('--allowedTools')
     expect(a[a.indexOf('--tools') + 1]).toBe('')
+  })
+
+  it('stops cleanly when the temporary folder is still in use, as on Windows', async () => {
+    const busy = Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' })
+    const sync = vi.spyOn(fs, 'rmSync').mockImplementation(() => {
+      throw busy
+    })
+    const later = vi.spyOn(fs.promises, 'rm').mockRejectedValue(busy)
+    try {
+      const stop = new AbortController()
+      const run = runClaudeCode({
+        cli: path.resolve(__dirname, '../fake-claude-code.mjs'),
+        spec: { command: 'none', args: [], env: {} },
+        prompt: 'The student now asks:\nWhy?',
+        tools: [],
+        signal: stop.signal,
+        task: 'Answering'
+      })
+      stop.abort()
+      await expect(run).rejects.toThrow('Answering was stopped.')
+    } finally {
+      sync.mockRestore()
+      later.mockRestore()
+    }
   })
 })

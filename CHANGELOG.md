@@ -16,6 +16,8 @@ Each version's section becomes its release notes, which Tally shows under **What
 
 **See when Claude is working.** A small turning ring with the time so far shows at the foot of the sidebar, whichever page you're on. If something goes wrong, the reason stays there until you dismiss it.
 
+Fixed: on Windows, **Stop** could leave Claude working in the background.
+
 ## 1.10.1
 
 **Make with Claude.** A new button beside the quizzes on every module page. Choose how many questions, the type, the difficulty, what to cover and which study materials to use, and add anything specific. Claude writes the quiz and it waits in the module as a draft, with tables, graphs and diagrams where they help. With Claude Code installed there's nothing to paste. It's in **New quiz** too.

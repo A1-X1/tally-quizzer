@@ -1,6 +1,10 @@
-// Answers a follow-up question about an explanation, from the prompt alone.
+// Answers a follow-up question about an explanation, from the prompt alone. With FAKE_CLAUDE_LOG,
+// notes each answer it finishes, so a test can tell that stopping really stopped it.
+import fs from 'node:fs'
+
 export default async function (prompt) {
   await new Promise((resolve) => setTimeout(resolve, Number(process.env.FAKE_CLAUDE_DELAY ?? 0)))
+  if (process.env.FAKE_CLAUDE_LOG) fs.appendFileSync(`${process.env.FAKE_CLAUDE_LOG}.answers`, 'done\n')
   const asked = prompt.split('The student now asks:\n').pop().trim()
   const before = (prompt.match(/^Student: /gm) ?? []).length
   if (/salt/i.test(asked)) {

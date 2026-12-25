@@ -146,7 +146,10 @@ test('a model and instructions for each task, progress in the sidebar, and the s
   await page.getByTestId('mistake-text').getByRole('button', { name: 'Stop' }).click()
   await expect(page.getByTestId('mistake-follow-up')).toHaveValue('One more?')
   await expect(page.getByTestId('mistake-answer')).toHaveCount(2)
-  await expect(ring).toHaveCount(0)
+  await expect.poll(() => ring.allTextContents()).toEqual([])
+  // Claude itself has stopped too: left alone it would have finished by now.
+  await page.waitForTimeout(4000)
+  expect(fs.readFileSync(`${log}.answers`, 'utf8')).toBe('done\ndone\n')
   expect(runs()[1]).toMatchObject({ task: './fake-claude/followUp.mjs', model: 'claude-opus-5-6' })
   expect(runs()[1].system).toContain('everyday analogy')
 

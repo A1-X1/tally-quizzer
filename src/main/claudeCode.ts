@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process'
+import { spawn, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -121,6 +121,16 @@ export function claudeCodeArgs(mcpConfigFile: string, tools: string[], own: { mo
   ]
 }
 
+/** Stop Claude Code. On Windows it may be running under a shell, and ending only that leaves Claude at work. */
+function stopProcess(child: ChildProcess): void {
+  if (process.platform !== 'win32' || !child.pid) {
+    child.kill()
+    return
+  }
+  const taskkill = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe')
+  spawn(taskkill, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill())
+}
+
 const winQuote = (a: string): string => `"${a.replace(/"/g, '""')}"`
 
 export interface RunOptions {
@@ -170,11 +180,11 @@ export async function runClaudeCode(o: RunOptions): Promise<string> {
         f()
       }
       const onAbort = (): void => {
-        child.kill()
+        stopProcess(child)
         finish(() => reject(new ClaudeCodeError(`${o.task ?? 'Marking'} was stopped.`, 'CANCELLED')))
       }
       const timer = setTimeout(() => {
-        child.kill()
+        stopProcess(child)
         finish(() => reject(new ClaudeCodeError('Claude took too long, so Tally stopped it. Anything it had already saved is kept.', 'TIMEOUT')))
       }, o.timeoutMs ?? 15 * 60_000)
       if (o.signal.aborted) return onAbort()
@@ -198,6 +208,7 @@ export async function runClaudeCode(o: RunOptions): Promise<string> {
       child.stdin.end(o.prompt)
     })
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true })
+    // On Windows the folder stays in use until Claude has gone. That mustn't hide how the run ended.
+    void fs.promises.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => undefined)
   }
 }
