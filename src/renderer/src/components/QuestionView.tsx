@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react'
 import { describeAnswer } from '../../../shared/answers'
 import type { MarkingMode, MarkPoint, ParsedQuestion, QuestionGroup, QuestionType, SessionOption } from '../../../shared/types'
-import { api } from '../api'
 import { fmtMarks } from '../lib/format'
 import '../styles/hint-preview.css'
+import { useHints } from './Hints'
 import { QuestionImage, RichText } from './RichText'
-import { useLoad } from './ui'
 
 /** How each scoring mode is named on screen. */
 export const SCORING_LABEL: Record<MarkingMode, string> = {
@@ -140,7 +139,7 @@ export function OptionMarks({ marks, ticked }: { marks: number; ticked: boolean 
 
 /** A hint in a preview, only for a student who has turned hints on. */
 function PreviewHint({ text }: { text: string }) {
-  const { data: on } = useLoad(() => api('settings:getHints'), [])
+  const on = useHints()
   return on ? (
     <details className="qpreview-hint">
       <summary>Hint</summary>

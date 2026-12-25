@@ -2,6 +2,12 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.10.1
+
+- **Show hints** has moved out of Settings to where you start: a quiz's page, **Cram** and practice sets. Tally remembers your last choice. A quiz without hints now says so.
+- **Make a study pack** is now beside the Quizzes heading on a module page too. Press it to choose which quizzes to cover.
+- Settings now makes clear that Claude's switches are permissions.
+
 ## 1.10.0
 
 **Sync between computers?** Update them all: 1.9.0 can't open data from this version.

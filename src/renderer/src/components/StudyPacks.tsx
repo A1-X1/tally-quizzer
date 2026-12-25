@@ -114,7 +114,7 @@ const TASK_TEXT = {
 }
 
 /** The module page's study packs: the ones made so far, and making a new one. */
-export function StudyPacksSection({ moduleId, archived }: { moduleId: number; archived: boolean }) {
+export function StudyPacksSection({ moduleId, archived, asked = 0 }: { moduleId: number; archived: boolean; /** Goes up when the page's other button is pressed. */ asked?: number }) {
   const { data, error, reload } = useLoad(() => api('packs:list', { moduleId }), [moduleId])
   const [choosing, setChoosing] = useState(false)
   const [starts, setStarts] = useState(0)
@@ -140,6 +140,16 @@ export function StudyPacksSection({ moduleId, archived }: { moduleId: number; ar
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [moduleId])
 
+  // From the button beside the quizzes. With a pack already being made, show that instead.
+  const section = useRef<HTMLElement>(null)
+  const seen = useRef(asked)
+  useEffect(() => {
+    if (asked === seen.current) return
+    seen.current = asked
+    if (busy || busyElsewhere) section.current?.scrollIntoView({ block: 'center' })
+    else setChoosing(true)
+  }, [asked, busy, busyElsewhere])
+
   if (archived && !data?.length) return null
   const make = !archived ? (
     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setChoosing(true)} disabled={busy || busyElsewhere} data-testid="pack-choose">
@@ -148,7 +158,7 @@ export function StudyPacksSection({ moduleId, archived }: { moduleId: number; ar
   ) : undefined
 
   return (
-    <section className="section packs" aria-labelledby="pk-h" data-testid="packs">
+    <section className="section packs" aria-labelledby="pk-h" data-testid="packs" ref={section}>
       <div className="section-head">
         <h2 id="pk-h">Study packs</h2>
         {data?.length ? <div className="section-tools">{make}</div> : null}
@@ -459,7 +469,7 @@ function Total({ count, nothingPicked }: { count: PackPreview | null; nothingPic
         count.questions ? 'No mistakes to go over: these answers were all right.' : 'No marked answers here yet.'
       ) : (
         <>
-          <strong>{plural(count.mistakes, 'mistake')}</strong> to go over
+          <strong>{plural(count.mistakes, 'mistake')}</strong> to go over{count.unmarked ? '.' : ''}
         </>
       )}
       {count.unmarked ? ` ${plural(count.unmarked, 'written answer')} not marked yet, so left out.` : ''}

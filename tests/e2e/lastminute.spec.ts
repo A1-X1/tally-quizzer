@@ -75,7 +75,10 @@ test('last-minute revision: notes, questions to Claude, a page quiz, search, cra
   await page.getByTestId('draft-add').click()
   await page.locator('.quiz-card').filter({ hasText: 'Lecture 3, page 1' }).click()
 
-  // Hints stay out of sight until they are turned on in Tally.
+  // Hints are chosen where a quiz starts, and stay out of sight until then.
+  const hints = page.getByRole('switch', { name: 'Show hints' })
+  await expect(hints).not.toBeChecked()
+  await shot('0-quiz-page')
   await page.getByTestId('start-quiz').click()
   await expect(page.getByTestId('unsure')).toBeVisible()
   await expect(page.getByTestId('show-hint')).toHaveCount(0)
@@ -84,7 +87,8 @@ test('last-minute revision: notes, questions to Claude, a page quiz, search, cra
   await page.keyboard.press('ControlOrMeta+k')
   await expect(page.getByTestId('search')).toHaveCount(0)
   await page.evaluate(() => (location.hash = '#/settings'))
-  await page.getByRole('switch', { name: 'Show hints' }).check({ force: true })
+  await expect(page.getByTestId('claude-settings')).toBeVisible()
+  await expect(hints).toHaveCount(0)
   await page.keyboard.press('ControlOrMeta+k')
   await page.getByTestId('search-input').fill('seminar')
   await expect(page.getByTestId('search-hit').first()).toContainText('Ask in the seminar')
@@ -106,6 +110,11 @@ test('last-minute revision: notes, questions to Claude, a page quiz, search, cra
 
   // Cram: not knowing one brings it back, first thing next round.
   await page.getByTestId('cram').click()
+  const cramHints = page.getByRole('dialog').getByRole('switch', { name: 'Show hints' })
+  await expect(cramHints).not.toBeChecked()
+  await page.getByRole('dialog').getByText('Show hints').click()
+  await expect(cramHints).toBeChecked()
+  await shot('0-cram-dialog')
   await page.getByTestId('cram-15').click()
   await expect(page.getByTestId('show-hint')).toBeVisible()
   await page.getByTestId('show-hint').click()

@@ -1,3 +1,4 @@
+import { HintsToggle, useHints } from '../components/Hints'
 import { useEffect, useState } from 'react'
 import type { AiStatus, AttemptSettings, MarkingMode, QuizSettings, QuizTiming } from '../../../shared/types'
 import { Bars, HBars } from '../components/Charts'
@@ -25,6 +26,7 @@ const DEFAULTS: AttemptSettings = {
 export function QuizSetup({ id }: { id: number }) {
   const { data, error, reload } = useLoad(() => api('quizzes:detail', { id }), [id])
   const [s, setS] = useState<AttemptSettings>(DEFAULTS)
+  const hints = useHints()
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
   useEffect(() => {
     api('ai:status')
@@ -32,9 +34,6 @@ export function QuizSetup({ id }: { id: number }) {
         setAiStatus(st)
         setS((x) => ({ ...x, aiMarking: st.configured && st.aiMarking }))
       })
-      .catch(() => undefined)
-    api('settings:getHints')
-      .then((on) => setS((x) => ({ ...x, hints: x.hints ?? on })))
       .catch(() => undefined)
   }, [])
   const [limitOn, setLimitOn] = useState(false)
@@ -79,7 +78,7 @@ export function QuizSetup({ id }: { id: number }) {
           timeLimitMinutes: !s.practice && limitOn ? Math.max(1, Math.min(600, Math.round(limit))) : null,
           feedback: s.practice ? 'each' : s.feedback,
           shuffleOptions: s.shuffleOptions && q.settings.shuffleOptions,
-          hints: v.hintCount > 0 ? s.hints : false
+          hints: v.hintCount > 0 ? (hints ?? undefined) : false
         },
         practiceFromAttemptId: null,
         replaceInProgress: replace
@@ -257,6 +256,16 @@ export function QuizSetup({ id }: { id: number }) {
                 ? 'No clock. Each answer, its explanation and any option feedback show straight after the question.'
                 : 'As in the exam: the time limit below, if any, and your results at the end unless you choose otherwise.'}
             </p>
+            {v.hintCount > 0 ? (
+              <HintsToggle
+                description={`${v.hintCount === v.questionCount ? 'Every question has one' : `${v.hintCount} of ${v.questionCount} questions ${v.hintCount === 1 ? 'has' : 'have'} one`}, shown only when you ask. Your mark stays the same, but a right answer with a hint doesn’t move the question towards Secure.`}
+              />
+            ) : (
+              <div className="setup-row" data-testid="no-hints">
+                <span className="setup-row-label">Hints</span>
+                <span className="muted small">None in this quiz. New quizzes from Claude come with them.</span>
+              </div>
+            )}
             <Toggle
               checked={s.shuffleQuestions}
               onChange={(x) => setS({ ...s, shuffleQuestions: x })}
@@ -319,14 +328,6 @@ export function QuizSetup({ id }: { id: number }) {
                     ? 'Marked point by point against each mark scheme when you submit. You can change any mark.'
                     : 'Add an OpenRouter key in Settings to use this. Otherwise you mark them yourself against the scheme.'
                 }
-              />
-            ) : null}
-            {v.hintCount > 0 ? (
-              <Toggle
-                checked={s.hints === true}
-                onChange={(x) => setS({ ...s, hints: x })}
-                label="Show hints"
-                description={`${v.hintCount === v.questionCount ? 'Every question has one' : `${v.hintCount} of ${v.questionCount} questions ${v.hintCount === 1 ? 'has' : 'have'} one`}, shown only when you ask. Your mark stays the same, but a right answer with a hint doesn’t move the question towards Secure.`}
               />
             ) : null}
             {!s.practice ? (

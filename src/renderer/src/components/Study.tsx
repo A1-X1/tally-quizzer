@@ -3,6 +3,7 @@ import { api, errorCode, errorMessage } from '../api'
 import type { ModuleRow, SetKind, StartSetRequest, StudyOverview } from '../../../shared/types'
 import { Dialog, ErrorNote, Field, Score, Segmented, Toggle, useLoad, useToast } from './ui'
 import { useReloadOnFocus } from './Exams'
+import { HintsToggle } from './Hints'
 import { Icon } from './Icon'
 import { plural } from '../lib/format'
 import { go } from '../lib/router'
@@ -81,7 +82,6 @@ function StrengthBar({ strength }: { strength: StudyOverview['strength'] }) {
 export function StudySection({ module: m, onChanged }: { module: ModuleRow; onChanged: () => void }) {
   const { data, error, reload } = useLoad(() => api('modules:study', { id: m.id }), [m.id])
   useReloadOnFocus(reload)
-  const { data: hints } = useLoad(() => api('settings:getHints'), [])
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [setOpen, setSetOpen] = useState(false)
   const [picked, setWeakestCount] = useState(DEFAULT_WEAKEST)
@@ -173,10 +173,10 @@ export function StudySection({ module: m, onChanged }: { module: ModuleRow; onCh
               ) : null}
             </div>
           ) : null}
+          <HintsToggle />
           <p className="viz-note">
             Weakest first starts with the questions you get wrong, then ones you haven't seen, then ones you know. Every question is there whenever you want it. A right answer moves a
             question up a step, and three steps make it secure; a wrong one, or “I don’t know”, takes it back to weak.
-            {hints ? ' A right answer with a hint leaves it where it was.' : ''}
           </p>
 
           <div className="split">
@@ -377,6 +377,7 @@ function GenerateSetDialog({ module: m, study, onClose }: { module: ModuleRow; s
             : 'Untimed; see your score and answers at the end.'}
         </span>
       </div>
+      <HintsToggle />
       {run.error ? <ErrorNote>{run.error}</ErrorNote> : null}
     </Dialog>
   )

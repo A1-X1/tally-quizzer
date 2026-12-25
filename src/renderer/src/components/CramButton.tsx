@@ -3,6 +3,7 @@ import { CRAM_MINUTES, ROUND_SIZE } from '../../../shared/cram'
 import type { CramRequest } from '../../../shared/types'
 import { api, errorCode, errorMessage } from '../api'
 import { go } from '../lib/router'
+import { HintsToggle } from './Hints'
 import { Icon } from './Icon'
 import { Dialog, ErrorNote, useLoad } from './ui'
 
@@ -68,6 +69,9 @@ function CramDialog({ moduleId, declared, onClose }: { moduleId: number; declare
           </fieldset>
         </details>
       ) : null}
+      <div className="cram-hints">
+        <HintsToggle />
+      </div>
       <div className="cram-times" role="group" aria-label="Start with">
         {CRAM_MINUTES.map((m) => (
           <button

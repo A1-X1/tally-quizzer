@@ -63,6 +63,9 @@ test('a mistake: open its source, have it explained, and make a study pack that 
   await stubOpenDialog(r.app, csv)
   await page.getByTestId('choose-csv').click()
   await page.getByTestId('save-import').click()
+  // No hints to offer here, which the page says rather than leaving the switch out.
+  await expect(page.getByTestId('no-hints')).toBeVisible()
+  await shot('0-quiz-page')
   await page.getByTestId('start-quiz').click()
   await page.keyboard.press('b')
   await expect(page.getByTestId('option-B')).toHaveAttribute('aria-checked', 'true')
@@ -95,7 +98,9 @@ test('a mistake: open its source, have it explained, and make a study pack that 
   // A study pack from the module page, for every quiz.
   await page.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Biology' }).click()
   await expect(page.getByTestId('packs')).toBeVisible()
-  await page.getByTestId('packs').getByRole('button', { name: 'Make a study pack' }).click()
+  await expect(page.getByTestId('quizzes').getByRole('button', { name: 'Make a study pack' })).toBeVisible()
+  await shot('4-module-top')
+  await page.getByTestId('quizzes').getByRole('button', { name: 'Make a study pack' }).click()
   const dialog = page.getByRole('dialog')
   await expect(dialog.getByTestId('pack-quizzes')).toContainText('cells', { ignoreCase: true })
   await expect(dialog.getByTestId('pack-total')).toContainText('1')

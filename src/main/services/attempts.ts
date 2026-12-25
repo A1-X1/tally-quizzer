@@ -763,7 +763,7 @@ export function setUnsure(db: DB, attemptId: number, questionId: number, unsure:
   ).run(nowIso(), r.id)
 }
 
-/** Whether new attempts offer hints. Off until the student turns it on; kept on this computer. */
+/** Whether new attempts offer hints, as last chosen when starting one. Off at first; kept on this computer. */
 export function hintsOn(db: DB): boolean {
   return db.prepare(`SELECT value FROM settings WHERE key = 'show_hints'`).pluck().get() === '1'
 }

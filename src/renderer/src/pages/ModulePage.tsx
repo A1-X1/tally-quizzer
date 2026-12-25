@@ -25,6 +25,7 @@ export function ModulePage({ id }: { id: number }) {
   const [confirm, setConfirm] = useState('')
   const [showArchivedQuizzes, setShowArchivedQuizzes] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [packAsks, setPackAsks] = useState(0)
   const toast = useToast()
 
   if (error) return <div className="page"><ErrorNote>{error}</ErrorNote></div>
@@ -117,14 +118,17 @@ export function ModulePage({ id }: { id: number }) {
 
       <ExamPanel moduleId={m.id} archived={!!m.archivedAt} />
 
-      <section className="section" aria-labelledby="q-h">
+      <section className="section" aria-labelledby="q-h" data-testid="quizzes">
         <div className="section-head">
           <h2 id="q-h">Quizzes</h2>
-          {archivedCount > 0 ? (
-            <div className="section-tools">
-              <Toggle checked={showArchivedQuizzes} onChange={setShowArchivedQuizzes} label={`Show ${archivedCount} archived`} />
-            </div>
-          ) : null}
+          <div className="section-tools">
+            {archivedCount > 0 ? <Toggle checked={showArchivedQuizzes} onChange={setShowArchivedQuizzes} label={`Show ${archivedCount} archived`} /> : null}
+            {!m.archivedAt && data.quizzes.length > 0 ? (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPackAsks((n) => n + 1)}>
+                <Icon name="file" size={14} /> Make a study pack
+              </button>
+            ) : null}
+          </div>
         </div>
         {quizzes.length === 0 ? (
           <Empty
@@ -174,7 +178,7 @@ export function ModulePage({ id }: { id: number }) {
 
       <StudySection module={m} onChanged={reload} />
 
-      <StudyPacksSection moduleId={m.id} archived={!!m.archivedAt} />
+      <StudyPacksSection moduleId={m.id} archived={!!m.archivedAt} asked={packAsks} />
 
       <MaterialsSection moduleId={m.id} archived={!!m.archivedAt} />
 

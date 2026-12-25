@@ -300,7 +300,7 @@ Sets are practice runs: they don't count as numbered attempts at any quiz, but e
 
 - **Cram** on a module page: choose 15, 30, 45 or 60 minutes, or no limit. Rounds of about 8 questions, weakest first, show each answer straight away. Questions you miss come back until you get them right. At the end Tally lists what you fixed and what is still weak.
 - **I don't know** (or `?`) scores zero, marks the question as weak and is recorded apart from a wrong answer, so Claude explains the idea from the start instead of guessing what you misread.
-- **Hints** are off until you turn on **Show hints** in Settings, or for one attempt when you start it. They don't change your mark, but a right answer with a hint doesn't move the question towards **Secure**. Every quiz Claude makes through MCP includes them.
+- **Hints** are off until you turn on **Show hints**, on the page where you start a quiz, a cram or a practice set. Tally remembers your choice. They don't change your mark, but a right answer with a hint doesn't move the question towards **Secure**. Every quiz Claude makes through MCP includes them.
 
 ### Topic map and exam countdown
 
@@ -312,7 +312,7 @@ The **topic map** on a module page shows each topic as weak, learning, secure or
 
 ### Study packs
 
-**Make a study pack** on a module page lets you tick the quizzes to cover, or all of them, and choose topics, how many slides, and whether to use each question's latest answer or every answer. On a result, the same button covers just that attempt. Tally works out the scores and times itself and gives Claude only the questions you lost marks on. Claude writes the analysis and one slide per concept (definitions, why your answer was wrong, the right idea, an example), and can write new practice questions, which wait in the module as a draft quiz. Tally lays the pack out as two PDFs, a report and slides, which open in Tally and can be saved.
+**Make a study pack**, beside the quizzes on a module page, lets you tick the quizzes to cover, or all of them, and choose topics, how many slides, and whether to use each question's latest answer or every answer. On a result, the same button covers just that attempt. Tally works out the scores and times itself and gives Claude only the questions you lost marks on. Claude writes the analysis and one slide per concept (definitions, why your answer was wrong, the right idea, an example), and can write new practice questions, which wait in the module as a draft quiz. Tally lays the pack out as two PDFs, a report and slides, which open in Tally and can be saved.
 
 ### Explain with Claude
 
@@ -377,7 +377,7 @@ Tally can connect to Claude Desktop or Claude Code on the same computer, so Clau
 
 It works with free and paid Claude plans, and needs no key in Tally. Claude talks to Tally on your computer only (an MCP server that Claude starts from Tally's own program file); nothing is sent anywhere by Tally itself, though what Claude reads becomes part of your chat with Claude.
 
-**What Claude can do** is up to you, in Settings → Claude:
+**What Claude is allowed to do** is up to you, in Settings → Claude:
 
 | Permission | Default | Lets Claude |
 |---|---|---|

@@ -1,4 +1,8 @@
 /* ----- Cram: choosing the time ----- */
+.cram-hints {
+  margin-bottom: 14px;
+}
+
 .cram-times {
   display: grid;
   grid-template-columns: repeat(5, 1fr);

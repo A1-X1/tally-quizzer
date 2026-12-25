@@ -437,7 +437,7 @@ export function HelpPage({ section }: { section: string | null }) {
                 <strong>I don’t know</strong> (or the <kbd>?</kbd> key) scores zero and marks the question as weak, and Claude explains the idea from the start. Changed your mind? Answer it, or press it again, any time before the answer is shown.
               </li>
               <li>
-                <strong>Hints</strong> are off until you turn on Show hints in Settings, or for one attempt when you start it. A hint doesn’t change your mark, but a right answer with one doesn’t move the question towards Secure. Quizzes Claude makes have a hint for every question.
+                <strong>Hints</strong> are off until you turn on Show hints, on the page where you start a quiz, a cram or a practice set. Tally remembers your choice. A hint doesn’t change your mark, but a right answer with one doesn’t move the question towards Secure. Quizzes Claude makes have a hint for every question.
               </li>
               <li>
                 <strong>Topic map</strong> on a module page shows each topic as weak, learning, secure or not seen. Press one to practise up to 20 of its questions, weakest first. Questions need a topic to appear on it.
@@ -484,7 +484,7 @@ export function HelpPage({ section }: { section: string | null }) {
                 ones you know. Nothing is held back. Three right answers make a question <strong>Secure</strong>; a wrong one takes it back to weak.
               </li>
               <li>
-                <strong>Make a study pack</strong> on a module page: tick the quizzes to cover, or all of them, and Claude writes a report on your
+                <strong>Make a study pack</strong>, beside the quizzes on a module page: tick the quizzes to cover, or all of them, and Claude writes a report on your
                 mistakes and a slide per concept, as PDFs that open in Tally. New practice questions wait in the module as a draft. A result has the same
                 button for that attempt.
               </li>

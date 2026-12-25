@@ -378,7 +378,7 @@ const PERMISSIONS: {
     key: "studyHelp",
     label: "Make study packs, explain mistakes and answer questions",
     description:
-      "Claude can read the questions you got wrong and the material you ask about, and save study packs, explanations, answers and draft quizzes. Pressing one of Tally’s Claude buttons for these turns this on.",
+      "Lets Claude read the questions you got wrong and the material you ask about, and save what it writes. Pressing one of Tally’s Claude buttons for these turns this on.",
   },
 ];
 
@@ -443,10 +443,11 @@ export function ClaudeSettings() {
         ) : null}
       </div>
 
-      <h3 className="settings-sub">What Claude can do</h3>
+      <h3 className="settings-sub">What Claude is allowed to do</h3>
       <p className="small muted">
-        Claude can always see your modules and quizzes. Changes apply to
-        Claude's next request.
+        These are permissions only. To choose quizzes for a study pack, open a
+        module and press Make a study pack. Claude can always see your modules
+        and quizzes. Changes apply to Claude's next request.
       </p>
       <div className="toggle-list">
         {PERMISSIONS.map((p) => (
