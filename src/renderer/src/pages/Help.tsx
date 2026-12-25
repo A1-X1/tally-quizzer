@@ -519,8 +519,9 @@ export function HelpPage({ section }: { section: string | null }) {
                 <h3 className="h-small">Best: connect Tally to Claude</h3>
                 <p className="muted">
                   Connect Claude Desktop or Claude Code once in <a href={href({ name: 'settings' })}>Settings → Claude</a>. It
-                  uses your Claude plan, with no key. Ask Claude to make a quiz from a module’s materials and it arrives in
-                  the module as a draft for you to review. It can draw diagrams for questions and use every question
+                  uses your Claude plan, with no key. Press <strong>Make with Claude</strong> on a module’s page, choose the
+                  number of questions, the materials and anything specific, and the quiz arrives in the module as a draft for you
+                  to review. You can also ask Claude itself. It can draw diagrams for questions and use every question
                   type. On a result, <strong>Mark with Claude</strong> marks written
                   answers against their mark schemes. Claude can also find your weak topics and go through questions you
                   missed.

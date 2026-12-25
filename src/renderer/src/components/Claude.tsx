@@ -1,3 +1,4 @@
+import { MakeQuizForm } from "./MakeQuiz";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AttemptResult,
@@ -511,6 +512,14 @@ export function MakeWithClaude({
 
   if (error) return <ErrorNote>{error}</ErrorNote>;
   if (!status) return null;
+  // With Claude Code the quiz is written from here, with nothing to paste.
+  if (status.codeInstalled) {
+    return (
+      <div className="claude-panel" data-testid="make-with-claude">
+        <MakeQuizForm moduleId={moduleId} />
+      </div>
+    );
+  }
   // Rendered in both states so it stays open when connecting flips the panel to connected.
   const dialog = (
     <ConnectClaudeDialog
@@ -676,6 +685,9 @@ export function MakeWithClaude({
   );
 }
 
+/** Sent when a draft has just been saved, so that a module page on show can list it. */
+export const DRAFT_SAVED = "tally:draft-saved";
+
 /** Drafts from Claude waiting in a module, with review. Re-checks when the window regains focus. */
 export function DraftsBanner({
   moduleId,
@@ -694,7 +706,11 @@ export function DraftsBanner({
   useEffect(() => {
     load();
     window.addEventListener("focus", load);
-    return () => window.removeEventListener("focus", load);
+    window.addEventListener(DRAFT_SAVED, load);
+    return () => {
+      window.removeEventListener("focus", load);
+      window.removeEventListener(DRAFT_SAVED, load);
+    };
   }, [load]);
   if (drafts.length === 0) return null;
   return (
@@ -1056,6 +1072,7 @@ export function ClaudeTask({
   small = false,
   testId,
   startOn,
+  allow = () => api("claude:allowStudyHelp"),
 }: {
   label: string;
   /** Shown while Claude Code works: "Claude is making your study pack…". */
@@ -1076,6 +1093,8 @@ export function ClaudeTask({
   testId?: string;
   /** Start from elsewhere (a dialog's own button): the task starts each time this grows, and has no button of its own. */
   startOn?: number;
+  /** Turns on what Claude Desktop needs. Pressing the button is the go-ahead. */
+  allow?: () => Promise<unknown>;
 }) {
   const [state, setState] = useState<MarkState>("idle");
   const [dialog, setDialog] = useState<"desktop" | "connect" | null>(null);
@@ -1131,7 +1150,7 @@ export function ClaudeTask({
         return;
       }
       if (!status.desktopInstalled) return setDialog("connect");
-      await api("claude:allowStudyHelp");
+      await allow();
       const p = await prompt();
       setText(p);
       await copy(p).catch(() => undefined);

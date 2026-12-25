@@ -9,7 +9,8 @@ import { Icon } from '../components/Icon'
 import { LineChart } from '../components/LineChart'
 import { HBars } from '../components/Charts'
 import { MaterialsSection } from '../components/Materials'
-import { DraftsBanner } from '../components/Claude'
+import { ClaudeButton, DraftsBanner } from '../components/Claude'
+import { MakeQuizDialog } from '../components/MakeQuiz'
 import { ModuleDialog } from '../components/ModuleForm'
 import { RichText } from '../components/RichText'
 import { StudySection } from '../components/Study'
@@ -25,6 +26,7 @@ export function ModulePage({ id }: { id: number }) {
   const [confirm, setConfirm] = useState('')
   const [showArchivedQuizzes, setShowArchivedQuizzes] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [making, setMaking] = useState(false)
   const [packAsks, setPackAsks] = useState(0)
   const toast = useToast()
 
@@ -127,6 +129,11 @@ export function ModulePage({ id }: { id: number }) {
               <button type="button" className="btn btn-secondary btn-sm" onClick={() => setPackAsks((n) => n + 1)}>
                 <Icon name="file" size={14} /> Make a study pack
               </button>
+            ) : null}
+            {!m.archivedAt ? (
+              <ClaudeButton small testId="make-quiz" onClick={() => setMaking(true)}>
+                Make with Claude
+              </ClaudeButton>
             ) : null}
           </div>
         </div>
@@ -288,6 +295,8 @@ export function ModulePage({ id }: { id: number }) {
           <Empty title="No attempts yet." mark="clock" />
         )}
       </section>
+
+      {making ? <MakeQuizDialog moduleId={m.id} moduleName={m.name} onClose={() => setMaking(false)} /> : null}
 
       {editing ? (
         <ModuleDialog

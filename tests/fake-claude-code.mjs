@@ -20,6 +20,7 @@ const flag = (name) => {
 if (!args.includes('-p') || !args.includes('--strict-mcp-config') || flag('--tools') !== '') result(true, `unexpected arguments: ${args.join(' ')}`, 2)
 const allowed = (flag('--allowedTools') ?? '').split(',').sort().join()
 const TASKS = {
+  'mcp__tally__create_quiz_from_csv,mcp__tally__get_quiz_csv_guide,mcp__tally__read_material': './fake-claude/makeQuiz.mjs',
   'mcp__tally__save_marking,mcp__tally__unmarked_answers': './fake-claude/marking.mjs',
   'mcp__tally__save_study_pack,mcp__tally__study_pack_brief': './fake-claude/pack.mjs',
   'mcp__tally__get_mistake,mcp__tally__save_mistake_explanation': './fake-claude/mistake.mjs',

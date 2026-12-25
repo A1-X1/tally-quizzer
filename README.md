@@ -384,11 +384,13 @@ It works with free and paid Claude plans, and needs no key in Tally. Claude talk
 | Always | | List modules and quizzes, read questions, search |
 | Read your attempts and scores | On | See attempts, weak topics and the questions you keep missing |
 | Read study materials | On | Read the text of the files in your modules |
-| Create quizzes and modules | Off | Save quizzes it writes, and make new modules |
+| Create quizzes and modules | Off (turned on when you press **Make with Claude** and then **Write the quiz**) | Save quizzes it writes, and make new modules |
 | Add study materials | Off | Save notes it writes, or files from a chat or Claude project, into a module |
 | Mark written answers | Off (turned on when you press **Mark with Claude**) | Mark written answers that are waiting for marks. Answers that already have marks are never changed |
 
 Quizzes from Claude never go straight into a module. They arrive as **drafts**: the module page shows *Claude made a draft quiz*, and **Review and add** shows the questions and lets you rename it before adding it (or discard it). Drafts are checked with the same rules as an imported CSV.
+
+**Make with Claude.** Press **Make with Claude** beside the quizzes on a module's page (or **New quiz → Make it with Claude**). Choose the number of questions (up to 40), the type, the difficulty, what to cover and the study materials to write from, and add anything specific. With Claude Code installed, Claude writes the quiz in the background, using only the Tally tools that read a material, read the quiz guide and save the draft. Otherwise Tally copies a prompt for Claude Desktop. Pressing the button turns on **Create quizzes and modules**.
 
 **Pictures and every question type.** Claude can write a quiz as Tally CSV, using every question type (single, multi, short answer, matching, written, and and questions that share a passage or code). It draws each picture itself as an SVG diagram, such as a graph, tree, circuit or labelled figure; it doesn't make photos or artwork. Tally checks each drawing is self-contained (no scripts, links or outside files) and stores it with the quiz, and the draft shows the pictures when you review it. Ask for it plainly: *"Make a 10-question quiz from lecture 4, with diagrams where they help."*
 

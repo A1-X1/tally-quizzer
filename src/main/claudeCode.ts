@@ -20,6 +20,9 @@ export const MISTAKE_TOOLS = [`mcp__${SERVER_NAME}__get_mistake`, `mcp__${SERVER
 export const ASK_TOOLS = [`mcp__${SERVER_NAME}__get_passage`, `mcp__${SERVER_NAME}__save_passage_answer`]
 export const PASSAGE_QUIZ_TOOLS = [`mcp__${SERVER_NAME}__passage_quiz_guide`, `mcp__${SERVER_NAME}__save_passage_quiz`]
 
+/** A whole quiz: read the chosen materials and the quiz guide, save the draft. */
+export const MAKE_QUIZ_TOOLS = ['read_material', 'get_quiz_csv_guide', 'create_quiz_from_csv'].map((t) => `mcp__${SERVER_NAME}__${t}`)
+
 export const MARKING_TOOLS = [`mcp__${SERVER_NAME}__unmarked_answers`, `mcp__${SERVER_NAME}__save_marking`]
 
 const exeNames = (platform: NodeJS.Platform): string[] => (platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude'])

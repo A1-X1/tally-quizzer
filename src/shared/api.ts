@@ -7,6 +7,7 @@ import type {
   DocMark,
   DocSelection,
   MarkColour,
+  MakeQuizRequest,
   PassageQuizRequest,
   ViewerTarget,
   ViewerDocument,
@@ -214,6 +215,10 @@ export interface IpcContract {
   'passages:quiz': [PassageQuizRequest, QuizDraftRow]
   /** Also what the dialog shows before starting: `title` ("Lecture 3, page 12") and whether text was `cut`. */
   'passages:quizPrompt': [PassageQuizRequest, { prompt: string; title: string; material: string; cut: boolean }]
+  /** Have Claude Code write a quiz and save it as a draft. */
+  'quizzes:make': [MakeQuizRequest, QuizDraftRow]
+  /** The same request as a prompt for Claude Desktop. */
+  'quizzes:makePrompt': [MakeQuizRequest, { prompt: string }]
   'mistakes:prompt': [{ attemptId: number; questionId: number; similar: boolean }, { prompt: string }]
   'mistakes:explain': [{ attemptId: number; questionId: number; similar: boolean }, AttemptResult]
   'drafts:list': [{ moduleId: number | null }, QuizDraftRow[]]
@@ -374,6 +379,8 @@ export const CHANNELS = [
   'passages:askPrompt',
   'passages:quiz',
   'passages:quizPrompt',
+  'quizzes:make',
+  'quizzes:makePrompt',
   'mistakes:prompt',
   'mistakes:explain',
   'drafts:list',

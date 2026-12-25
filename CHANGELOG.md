@@ -4,6 +4,8 @@ Each version's section becomes its release notes, which Tally shows under **What
 
 ## 1.10.1
 
+**Make with Claude.** A new button beside the quizzes on every module page. Choose how many questions, the type, the difficulty, what to cover and which study materials to use, and add anything specific. Claude writes the quiz and it waits in the module as a draft, with tables, graphs and diagrams where they help. With Claude Code installed there's nothing to paste. It's in **New quiz** too.
+
 - **Show hints** has moved out of Settings to where you start: a quiz's page, **Cram** and practice sets. Tally remembers your last choice. A quiz without hints now says so.
 - **Make a study pack** is now beside the Quizzes heading on a module page too. Press it to choose which quizzes to cover.
 - Settings now makes clear that Claude's switches are permissions.

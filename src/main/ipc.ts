@@ -72,6 +72,7 @@ import { registerTopicsIpc } from './ipc/topics'
 import { registerExamsIpc } from './ipc/exams'
 import { registerMarksIpc } from './ipc/marks'
 import { registerPassagesIpc } from './ipc/passages'
+import { registerMakeQuizIpc } from './ipc/makeQuiz'
 import { cancelClaudeRun, runClaudeTask } from './claudeRun'
 
 /** Whether an attempt asked for AI marking and a key is available to do it. */
@@ -830,6 +831,7 @@ export function registerIpc(): void {
   registerExamsIpc()
   registerMarksIpc()
   registerPassagesIpc()
+  registerMakeQuizIpc()
 
   handle('drafts:list', z.object({ moduleId: id.nullable() }).strict(), (req) => drafts.listDrafts(requireDb().db, req.moduleId))
   handle('drafts:preview', z.object({ id }).strict(), (req) => {

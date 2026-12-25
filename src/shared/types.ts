@@ -1370,6 +1370,19 @@ export interface DocMark extends DocSelection {
   updatedAt: string
 }
 
+/** A quiz for Claude to write, as chosen in the Make with Claude form. */
+export interface MakeQuizRequest {
+  moduleId: number
+  count: number
+  format: GenerateFormat
+  difficulty: Difficulty
+  /** What it should cover. May be empty when there are materials. */
+  topic: string
+  /** Anything else the student asked for. */
+  instructions: string
+  materialIds: number[]
+}
+
 /** Passages to write questions from. */
 export interface PassageQuizRequest {
   materialId: number
