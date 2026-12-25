@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { MAX_MAKE_MATERIALS } from '../../shared/makeQuizPrompt'
 import type { MakeQuizRequest, QuizDraftRow } from '../../shared/types'
 import { MAKE_QUIZ_TOOLS } from '../claudeCode'
 import { runClaudeTask } from '../claudeRun'
@@ -18,7 +19,7 @@ const request: z.ZodType<MakeQuizRequest> = z
     difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']),
     topic: z.string().max(2000),
     instructions: z.string().max(2000),
-    materialIds: z.array(z.number().int().positive()).max(30)
+    materialIds: z.array(z.number().int().positive()).max(MAX_MAKE_MATERIALS)
   })
   .strict()
 

@@ -20,7 +20,11 @@
 .make-quiz-pick {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 4px;
+}
+
+.make-quiz-pick > .field-label {
+  margin-right: auto;
 }
 
 .make-quiz-ready strong {
@@ -34,4 +38,18 @@
 
 .make-quiz .gen-option > .field-label {
   line-height: 20px;
+}
+
+/* The form is tall, so while Claude works the way out stays on the same line. */
+.dialog:has(.make-quiz) .page-quiz-foot:has(> .claude-marking) {
+  flex-direction: row-reverse;
+  align-items: center;
+}
+
+.dialog:has(.make-quiz) .page-quiz-foot > .claude-marking {
+  flex: 1;
+}
+
+.dialog:has(.make-quiz) .page-quiz-foot:has(> .claude-marking) > .btn {
+  align-self: center;
 }

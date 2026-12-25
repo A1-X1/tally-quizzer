@@ -5,6 +5,8 @@ import type { Difficulty, GenerateFormat } from './types'
 export const MIN_MAKE_COUNT = 1
 export const MAX_MAKE_COUNT = 40
 export const DEFAULT_MAKE_COUNT = 10
+/** Study materials one quiz can be written from. */
+export const MAX_MAKE_MATERIALS = 30
 
 export function clampMakeCount(n: number): number {
   return Number.isFinite(n) ? Math.min(MAX_MAKE_COUNT, Math.max(MIN_MAKE_COUNT, Math.round(n))) : DEFAULT_MAKE_COUNT

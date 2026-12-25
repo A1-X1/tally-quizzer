@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
-import { clampMakeCount, DEFAULT_MAKE_COUNT, MAX_MAKE_COUNT, MIN_MAKE_COUNT } from '../../../shared/makeQuizPrompt'
+import { clampMakeCount, DEFAULT_MAKE_COUNT, MAX_MAKE_COUNT, MAX_MAKE_MATERIALS, MIN_MAKE_COUNT } from '../../../shared/makeQuizPrompt'
 import type { Difficulty, GenerateFormat, MakeQuizRequest, QuizDraftRow } from '../../../shared/types'
 import { api, errorMessage } from '../api'
 import { plural } from '../lib/format'
@@ -74,6 +74,7 @@ function useMakeQuiz(moduleId: number): { fields: ReactNode; action: ReactNode; 
     materialIds: [...chosen]
   }
   const working = busy || other
+  const all = (materials ?? []).slice(0, MAX_MAKE_MATERIALS).map((m) => m.id)
 
   const run = async (): Promise<void> => {
     setProblem(null)
@@ -137,15 +138,18 @@ function useMakeQuiz(moduleId: number): { fields: ReactNode; action: ReactNode; 
             <span className="field-label" id="make-materials">
               Write it from
             </span>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setChosen(chosen.size ? new Set() : new Set(materials.slice(0, 30).map((m) => m.id)))}>
-              {chosen.size ? 'Select none' : 'Select all'}
+            <button type="button" className="btn btn-ghost btn-sm" disabled={chosen.size >= all.length} onClick={() => setChosen(new Set(all))}>
+              Select all
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={chosen.size === 0} onClick={() => setChosen(new Set())}>
+              Select none
             </button>
           </div>
           <ul className="material-pick-list" aria-labelledby="make-materials">
             {materials.map((m) => (
               <li key={m.id}>
                 <label className="material-pick">
-                  <input type="checkbox" checked={chosen.has(m.id)} disabled={!chosen.has(m.id) && chosen.size >= 30} onChange={() => toggle(m.id)} />
+                  <input type="checkbox" checked={chosen.has(m.id)} disabled={!chosen.has(m.id) && chosen.size >= MAX_MAKE_MATERIALS} onChange={() => toggle(m.id)} />
                   <span className="material-pick-name">
                     <span>{m.label}</span>
                   </span>
@@ -154,6 +158,7 @@ function useMakeQuiz(moduleId: number): { fields: ReactNode; action: ReactNode; 
               </li>
             ))}
           </ul>
+          {materials.length > MAX_MAKE_MATERIALS ? <p className="field-hint">One quiz can use up to {MAX_MAKE_MATERIALS} materials, so Select all ticks the first {MAX_MAKE_MATERIALS}.</p> : null}
           <p className="field-hint">{chosen.size ? 'Every question comes from what you ticked and names its page.' : 'With nothing ticked, Claude uses what it knows about the topic.'}</p>
         </div>
       ) : null}
