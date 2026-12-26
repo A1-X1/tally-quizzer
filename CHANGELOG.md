@@ -2,6 +2,10 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.10.4
+
+Fixed: quitting Tally while Claude was working left Claude to finish in the background, using your limit. Quitting now stops it.
+
 ## 1.10.3
 
 **A Drafts section on each module.** Quizzes from Claude, such as the practice questions from a study pack, now wait under **Drafts** below your quizzes, until you add or discard them. It folds away, and opens by itself when something new arrives.

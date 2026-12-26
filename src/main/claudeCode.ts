@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from 'node:child_process'
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -128,7 +128,9 @@ function stopProcess(child: ChildProcess): void {
     return
   }
   const taskkill = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'taskkill.exe')
-  spawn(taskkill, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => child.kill())
+  // Waited for, because Tally may be quitting and would take an unfinished taskkill with it.
+  const { error, status } = spawnSync(taskkill, ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore', timeout: 5000 })
+  if (error || status !== 0) child.kill()
 }
 
 const winQuote = (a: string): string => `"${a.replace(/"/g, '""')}"`

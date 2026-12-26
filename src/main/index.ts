@@ -1,5 +1,6 @@
 import { app, BrowserWindow, nativeTheme } from 'electron'
 import path from 'node:path'
+import { cancelClaudeRun } from './claudeRun'
 import { afterOpen, closeDb, getTheme, tryOpenConfigured } from './context'
 import { registerIpc } from './ipc'
 import { sync } from './sync/service'
@@ -69,6 +70,8 @@ if (!app.requestSingleInstanceLock()) {
   })
 
   app.on('will-quit', () => {
+    // Claude would otherwise carry on by itself, using the student's limit for an answer nobody sees.
+    cancelClaudeRun()
     closeDb()
   })
 }
