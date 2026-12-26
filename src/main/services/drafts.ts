@@ -1,14 +1,15 @@
 import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
 import { validateQuizCsv } from '../csv/validate'
-import type { GenerateFormat, ImportResult, QuizAssets, QuizDraftRow } from '../../shared/types'
+import type { GenerateFormat, GenerationRecord, ImportResult, OwnDraftRequest, QuizAssets, QuizDraftRow, QuizSettings } from '../../shared/types'
 import { getModule } from './modules'
-import { commitImport } from './quizzes'
+import { commitImport, previewImport } from './quizzes'
 import { readModuleSettings } from './quizSettings'
 import { UserError } from './rows'
 
 /**
- * Quizzes written outside the app (by Claude, through the MCP server) are kept as drafts.
+ * Quizzes written outside the app (by Claude, through the MCP server) are kept as drafts, and so
+ * are the student's own when they choose to add them later.
  * A draft is stored as Tally CSV, already validated, and becomes a real quiz only when the
  * student adds it, which goes through the normal import path.
  */
@@ -25,6 +26,13 @@ interface RawDraft {
   created_at: string
   /** Images by path, as data: URLs. */
   assets_json: string
+  /** What the student chose with their own draft (OwnDraft). Older versions kept a preset's name here. */
+  preset: string | null
+}
+
+interface OwnDraft {
+  settings: Partial<QuizSettings> | null
+  generation: GenerationRecord | null
 }
 
 export const MAX_DRAFTS_PER_MODULE = 20
@@ -45,6 +53,17 @@ function assetsOf(json: string): QuizAssets {
     return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === 'string'))
   } catch {
     return {}
+  }
+}
+
+/** The student's choices, or null for a draft Claude sent. */
+function ownDraft(r: RawDraft): OwnDraft | null {
+  if (!r.preset?.startsWith('{')) return null
+  try {
+    const v = JSON.parse(r.preset) as Partial<OwnDraft>
+    return { settings: v.settings ?? null, generation: v.generation ?? null }
+  } catch {
+    return null
   }
 }
 
@@ -80,6 +99,7 @@ function mapDraft(db: DB, r: RawDraft): QuizDraftRow {
     imageCount: v.imagePaths.filter((p) => p in assets).length,
     topics: [...new Set(v.questions.map((q) => q.topic).filter((t): t is string => !!t))],
     source: r.source,
+    mine: ownDraft(r) !== null,
     note: r.note,
     materials: labels,
     createdAt: r.created_at,
@@ -164,6 +184,45 @@ export function listDrafts(db: DB, moduleId: number | null): QuizDraftRow[] {
   ).map((r) => mapDraft(db, r))
 }
 
+/** Save a quiz from New quiz as a draft, with everything chosen for it, to add later. */
+export function saveOwnDraft(db: DB, req: OwnDraftRequest): QuizDraftRow {
+  const title = cleanTitle(req.title)
+  const dup = previewImport(db, req.moduleId, `${title}.csv`, req.text, req.assets).duplicateOf
+  if (dup) throw new UserError(`This exact quiz is already in this module as “${dup.title}”.`, 'DUPLICATE')
+  const own: OwnDraft = { settings: req.settings ?? null, generation: req.generation ?? null }
+  return db.transaction((): QuizDraftRow => {
+    const d = createDraft(db, {
+      moduleId: req.moduleId,
+      title,
+      csv: req.text,
+      source: 'You',
+      materialIds: own.generation?.materialIds ?? [],
+      note: null,
+      assets: req.assets
+    })
+    const { assets_json: assets } = rawDraft(db, d.id)
+    const same = db
+      .prepare('SELECT title FROM quiz_drafts WHERE module_id = ? AND csv_text = ? AND assets_json = ? AND id <> ?')
+      .pluck()
+      .get(req.moduleId, req.text, assets, d.id) as string | undefined
+    if (same !== undefined) throw new UserError(`This exact quiz is already in Drafts as “${same}”.`, 'DUPLICATE')
+    db.prepare('UPDATE quiz_drafts SET preset = ? WHERE id = ?').run(JSON.stringify(own), d.id)
+    return getDraft(db, d.id)
+  })()
+}
+
+function cleanTitle(title: string): string {
+  const t = title.trim().replace(/\s+/g, ' ').slice(0, 200)
+  if (!t) throw new UserError('Give the quiz a title.')
+  return t
+}
+
+export function renameDraft(db: DB, id: number, title: string): QuizDraftRow {
+  rawDraft(db, id)
+  db.prepare('UPDATE quiz_drafts SET title = ? WHERE id = ?').run(cleanTitle(title), id)
+  return getDraft(db, id)
+}
+
 export function discardDraft(db: DB, id: number): void {
   rawDraft(db, id)
   db.prepare('DELETE FROM quiz_drafts WHERE id = ?').run(id)
@@ -179,6 +238,9 @@ function formatOf(d: QuizDraftRow): GenerateFormat {
 export function approveDraft(db: DB, id: number, title: string): ImportResult {
   const r = rawDraft(db, id)
   const d = mapDraft(db, r)
+  const own = ownDraft(r)
+  // From the draft's own column, which sync keeps pointing at the right materials.
+  const ids = materialIds(r.material_ids_json)
   const tx = db.transaction((): ImportResult => {
     const res = commitImport(db, {
       moduleId: r.module_id,
@@ -188,7 +250,8 @@ export function approveDraft(db: DB, id: number, title: string): ImportResult {
       title: title.trim() || r.title,
       mode: 'new',
       targetQuizId: null,
-      generation: {
+      settings: own?.settings ?? undefined,
+      generation: own ? own.generation && { ...own.generation, materialIds: ids } : {
         topic: r.title,
         count: r.question_count,
         difficulty: 'mixed',
@@ -196,7 +259,7 @@ export function approveDraft(db: DB, id: number, title: string): ImportResult {
         instructions: r.note,
         model: r.source,
         extended: false,
-        materialIds: materialIds(r.material_ids_json),
+        materialIds: ids,
         oneOffNames: []
       }
     })

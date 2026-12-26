@@ -15,7 +15,7 @@ export function ClaudeTaskSettings() {
       <h3 className="settings-sub">Models and instructions</h3>
       <p className="small muted">
         Choose the model for each thing Claude does in Tally, and add your own instructions to its system prompt. Bigger models such as Opus use
-        your Claude limit faster. Models apply when Tally runs Claude Code; in Claude Desktop you choose the model there. Instructions apply to
+        your Claude limit faster. The “latest” choices follow new models as Claude Code gets them. Models apply when Tally runs Claude Code; in Claude Desktop you choose the model there. Instructions apply to
         both, and to an AI key.
       </p>
       {error ? <ErrorNote>{error}</ErrorNote> : null}

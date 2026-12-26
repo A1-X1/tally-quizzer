@@ -1,0 +1,103 @@
+/* The menu beside each item of a matching question. */
+.match-picker {
+  position: relative;
+  min-width: 0;
+}
+
+.match-picker-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  font-size: 14.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.match-picker-button:hover:not(:disabled) {
+  border-color: var(--ink-4);
+}
+
+.match-picker-button:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.match-picker-button:disabled {
+  cursor: default;
+}
+
+.match-picker-button > svg,
+.match-picker-list li > svg {
+  flex: none;
+  color: var(--ink-2);
+}
+
+/* A long choice is cut short here. It shows in full in the menu and the list above. */
+.match-picker-value {
+  flex: 1;
+  min-width: 0;
+  max-height: 3.4em;
+  overflow: hidden;
+}
+
+.match-picker-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.match-picker-choice > :last-child {
+  min-width: 0;
+}
+
+.match-picker-choice p {
+  margin: 0;
+}
+
+.match-picker-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  right: 0;
+  left: 0;
+  max-height: min(340px, 60vh);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--rule-2);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.22);
+  font-size: 14.5px;
+  list-style: none;
+}
+
+.match-picker-list.is-up {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.match-picker-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.match-picker-list li.is-active {
+  background: var(--accent-soft);
+}

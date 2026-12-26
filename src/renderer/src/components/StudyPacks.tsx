@@ -64,7 +64,7 @@ function usePackTask(onChanged: () => void): {
     if (!pack) return
     const had = before.current?.drafts
     const waiting = had ? (await drafts(pack.moduleId).catch(() => [])).some((id) => !had.has(id)) : false
-    const practice = waiting ? ' Practice questions are waiting in the module as a draft quiz.' : ''
+    const practice = waiting ? ' Practice questions are waiting in the module’s Drafts.' : ''
     toast(`${mounted.current ? 'Your study pack is ready.' : `Your study pack “${pack.title}” is ready, under Study packs in its module.`}${practice}`, 'good')
     if (mounted.current) go({ name: 'view', target: { kind: 'pack', id: pack.id, part: 'report' }, page: null, find: null })
   }
@@ -455,7 +455,7 @@ function PackDialog({ moduleId, attemptId, onClose, onMake }: { moduleId: number
           checked={practice}
           onChange={setPractice}
           label="Also write practice questions"
-          description="New questions on the same ideas, saved as a draft quiz for you to look over."
+          description="New questions on the same ideas, saved to the module’s Drafts for you to add, or not."
         />
       </div>
     </Dialog>

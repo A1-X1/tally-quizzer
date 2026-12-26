@@ -489,7 +489,7 @@ export function HelpPage({ section }: { section: string | null }) {
               </li>
               <li>
                 <strong>Make a study pack</strong>, beside the quizzes on a module page: tick the quizzes to cover, or all of them, and Claude writes a report on your
-                mistakes and a slide per concept, as PDFs that open in Tally. New practice questions wait in the module as a draft. A result has the same
+                mistakes and a slide per concept, as PDFs that open in Tally. New practice questions wait in the module’s Drafts. A result has the same
                 button for that attempt.
               </li>
               <li>

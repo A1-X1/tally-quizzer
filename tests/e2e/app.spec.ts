@@ -657,7 +657,10 @@ test.describe('packaged app', () => {
     await shot('04-proof')
     await next()
     // 5: matching, one dropdown per item.
-    for (let i = 1; i <= 4; i++) await r.page.getByTestId(`match-${i}`).selectOption({ index: i })
+    for (let i = 1; i <= 4; i++) {
+      await r.page.getByTestId(`match-${i}`).click()
+      await r.page.getByRole('option').nth(i).click()
+    }
     await expect(r.page.locator('.take-save')).toHaveText('Saved')
     await shot('05-match')
     await next()
@@ -1342,17 +1345,17 @@ test.describe('packaged app', () => {
     await nav(r.page, 'Modules').click()
     await r.page.locator('#main').getByRole('link', { name: 'Cell Biology' }).click()
     const drafts = r.page.getByTestId('drafts')
-    await expect(drafts).toContainText('made a draft quiz: Membranes')
+    await expect(drafts).toContainText('Membranes')
     await expect(drafts).toContainText('3 questions')
     if (process.env.TALLY_SCREENSHOTS) await r.page.screenshot({ path: path.resolve(__dirname, '../../screenshots/claude-draft-banner.png') })
-    await drafts.getByRole('region', { name: /Membranes/ }).getByTestId('draft-review').click()
+    await drafts.getByTestId('draft-row').filter({ hasText: 'Membranes' }).getByTestId('draft-review').click()
     await expect(r.page.getByText('Explain why the bilayer is selectively permeable.')).toBeVisible()
     if (process.env.TALLY_SCREENSHOTS) await r.page.screenshot({ path: path.resolve(__dirname, '../../screenshots/claude-draft-review.png') })
     await r.page.getByTestId('draft-add').click()
     await expect(r.page.getByRole('link', { name: 'Membranes' })).toBeVisible()
 
     // The draft with a picture shows it when reviewed, and the quiz keeps it.
-    await expect(drafts).toContainText('made a draft quiz: Cell diagram')
+    await expect(drafts).toContainText('Cell diagram')
     await expect(drafts).toContainText('1 picture')
     await drafts.getByTestId('draft-review').click()
     const dialog = r.page.getByRole('dialog')

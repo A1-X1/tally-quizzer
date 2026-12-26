@@ -370,6 +370,9 @@ export interface ImportRequest {
   generation?: GenerationRecord | null
 }
 
+/** A quiz from New quiz, saved to Drafts instead of being added. */
+export type OwnDraftRequest = Pick<ImportRequest, 'moduleId' | 'text' | 'assets' | 'title' | 'settings' | 'generation'>
+
 export interface GenerationRecord {
   topic: string
   count: number
@@ -994,6 +997,8 @@ export interface QuizDraftRow {
   topics: string[]
   /** Who wrote it, e.g. "Claude". */
   source: string
+  /** Saved from New quiz by the student, rather than sent by Claude. */
+  mine: boolean
   note: string | null
   /** Labels of the module materials it was written from. */
   materials: string[]

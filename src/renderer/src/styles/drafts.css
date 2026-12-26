@@ -1,0 +1,101 @@
+/* Drafts: quizzes waiting in a module until they are added. */
+.drafts-head {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: -0.015em;
+}
+
+.drafts-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  border-radius: var(--radius-s, 6px);
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.drafts-toggle svg {
+  color: var(--ink-2);
+  transform: rotate(-90deg);
+  transition: transform 0.15s;
+}
+
+.drafts-toggle.is-open svg {
+  transform: none;
+}
+
+.drafts-count {
+  color: var(--ink-3);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.drafts-note {
+  margin: 6px 0 8px;
+}
+
+.drafts-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.draft-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 14px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.draft-row:last-child {
+  padding-bottom: 0;
+}
+
+.draft-text {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.draft-text p {
+  margin: 2px 0 0;
+}
+
+.draft-text .draft-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 640;
+  overflow-wrap: anywhere;
+}
+
+.draft-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.draft-review {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.draft-sample {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drafts-toggle svg {
+    transition: none;
+  }
+}

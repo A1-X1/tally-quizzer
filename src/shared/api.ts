@@ -28,6 +28,7 @@ import type {
   ClaudeTaskKind,
   ClaudeTaskSettings,
   McpPermissions,
+  OwnDraftRequest,
   QuizDraftRow,
   AiStatus,
   MaterialRow,
@@ -236,6 +237,8 @@ export interface IpcContract {
   'drafts:preview': [{ id: number }, { draft: QuizDraftRow; preview: ImportPreview }]
   'drafts:approve': [{ id: number; title: string }, ImportResult]
   'drafts:discard': [{ id: number }, void]
+  'drafts:save': [OwnDraftRequest, QuizDraftRow]
+  'drafts:rename': [{ id: number; title: string }, QuizDraftRow]
 
   'sync:status': [void, SyncStatus]
   'sync:now': [void, SyncStatus]
@@ -404,6 +407,8 @@ export const CHANNELS = [
   'drafts:preview',
   'drafts:approve',
   'drafts:discard',
+  'drafts:save',
+  'drafts:rename',
   'sync:status',
   'sync:now',
   'sync:resolve',

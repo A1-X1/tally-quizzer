@@ -32,6 +32,7 @@ describe('a model and instructions for each Claude task', () => {
 
   it('takes only model names that are safe on a command line', () => {
     for (const m of CLAUDE_MODELS) expect(isModelName(m.id)).toBe(true)
+    expect(CLAUDE_MODELS.map((m) => m.id)).toEqual(expect.arrayContaining(['opus', 'sonnet', 'haiku']))
     expect(isModelName('opus')).toBe(true)
     for (const bad of ['--help', 'a b', 'x"&calc', '%PATH%', '', 'x'.repeat(101)]) expect(isModelName(bad)).toBe(false)
     const { db } = freshDb()

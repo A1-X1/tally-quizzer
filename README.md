@@ -394,7 +394,7 @@ It works with free and paid Claude plans, and needs no key in Tally. Claude talk
 | Add study materials | Off | Save notes it writes, or files from a chat or Claude project, into a module |
 | Mark written answers | Off (turned on when you press **Mark with Claude**) | Mark written answers that are waiting for marks. Answers that already have marks are never changed |
 
-Quizzes from Claude never go straight into a module. They arrive as **drafts**: the module page shows *Claude made a draft quiz*, and **Review and add** shows the questions and lets you rename it before adding it (or discard it). Drafts are checked with the same rules as an imported CSV.
+Quizzes from Claude never go straight into a module. They arrive under **Drafts**, below the module's quizzes. **Review and add** shows the questions and lets you rename it, then add it or keep it as a draft. **Discard** removes it. The section folds away, and opens by itself when a new draft arrives. For a quiz of your own, press **Save as draft** on **New quiz** to add it later. Drafts are checked with the same rules as an imported CSV.
 
 **Make with Claude.** Press **Make with Claude** beside the quizzes on a module's page (or **New quiz → Make it with Claude**). Choose the number of questions (up to 40), the type, the difficulty, what to cover and the study materials to write from, and add anything specific. With Claude Code installed, Claude writes the quiz in the background, using only the Tally tools that read a material, read the quiz guide and save the draft. Otherwise Tally copies a prompt for Claude Desktop. Pressing the button turns on **Create quizzes and modules**.
 

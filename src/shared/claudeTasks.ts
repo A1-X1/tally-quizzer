@@ -10,6 +10,10 @@ export const CLAUDE_TASKS: { kind: ClaudeTaskKind; label: string; where: string;
 ]
 
 export const CLAUDE_MODELS: { id: string; label: string }[] = [
+  // Claude Code picks the newest it knows for these three.
+  { id: 'opus', label: 'Latest Opus' },
+  { id: 'sonnet', label: 'Latest Sonnet' },
+  { id: 'haiku', label: 'Latest Haiku' },
   { id: 'claude-opus-5-6', label: 'Opus 5.6' },
   { id: 'claude-sonnet-5-6', label: 'Sonnet 5.6' },
   { id: 'claude-haiku-5-5', label: 'Haiku 5.5' },

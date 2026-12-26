@@ -3,20 +3,16 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type {
   AttemptResult,
   ClaudeStatus,
-  ImportPreview,
   MaterialRow,
   McpPermissions,
-  QuizDraftRow,
 } from "../../../shared/types";
 import { api, errorMessage } from "../api";
-import { fmtRelative, plural } from "../lib/format";
+import { fmtRelativeInline } from "../lib/format";
 import { ClaudeLogo } from "./Brand";
 import { Icon } from "./Icon";
 import { trackClaude } from "../lib/claudeActivity";
 import { ClaudeElapsed } from "./ClaudeProgress";
 import { ClaudeTaskSettings } from "./ClaudeTaskSettings";
-import { QuestionPreview } from "./QuestionView";
-import { QuizAssetsProvider } from "./RichText";
 import { Dialog, ErrorNote, Toggle, useToast } from "./ui";
 
 /** Claude connection status, optionally re-checked every few seconds (while waiting for a connection). */
@@ -43,12 +39,6 @@ export function useClaudeStatus(poll = false): {
     return () => clearInterval(t);
   }, [reload, poll]);
   return { status, error, reload, set: setStatus };
-}
-
-/** fmtRelative for use mid-sentence: "today", "yesterday", "3 days ago", "4 Dec". */
-const inSentence = (iso: string): string => {
-  const r = fmtRelative(iso)
-  return r === 'Today' || r === 'Yesterday' ? r.toLowerCase() : r
 }
 
 export const isConnected = (s: ClaudeStatus | null): boolean =>
@@ -412,7 +402,7 @@ export function ClaudeSettings() {
         >
           <span className="status-dot" aria-hidden="true" />
           {status.lastSeen
-            ? `Claude last used Tally: ${inSentence(status.lastSeen)}`
+            ? `Claude last used Tally: ${fmtRelativeInline(status.lastSeen)}`
             : status.desktopInstalled
               ? "Added to Claude Desktop, not used yet"
               : "Not connected"}
@@ -681,220 +671,11 @@ export function MakeWithClaude({
           ) : null}
         </div>
         <p className="small muted">
-          The quiz appears in {moduleName} as a draft for you to check.
+          The quiz appears in {moduleName}, under Drafts, for you to check.
         </p>
       </div>
       {dialog}
     </>
-  );
-}
-
-/** Sent when a draft has just been saved, so that a module page on show can list it. */
-export const DRAFT_SAVED = "tally:draft-saved";
-
-/** Drafts from Claude waiting in a module, with review. Re-checks when the window regains focus. */
-export function DraftsBanner({
-  moduleId,
-  onAdded,
-}: {
-  moduleId: number;
-  onAdded: () => void;
-}) {
-  const [drafts, setDrafts] = useState<QuizDraftRow[]>([]);
-  const [reviewing, setReviewing] = useState<number | null>(null);
-  const load = useCallback(() => {
-    api("drafts:list", { moduleId })
-      .then(setDrafts)
-      .catch(() => setDrafts([]));
-  }, [moduleId]);
-  useEffect(() => {
-    load();
-    window.addEventListener("focus", load);
-    window.addEventListener(DRAFT_SAVED, load);
-    return () => {
-      window.removeEventListener("focus", load);
-      window.removeEventListener(DRAFT_SAVED, load);
-    };
-  }, [load]);
-  if (drafts.length === 0) return null;
-  return (
-    <div className="drafts" data-testid="drafts">
-      {drafts.map((d) => (
-        <section
-          key={d.id}
-          className="draft-banner"
-          aria-labelledby={`draft-${d.id}`}
-        >
-          <ClaudeLogo size={22} />
-          <div className="draft-text">
-            <h2 id={`draft-${d.id}`} className="draft-title">
-              {d.source} made a draft quiz: {d.title}
-            </h2>
-            <p className="small muted">
-              {plural(d.questionCount, "question")}
-              {d.writtenCount ? `, ${d.writtenCount} written` : ""}
-              {d.imageCount ? `, ${plural(d.imageCount, "picture")}` : ""}
-              {d.materials.length ? `, from ${d.materials.join(", ")}` : ""}.
-              Added {inSentence(d.createdAt)}.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            onClick={() => setReviewing(d.id)}
-            data-testid="draft-review"
-          >
-            Review and add
-          </button>
-        </section>
-      ))}
-      <DraftReviewDialog
-        id={reviewing}
-        onClose={() => setReviewing(null)}
-        onDone={(added) => {
-          setReviewing(null);
-          load();
-          if (added) onAdded();
-        }}
-      />
-    </div>
-  );
-}
-
-function DraftReviewDialog({
-  id,
-  onClose,
-  onDone,
-}: {
-  id: number | null;
-  onClose: () => void;
-  onDone: (added: boolean) => void;
-}) {
-  const [data, setData] = useState<{
-    draft: QuizDraftRow;
-    preview: ImportPreview;
-  } | null>(null);
-  const [title, setTitle] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const toast = useToast();
-  useEffect(() => {
-    setData(null);
-    setError(null);
-    if (id === null) return;
-    api("drafts:preview", { id })
-      .then((d) => {
-        setData(d);
-        setTitle(d.draft.title);
-      })
-      .catch((e: unknown) => setError(errorMessage(e)));
-  }, [id]);
-
-  const act = async (
-    fn: () => Promise<unknown>,
-    message: string,
-    added: boolean,
-  ): Promise<void> => {
-    setBusy(true);
-    try {
-      await fn();
-      toast(message, "good");
-      onDone(added);
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const d = data?.draft;
-  const p = data?.preview;
-  return (
-    <Dialog
-      open={id !== null}
-      onClose={onClose}
-      wide
-      title="Review the draft from Claude"
-      footer={
-        <>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={busy || id === null}
-            onClick={() =>
-              id !== null &&
-              void act(
-                () => api("drafts:discard", { id }),
-                "Draft discarded.",
-                false,
-              )
-            }
-          >
-            Discard
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={busy || !p?.ok || !title.trim()}
-            data-testid="draft-add"
-            onClick={() =>
-              id !== null &&
-              void act(
-                () => api("drafts:approve", { id, title: title.trim() }),
-                "Quiz added.",
-                true,
-              )
-            }
-          >
-            Add to module
-          </button>
-        </>
-      }
-    >
-      {error ? <ErrorNote>{error}</ErrorNote> : null}
-      {d && p ? (
-        <div className="draft-review">
-          <label className="field">
-            <span className="field-label">Title</span>
-            <input
-              className="input"
-              value={title}
-              maxLength={200}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-          </label>
-          <p className="small muted">
-            {plural(p.questionCount, "question")}:{" "}
-            {[
-              `${p.singleCount} choose one`,
-              `${p.multiCount} select all`,
-              p.shortCount ? `${p.shortCount} short answer` : "",
-              p.matchCount ? `${p.matchCount} match` : "",
-              `${p.writtenCount} written`,
-            ]
-              .filter(Boolean)
-              .join(", ")}
-            .{d.imageCount ? ` ${plural(d.imageCount, "picture")} drawn by ${d.source}.` : ""}
-            {p.topics.length ? ` Topics: ${p.topics.join(", ")}.` : ""}
-            {d.note ? ` Claude's note: ${d.note}` : ""}
-          </p>
-          {!p.ok ? (
-            <ErrorNote>
-              This draft no longer passes Tally's checks, so it can't be added.
-              Discard it and ask Claude again.
-            </ErrorNote>
-          ) : null}
-          <h3 className="settings-sub">A few of the questions</h3>
-          <div className="draft-sample">
-            <QuizAssetsProvider assets={p.assets}>
-              {p.sample.map((q) => (
-                <QuestionPreview key={q.row} q={q} />
-              ))}
-            </QuizAssetsProvider>
-          </div>
-        </div>
-      ) : null}
-    </Dialog>
   );
 }
 

@@ -143,6 +143,27 @@ export function UploadPage({
     }
   }
 
+  const saveDraft = async (): Promise<void> => {
+    if (!preview || !file || !moduleId) return
+    setBusy(true)
+    setError(null)
+    try {
+      const d = await api('drafts:save', {
+        moduleId,
+        text: file.text,
+        assets: file.assets,
+        title,
+        settings: { ...(preview.fileSettings ?? {}), ...importSettings },
+        generation: aiInfo && file.filename === aiInfo.filename && file.text === aiInfo.csv ? aiInfo.generation : null
+      })
+      toast(`Saved “${d.title}” to Drafts.`, 'good')
+      go({ name: 'module', id: moduleId })
+    } catch (e) {
+      setError(errorMessage(e))
+      setBusy(false)
+    }
+  }
+
   if (!modules) return <Loading />
   const mod: ModuleRow | undefined = modules.find((m) => m.id === moduleId)
   const separateClash = titleMatch !== null && mode === 'separate'
@@ -437,6 +458,11 @@ export function UploadPage({
                           ? `Save as version ${titleMatch.versionNo + 1}`
                           : `Save ${plural(preview.questionCount, 'question')}`}
                       </button>
+                      {!(titleMatch && mode === 'version') ? (
+                        <button type="button" className="btn btn-secondary btn-lg" onClick={saveDraft} disabled={busy || !title.trim() || separateClash} data-testid="save-draft">
+                          Save as draft
+                        </button>
+                      ) : null}
                       {separateClash ? <span className="muted small">Choose a title that isn’t already used.</span> : null}
                     </div>
                   </>

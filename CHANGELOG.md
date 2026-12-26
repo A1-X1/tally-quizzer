@@ -2,6 +2,18 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.10.3
+
+**A Drafts section on each module.** Quizzes from Claude, such as the practice questions from a study pack, now wait under **Drafts** below your quizzes, until you add or discard them. It folds away, and opens by itself when something new arrives.
+
+**Keep as draft.** Look through a draft, rename it if you like, and decide later.
+
+**Save as draft on New quiz.** Import or generate a quiz and add it to the module another day. Its settings are kept.
+
+**Latest Opus, Sonnet and Haiku.** Choose these under **Settings → Claude** to follow new models without changing the setting.
+
+Fixed: the menus in matching questions showed maths as code, such as `$\neg A$`. They now show it properly.
+
 ## 1.10.2
 
 **Cross out answers.** Press the ✕ beside an option to rule it out, and again to bring it back. Or press Shift and the option's number. It's only a visual aid: it never changes your answer or your score, and choosing a crossed-out option brings it back.

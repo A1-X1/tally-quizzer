@@ -9,7 +9,8 @@ import { Icon } from '../components/Icon'
 import { LineChart } from '../components/LineChart'
 import { HBars } from '../components/Charts'
 import { MaterialsSection } from '../components/Materials'
-import { ClaudeButton, DraftsBanner } from '../components/Claude'
+import { ClaudeButton } from '../components/Claude'
+import { DraftsSection } from '../components/Drafts'
 import { MakeQuizDialog } from '../components/MakeQuiz'
 import { ModuleDialog } from '../components/ModuleForm'
 import { RichText } from '../components/RichText'
@@ -88,8 +89,6 @@ export function ModulePage({ id }: { id: number }) {
           ) : null}
         </div>
       </header>
-
-      {!m.archivedAt ? <DraftsBanner moduleId={m.id} onAdded={reload} /> : null}
 
       <dl className="stat-strip stat-strip-wide">
         <div>
@@ -180,6 +179,8 @@ export function ModulePage({ id }: { id: number }) {
           </ul>
         )}
       </section>
+
+      {!m.archivedAt ? <DraftsSection moduleId={m.id} onAdded={reload} /> : null}
 
       <TopicMap moduleId={m.id} archived={!!m.archivedAt} />
 

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import type { AttemptSession, MatchAnswer, QuestionFeedback, SessionQuestion } from '../../../shared/types'
 import { api, errorCode, errorMessage } from '../api'
 import { CramTimeUp, useCramClock } from '../components/CramClock'
+import { MatchPicker } from '../components/MatchPicker'
 import { Icon } from '../components/Icon'
 import { MarkingTable } from '../components/Marking'
 import { GroupStem, MatchChoices, OptionMarks, SCORING_LABEL } from '../components/QuestionView'
@@ -1295,28 +1296,17 @@ function MatchAnswerBox({ q, onChange }: { q: SessionQuestion; onChange: (a: Mat
               <span className="match-text">
                 <RichText text={item} />
               </span>
-              <label className="sr-only" htmlFor={`m-${q.id}-${i}`}>
-                Match for item {i + 1}
-              </label>
-              <select
-                id={`m-${q.id}-${i}`}
-                className="input match-select"
-                value={chosen ?? ''}
+              <MatchPicker
+                n={i + 1}
+                options={q.options}
+                value={chosen}
                 disabled={!!fb}
-                onChange={(e) => {
+                onChange={(id) => {
                   const next = [...q.matchAnswer]
-                  next[i] = e.target.value === '' ? null : Number(e.target.value)
+                  next[i] = id
                   onChange(next)
                 }}
-                data-testid={`match-${i + 1}`}
-              >
-                <option value="">Choose…</option>
-                {q.options.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {o.label}. {plain(o.text)}
-                  </option>
-                ))}
-              </select>
+              />
               {fb ? (
                 <span className="match-verdict small">
                   {q.unsure ? null : <Icon name={state === 'right' ? 'check' : 'cross'} size={14} weight={2.4} />}
@@ -1329,10 +1319,4 @@ function MatchAnswerBox({ q, onChange }: { q: SessionQuestion; onChange: (a: Mat
       </ol>
     </div>
   )
-}
-
-/** Text for a dropdown, which cannot show Markdown or maths: keep the source, shortened. */
-function plain(text: string): string {
-  const t = text.replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim()
-  return t.length > 60 ? `${t.slice(0, 57)}…` : t
 }

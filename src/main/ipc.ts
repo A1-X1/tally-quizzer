@@ -341,6 +341,25 @@ export function registerIpc(): void {
       .strict(),
     (req) => quizzes.previewImport(requireDb().db, req.moduleId, req.filename, req.text, req.assets, { settings: req.settings })
   )
+  /** Chosen on New quiz, whether the quiz is added or kept as a draft. */
+  const savedWithQuiz = {
+    settings: quizSettingsSchema.partial().optional(),
+    generation: z
+      .object({
+        topic: z.string().max(2000),
+        count: z.number().int().min(1).max(200),
+        difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']),
+        format: z.enum(['choice', 'mixed', 'written']),
+        instructions: z.string().max(2000).nullable(),
+        model: z.string().max(200),
+        extended: z.boolean(),
+        materialIds: z.array(id).max(60),
+        oneOffNames: z.array(z.string().max(255)).max(20)
+      })
+      .strict()
+      .nullable()
+      .optional()
+  }
   handle(
     'import:commit',
     z
@@ -352,22 +371,7 @@ export function registerIpc(): void {
         title: text(200),
         mode: z.enum(['new', 'version']),
         targetQuizId: id.nullable(),
-        settings: quizSettingsSchema.partial().optional(),
-        generation: z
-          .object({
-            topic: z.string().max(2000),
-            count: z.number().int().min(1).max(200),
-            difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']),
-            format: z.enum(['choice', 'mixed', 'written']),
-            instructions: z.string().max(2000).nullable(),
-            model: z.string().max(200),
-            extended: z.boolean(),
-            materialIds: z.array(id).max(60),
-            oneOffNames: z.array(z.string().max(255)).max(20)
-          })
-          .strict()
-          .nullable()
-          .optional()
+        ...savedWithQuiz
       })
       .strict(),
     (req) => {
@@ -873,6 +877,12 @@ export function registerIpc(): void {
     return result
   })
   handle('drafts:discard', z.object({ id }).strict(), (req) => drafts.discardDraft(requireDb().db, req.id))
+
+  handle('drafts:save', z.object({ moduleId: id, text: csvText, assets: assetsSchema, title: text(200), ...savedWithQuiz }).strict(), (req) => {
+    if (req.generation?.materialIds.length) materials.materialSources(requireDb().db, req.moduleId, req.generation.materialIds)
+    return drafts.saveOwnDraft(requireDb().db, req)
+  })
+  handle('drafts:rename', z.object({ id, title: text(200) }).strict(), (req) => drafts.renameDraft(requireDb().db, req.id, req.title))
 
   // ----- Onboarding -----
   handle('onboarding:get', null, () => {
