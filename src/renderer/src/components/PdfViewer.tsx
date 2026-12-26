@@ -243,6 +243,16 @@ export function PdfViewer({
       })
 
       v.presentationModeState = PRESENT.off
+      // Pages asked for just before the document is closed never arrive: nobody is waiting for them,
+      // and PDF.js would report each one as a failure.
+      const getPage = pdf.getPage.bind(pdf)
+      pdf.getPage = (n) =>
+        new Promise((resolve, reject) => {
+          getPage(n).then(
+            (p) => signal.aborted || resolve(p),
+            (e: unknown) => signal.aborted || reject(e)
+          )
+        })
       links.setDocument(pdf, null)
       v.setDocument(pdf)
       // Until every page is loaded the others are taken to be the size of the first, so with mixed
