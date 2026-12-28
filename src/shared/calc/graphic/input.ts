@@ -2,7 +2,7 @@
 
 import * as E from '../editor'
 import type { Edit, Node, Row, TemplateKind } from '../editor'
-import { CalcError, evaluate, numberOf, type EvalContext } from '../evaluate'
+import { CalcError, evaluate, numberOf, outOfTime, type EvalContext, type Real } from '../evaluate'
 import { formatNumber, DEFAULT_FORMAT } from '../format'
 import type { State } from './state'
 
@@ -105,11 +105,23 @@ export function context(s: State, row: Row = []): EvalContext {
   }
 }
 
-/** The real number an entry stands for. */
-export function valueOf(s: State, e: Edit): number {
+/** The real number an entry stands for, with its exact form. */
+export function realOf(s: State, e: Edit): Real {
   const v = evaluate(e.root, context(s, e.root))
   if (v.kind !== 'num' || v.im) throw new CalcError('Math ERROR')
-  return numberOf(v) + 0
+  return v.re
+}
+export const valueOf = (s: State, e: Edit): number => numberOf({ kind: 'num', re: realOf(s, e) }) + 0
+
+/** For drawing and listing: no value rather than an error, including when time has run out. */
+export const orNaN = (f: (x: number) => number): ((x: number) => number) => (x) => {
+  if (outOfTime()) return NaN
+  try {
+    return f(x)
+  } catch (e) {
+    if (e instanceof CalcError) return NaN
+    throw e
+  }
 }
 
 /** A number as plain text, for cells and the coordinate line. */

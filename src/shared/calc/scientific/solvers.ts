@@ -1,6 +1,6 @@
 // Equations, inequalities, ratios, tables of values and distributions: the forms and their answers.
 
-import { compileRow } from '../evaluate'
+import { compileRow, outOfTime } from '../evaluate'
 import type { Real, Value } from '../evaluate'
 import * as X from '../exact'
 import { CalcError, type Exact } from '../exact'
@@ -90,12 +90,16 @@ const rootValue = (r: Root): Value => (r.im.x === 0 ? exactNum(r.re) : { kind: '
 
 function polynomial(f: Form, back: View): View {
   const cells = f.cells.map((row) => realValueOf(row[0]!))
-  const roots = polyRoots(cells.map((c) => c.x)).filter((r, i, all) =>
-    all.findIndex((o) => Math.abs(o.re.x - r.re.x) < 1e-9 && Math.abs(o.im.x - r.im.x) < 1e-9) === i)
+  const same = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a))
+  const roots = polyRoots(cells).filter((r, i, all) =>
+    all.findIndex((o) => same(o.re.x, r.re.x) && same(o.im.x, r.im.x)) === i)
   const lines = roots.map((r, i) => ({ nameTex: roots.length > 1 ? `x_{${i + 1}}` : 'x', value: rootValue(r) }))
   const degree = cells.length - 1
   if (degree <= 3) {
-    const slope = cells.slice(0, -1).map((c, i) => c.x * (degree - i))
+    const slope = cells.slice(0, -1).map((c, i): Real => {
+      const ex = c.ex && X.mul(c.ex, X.rational(degree - i)!)
+      return ex ? { x: c.x * (degree - i), ex } : { x: c.x * (degree - i) }
+    })
     const turning = polyRoots(slope).filter((r) => r.im.x === 0).map((r) => r.re).sort((a, b) => a.x - b.x)
     const up = cells[0]!.x > 0
     const flat = turning.length === 2 && Math.abs(turning[1]!.x - turning[0]!.x) < 1e-9
@@ -110,7 +114,7 @@ function polynomial(f: Form, back: View): View {
 
 function inequality(s: State, f: Form, back: View): View {
   const op = f.arg as Inequality
-  const spans = solveInequality(f.cells.map((row) => xOf(row[0]!) ?? 0), op)
+  const spans = solveInequality(f.cells.map((row) => realValueOf(row[0]!)), op)
   const t = (r: Real): string => valueTex(s, exactNum(r))
   const less = (closed: boolean): string => (closed ? '\\le ' : '<')
   const parts = spans.map(({ from, to, fromClosed, toClosed }) => {
@@ -140,7 +144,12 @@ export function tableRow(s: State, x: number): Cell[] {
   const [f, g] = s.functions
   const rows = s.settings.twoFunctions && g.length > 0 ? [f, g] : [f]
   return [num(x), ...rows.map((row): Cell => {
-    const y = compileRow(row, context(s))(x)
+    let y = NaN
+    try {
+      if (!outOfTime()) y = compileRow(row, context(s))(x)
+    } catch (e) {
+      if (!(e instanceof CalcError)) throw e
+    }
     return Number.isFinite(y) && Math.abs(y) < 1e100 ? num(y) : 'error'
   })]
 }
@@ -149,7 +158,7 @@ export function tableRow(s: State, x: number): Cell[] {
 export function solve(s: State, f: Form, back: View): View {
   switch (f.id) {
     case 'simultaneous': {
-      const solved = solveLinear(f.cells.map((row) => row.map((c) => xOf(c) ?? 0)))
+      const solved = solveLinear(f.cells.map((row) => row.map(realValueOf)))
       if (solved.kind !== 'unique') return answer('\\text{Simultaneous equations}', `\\text{${solved.kind === 'none' ? 'No solution' : 'Infinite solutions'}}`, back)
       return results(null, solved.values.map((v, i) => ({ nameTex: 'xyzt'[i]!, value: exactNum(v) })), back)
     }

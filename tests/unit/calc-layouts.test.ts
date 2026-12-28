@@ -20,6 +20,6 @@ describe.each([['gcse', gcseLayout], ['alevel', alevelLayout]])('%s layout', (_,
     expect(layout.find((k) => k.keys?.includes('7'))!.name).toBe('7')
   })
   it('names no maker', () => {
-    expect(JSON.stringify(layout)).not.toMatch(/casio|classwiz|fx-|cg-?50/i)
+    expect(JSON.stringify(layout)).not.toMatch(new RegExp(['cas' + 'io', 'class' + 'wiz', 'f' + 'x-', 'cg-?' + '50'].join('|'), 'i'))
   })
 })

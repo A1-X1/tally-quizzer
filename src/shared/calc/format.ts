@@ -279,12 +279,14 @@ export function forms(value: Value, settings: FormatSettings): Form[] {
     return [{ id: 'decimal', tex }]
   }
   if (settings.base) return [{ id: 'decimal', tex: `\\text{${formatBase(value.re.x, settings.base)}}` }]
-  if (value.im) {
+  // In polar form a negative number has an angle of half a turn.
+  const im = value.im ?? (settings.complexForm === 'polar' && value.re.x < 0 && !value.dms ? { x: 0, ex: [] } : undefined)
+  if (im) {
     const decimal = (r: Real): string => formatNumber(r.x, settings)
     const exact = (r: Real): string => realForms(r, settings, false)[0]!.tex
     const both: Form[] = [
-      { id: 'exact', tex: complexTex(value.re, value.im, settings, exact) },
-      { id: 'decimal', tex: complexTex(value.re, value.im, settings, decimal) }
+      { id: 'exact', tex: complexTex(value.re, im, settings, exact) },
+      { id: 'decimal', tex: complexTex(value.re, im, settings, decimal) }
     ]
     if (both[0]!.tex === both[1]!.tex) return [both[1]!]
     return value.dec || settings.mathOutput === 'decimal' ? [both[1]!, both[0]!] : both

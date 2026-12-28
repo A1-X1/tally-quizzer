@@ -113,6 +113,9 @@ export interface Fit {
   r: number | null
 }
 
+/** A coefficient whose whole contribution is only rounding noise is zero. */
+const clean = (c: number, y: number, x = 1): number => (Math.abs(c) * x <= 1e-11 * y ? 0 : c)
+
 /** Least squares y = a + bx. */
 function line(xs: number[], ys: number[], f: number[]): { a: number; b: number; r: number | null } {
   const n = f.reduce((a, b) => a + b, 0)
@@ -123,14 +126,18 @@ function line(xs: number[], ys: number[], f: number[]): { a: number; b: number; 
   const sxy = total(xs, f, (x, i) => (x - mx) * (ys[i]! - my))
   need(sxx > 0)
   const b = sxy / sxx
-  return { a: my - b * mx, b, r: syy > 0 ? sxy / Math.sqrt(sxx * syy) : null }
+  const x = Math.max(...xs.map(Math.abs))
+  const y = Math.max(...ys.map(Math.abs))
+  return { a: clean(my - b * mx, y), b: clean(b, y, x), r: syy > 0 ? sxy / Math.sqrt(sxx * syy) : null }
 }
 
 function parabola(xs: number[], ys: number[], f: number[]): Fit {
   const n = f.reduce((a, b) => a + b, 0)
-  // Centre x, so large values don't swamp the sums.
+  need(new Set(xs.filter((_, i) => f[i]! > 0)).size >= 3)
+  // Centre and scale x to run within ±1, so neither large nor tiny values spoil the sums.
   const m = total(xs, f, (x) => x) / n
-  const u = xs.map((x) => x - m)
+  const h = Math.max(...xs.map((x) => Math.abs(x - m)))
+  const u = xs.map((x) => (x - m) / h)
   const s = (k: number): number => total(u, f, (v) => v ** k)
   const t = (k: number): number => total(u, f, (v, i) => v ** k * ys[i]!)
   const rows = [[n, s(1), s(2), t(0)], [s(1), s(2), s(3), t(1)], [s(2), s(3), s(4), t(2)]]
@@ -138,7 +145,7 @@ function parabola(xs: number[], ys: number[], f: number[]): Fit {
     let p = c
     for (let r = c + 1; r < 3; r++) if (Math.abs(rows[r]![c]!) > Math.abs(rows[p]![c]!)) p = r
     ;[rows[c], rows[p]] = [rows[p]!, rows[c]!]
-    need(Math.abs(rows[c]![c]!) > 1e-10)
+    need(Math.abs(rows[c]![c]!) > 1e-10 * n)
     rows[c] = rows[c]!.map((v) => v / rows[c]![c]!)
     for (let r = 0; r < 3; r++) {
       if (r === c) continue
@@ -147,7 +154,12 @@ function parabola(xs: number[], ys: number[], f: number[]): Fit {
     }
   }
   const [a, b, c] = rows.map((r) => r[3]!) as [number, number, number]
-  return { kind: 'quadratic', a: a - b * m + c * m * m, b: b - 2 * c * m, c, r: null }
+  const square = c / h / h
+  const slope = b / h - 2 * square * m
+  const at0 = a - (b * m) / h + square * m * m
+  const x = Math.max(...xs.map(Math.abs))
+  const y = Math.max(...ys.map(Math.abs))
+  return { kind: 'quadratic', a: clean(at0, y), b: clean(slope, y, x), c: clean(square, y, x * x), r: null }
 }
 
 export function regression(kind: RegressionKind, xs: number[], ys: number[], freqs?: number[]): Fit {

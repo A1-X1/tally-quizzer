@@ -1,7 +1,7 @@
 // What each key does, on every screen.
 
 import { del, editOf, emptyEdit, fromString, insert, insertTemplate, move, toTex, type Edit, type Row } from '../editor'
-import { compileRow, type Value } from '../evaluate'
+import { budgeted, compileRow, type Value } from '../evaluate'
 import { CalcError } from '../exact'
 import { engExponent, factorise, forms } from '../format'
 import { solve as solveFor, type Base } from '../numeric'
@@ -552,7 +552,7 @@ export function press(s: State, model: Model, key: string): State {
   if (key === 'on') return home(next)
   if (p.shift && key === 'ac') return { ...next, on: false }
   try {
-    return dispatch(next, p)
+    return budgeted(() => dispatch(next, p))
   } catch (e) {
     if (e instanceof CalcError) return failed(next, e.kind)
     // Too big for the whole-number arithmetic behind the exact forms.

@@ -2,7 +2,7 @@
 // application gets each key.
 
 import * as E from '../editor'
-import { CalcError, numberOf, realValue } from '../evaluate'
+import { budgeted, CalcError, numberOf, realValue } from '../evaluate'
 import type { Machine, Screen } from '../types'
 import { equationScreen, initialEquation, pressEquation } from './equation'
 import { graphScreen, initialGraph, pressGraph, shiftedSoft } from './graph'
@@ -232,7 +232,7 @@ export function step(s: State, id: string): State {
     return id === 'ac' && s.app === 'run' ? pressRun(used, k) : used
   }
   try {
-    return dispatch(used, k)
+    return budgeted(() => dispatch(used, k))
   } catch (e) {
     if (e instanceof CalcError) return { ...used, error: e.kind }
     throw e
@@ -295,5 +295,5 @@ export const graphic: Machine<State> = {
       return { ...s, shift: false, error: 'Math ERROR' }
     }
   },
-  screen
+  screen: (s) => budgeted(() => screen(s))
 }

@@ -2,14 +2,14 @@
 
 import * as E from '../editor'
 import type { Edit, Node, Row } from '../editor'
-import { CalcError, compileRow } from '../evaluate'
+import { CalcError, compileRow, compileSlope, outOfTime } from '../evaluate'
 import {
   autoWindow, buildPlot, INITIAL, niceStep, PLOT_H, PLOT_W, STANDARD, toPixel, toValue, trigWindow,
   type CurveInput, type CurveType, type Plot, type TRange, type Window
 } from '../graphing'
-import { derivative, findExtrema, findRoots, integrate } from '../numeric'
+import { findExtrema, findRoots, integrate } from '../numeric'
 import type { Screen } from '../types'
-import { apply, clampTo, context, cursorKey, opFor, plain, rowText, texOf, tidy, typeInto, valueOf, type Press } from './input'
+import { apply, clampTo, context, cursorKey, opFor, orNaN, plain, rowText, texOf, tidy, typeInto, valueOf, type Press } from './input'
 import { isHeavy } from './run'
 import type { Func, GraphData, GraphState, PlotMode, Point, SolveOp, State } from './state'
 
@@ -61,8 +61,8 @@ function compile(s: State, f: Func, edit: Edit): (v: number) => number {
 
 const curveInput = (s: State, f: Func): CurveInput => ({
   type: f.type,
-  f: compile(s, f, f.edit),
-  g: f.type === 'param' ? compile(s, f, f.edit2) : undefined,
+  f: orNaN(compile(s, f, f.edit)),
+  g: f.type === 'param' ? orNaN(compile(s, f, f.edit2)) : undefined,
   colour: f.colour,
   heavy: isHeavy(f.edit.root) || isHeavy(f.edit2.root)
 })
@@ -172,6 +172,8 @@ export function draw(s: State): State {
 }
 
 const cache = new Map<string, Plot>()
+/** Plots that are not complete. */
+const timedOut = new WeakSet<Plot>()
 
 function sampled(s: State): Plot {
   const g = s.graph
@@ -181,18 +183,22 @@ function sampled(s: State): Plot {
   let plot = cache.get(key)
   if (!plot) {
     plot = buildPlot(g.window, funcs.map((f) => curveInput(s, f)), { t })
+    if (outOfTime()) timedOut.add(plot)
     if (cache.size >= 12) cache.delete(cache.keys().next().value!)
     cache.set(key, plot)
   }
   return plot
 }
 
-/** f for one curve, allowed only so many goes, so no feature search can run for long. */
+/** f for one curve. The limit on the key press stops any search running for long. */
 function fn(s: State, i: number): (x: number) => number {
   const f = s.graph.funcs[i]!
-  const g = compile(s, f, f.edit)
-  let left = isHeavy(f.edit.root) ? 600 : 200_000
-  return (x) => (left-- > 0 ? g(x) : NaN)
+  return compile(s, f, f.edit)
+}
+/** f′ for one curve of y. */
+function slopeOf(s: State, i: number): (x: number) => number {
+  const f = s.graph.funcs[i]!
+  return compileSlope(f.edit.root, context(s, f.edit.root))
 }
 const samples = (s: State, i: number): number => (isHeavy(s.graph.funcs[i]!.edit.root) ? 60 : 600)
 
@@ -225,16 +231,16 @@ const traceStart = (s: State, i: number): number => {
 /** The point on curve i where the independent variable is `at`. */
 function pointAt(s: State, i: number, at: number): Point {
   const f = s.graph.funcs[i]!
-  const v = tidy(compile(s, f, f.edit)(at))
+  const v = tidy(orNaN(compile(s, f, f.edit))(at))
   if (f.type === 'x') return { x: v, y: at }
-  if (f.type === 'param') return { x: v, y: tidy(compile(s, f, f.edit2)(at)) }
+  if (f.type === 'param') return { x: v, y: tidy(orNaN(compile(s, f, f.edit2))(at)) }
   return { x: at, y: v }
 }
 
 function slopeAt(s: State, i: number, x: number): number | null {
   if (!s.setup.derivative || !isY(s.graph.funcs[i]!)) return null
   try {
-    return tidy(derivative(fn(s, i), x))
+    return slopeOf(s, i)(x)
   } catch (e) {
     if (e instanceof CalcError) return null
     throw e
@@ -415,7 +421,7 @@ function pressPlot(s: State, k: Press): State {
       }
       if (k.id !== 'exe') return s
       const p = pointAt(s, m.curve, m.at)
-      const slope = tidy(derivative(fn(s, m.curve), m.at))
+      const slope = tidy(slopeOf(s, m.curve)(m.at))
       const line = { x: p.x, y: p.y, slope: m.normal ? (slope === 0 ? null : -1 / slope) : slope }
       return setPlot(s, { mode: 'view' }, { sketches: [...g.sketches.slice(-4), line] })
     }
@@ -574,7 +580,7 @@ function sketchLine(w: Window, x: number, y: number, slope: number | null): numb
 
 function shading(s: State, curve: number, a: number, b: number): number[] {
   const w = s.graph.window
-  const f = fn(s, curve)
+  const f = orNaN(fn(s, curve))
   const [lo, hi] = [Math.max(w.xmin, Math.min(a, b)), Math.min(w.xmax, Math.max(a, b))]
   if (!(hi > lo)) return []
   const n = isHeavy(s.graph.funcs[curve]!.edit.root) ? 40 : 160
@@ -677,6 +683,21 @@ function plotData(s: State): GraphData {
   return { view: 'plot', ...base, grid: s.setup.grid, curves: [...base.curves, ...sketches], points, shade, cursor, box, heading, readout, aria }
 }
 
+/** The plot screen is worked out once for a state, however often it is drawn. */
+const drawings = new Map<string, { plot: GraphData; late: boolean }>()
+
+function drawing(s: State): { plot: GraphData; late: boolean } {
+  const key = JSON.stringify([s.graph, s.setup, s.vars, s.ans, s.matrices, s.seed])
+  let out = drawings.get(key)
+  if (!out) {
+    const plot = plotData(s)
+    out = { plot, late: outOfTime() || timedOut.has(sampled(s)) }
+    if (drawings.size >= 6) drawings.delete(drawings.keys().next().value!)
+    drawings.set(key, out)
+  }
+  return out
+}
+
 export function windowScreen(s: State, indicators: string[]): Screen {
   const g = s.graph
   const t = tRange(s)
@@ -695,7 +716,10 @@ export function windowScreen(s: State, indicators: string[]): Screen {
 export function graphScreen(s: State, indicators: string[], soft: string[] | undefined): Screen {
   const g = s.graph
   if (g.view === 'window') return windowScreen(s, indicators)
-  if (g.view === 'plot') return { kind: 'graph', indicators, plot: plotData(s), message: g.message, soft: soft ?? plotSoft(s) }
+  if (g.view === 'plot') {
+    const { plot, late } = drawing(s)
+    return { kind: 'graph', indicators, plot, message: g.message ?? (late ? 'Time Out' : null), soft: soft ?? plotSoft(s) }
+  }
   const listSoft = g.types !== null ? typeSoft(g.types) : ['SEL', 'DEL', 'TYPE', 'COL', '', 'DRAW']
   return { kind: 'graph', indicators, plot: listData(s, 'Graph Func'), message: g.message, soft: soft ?? listSoft }
 }

@@ -3,7 +3,7 @@
 import { CalcError, compileRow } from '../evaluate'
 import type { Screen } from '../types'
 import { draw, defined, listData, pressList, typeSoft } from './graph'
-import { clampTo, context, plain, texOf, tidy, typeInto, valueOf, type Press } from './input'
+import { clampTo, context, orNaN, plain, texOf, tidy, typeInto, valueOf, type Press } from './input'
 import type { State, TableState } from './state'
 
 export const initialTable = (): TableState => ({
@@ -59,6 +59,26 @@ export function pressTable(s: State, k: Press): State {
   return pressList(cleared, k) ?? cleared
 }
 
+/** The table's values are worked out once, however often it is drawn. */
+const tables = new Map<string, { head: string; cells: string[] }[]>()
+
+function listed(s: State, cols: number[]): { head: string; cells: string[] }[] {
+  const t = s.table
+  const rows = cols.map((i) => s.graph.funcs[i]!.edit.root)
+  const key = JSON.stringify([t.start, t.end, t.step, cols, rows, s.setup, s.vars, s.ans, s.matrices, s.seed])
+  let out = tables.get(key)
+  if (!out) {
+    const fns = rows.map((row) => orNaN(compileRow(row, context(s, row))))
+    out = Array.from({ length: length(t) }, (_, i) => {
+      const x = tidy(t.start + i * t.step, t.step)
+      return { head: String(i + 1), cells: [plain(x), ...fns.map((f) => plain(tidy(f(x))))] }
+    })
+    if (tables.size >= 6) tables.delete(tables.keys().next().value!)
+    tables.set(key, out)
+  }
+  return out
+}
+
 export function tableScreen(s: State, indicators: string[], soft: string[] | undefined): Screen {
   const t = s.table
   if (t.view === 'set') {
@@ -67,11 +87,7 @@ export function tableScreen(s: State, indicators: string[], soft: string[] | und
   }
   if (t.view === 'table') {
     const cols = columns(s)
-    const fns = cols.map((i) => compileRow(s.graph.funcs[i]!.edit.root, context(s, s.graph.funcs[i]!.edit.root)))
-    const rows = Array.from({ length: length(t) }, (_, i) => {
-      const x = tidy(t.start + i * t.step, t.step)
-      return { head: String(i + 1), cells: [plain(x), ...fns.map((f) => plain(tidy(f(x))))] }
-    })
+    const rows = listed(s, cols)
     return {
       kind: 'grid', indicators, title: null, columns: ['X', ...cols.map((i) => `Y${i + 1}`)], rows,
       at: { row: t.row, col: t.col }, entryTex: null, soft: soft ?? ['FORM', '', '', '', '', 'G-PLT']

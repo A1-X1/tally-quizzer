@@ -8,6 +8,8 @@ import type { State } from './state'
 
 export const formatSettings = (s: State): FormatSettings => ({
   ...s.settings,
+  // Polar form belongs to complex mode; elsewhere -1 is just -1.
+  complexForm: s.mode === 'complex' ? s.settings.complexForm : 'rect',
   base: s.mode === 'base' ? s.base : undefined
 })
 

@@ -2,8 +2,8 @@
 
 import * as E from '../editor'
 import type { Row } from '../editor'
-import { CalcError, compileRow, evaluate, realValue, type Value } from '../evaluate'
-import { forms, type FormatSettings } from '../format'
+import { CalcError, compileRow, evaluate, type Value } from '../evaluate'
+import { formatNumber, forms, type FormatSettings } from '../format'
 import { findRoots } from '../numeric'
 import type { Screen } from '../types'
 import { ALPHA, apply, clampTo, context, has, hasSym, opFor, cursorKey, plain, texOf, typeInto, valueOf, type Press } from './input'
@@ -57,7 +57,7 @@ function solveN(s: State): State {
   const { edit } = s.run
   const roots = findRoots(difference(s, edit.root), -100, 100, isHeavy(edit.root) ? 100 : 20000).slice(0, 10)
   if (!roots.length) throw new CalcError("Can't solve")
-  const tex = `x=\\{${roots.map((r) => forms(realValue(Number(r.toPrecision(10))), formatSettings(s))[0]!.tex).join(',\\,')}\\}`
+  const tex = `x=\\{${roots.map((r) => formatNumber(r, formatSettings(s))).join(',\\,')}\\}`
   return finish(s, null, [tex])
 }
 
