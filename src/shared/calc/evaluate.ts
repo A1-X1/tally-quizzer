@@ -274,7 +274,17 @@ function asReal(v: Value): Real {
   return n.re
 }
 export const numberOf = (v: Value): number => asNum(v).re.x
-export const realValue = (x: number): Value => ({ kind: 'num', re: { x, ex: X.fromDecimal(Math.abs(x).toFixed(10)) ?? undefined } })
+/** The exact form of a number that is a short decimal; a long one has most likely been rounded already. */
+function shortDecimal(v: number): Exact | null {
+  const [mantissa, exp] = Math.abs(v).toExponential().split('e') as [string, string]
+  if (mantissa.replace('.', '').length > 10) return null
+  const ex = X.fromDecimal(mantissa, Number(exp))
+  return ex && v < 0 ? X.neg(ex) : ex
+}
+export function realValue(x: number): Value {
+  const ex = shortDecimal(x)
+  return { kind: 'num', re: ex ? { x, ex } : { x } }
+}
 
 // ---------- complex ----------
 
@@ -663,7 +673,7 @@ function call(f: string, args: Ast[], env: Env): Value {
     case 'Rnd': {
       const x = asReal(a).x
       const v = env.ctx.round ? env.ctx.round(x) : Number(x.toPrecision(10))
-      return num(real(v, X.fromDecimal(Math.abs(v).toFixed(10))?.map((t) => (v < 0 ? { ...t, n: `-${t.n}` } : t))))
+      return num(real(v, shortDecimal(v)))
     }
     case 'Int': return num(whole(Math.trunc(asReal(a).x) + 0))
     case 'Intg': return num(whole(Math.floor(asReal(a).x)))

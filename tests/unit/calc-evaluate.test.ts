@@ -168,3 +168,15 @@ describe('compileRow', () => {
     expect(() => compileRow(fromString('x+'), rad)).toThrow(CalcError)
   })
 })
+
+describe('plain numbers in variables', () => {
+  it('keeps tiny and long values as they are', () => {
+    expect(num('A', { angle: 'deg', vars: { A: 1.5e-20 } })).toBe(1.5e-20)
+    expect(num('A', { angle: 'deg', vars: { A: 1 / 3 } })).toBe(1 / 3)
+    expect(num('Rnd(A)', { angle: 'deg', vars: { A: 1.23456e-20 } })).toBe(1.23456e-20)
+  })
+  it('keeps short decimals and whole numbers exact', () => {
+    const v = evaluate(fromString('A+B'), { angle: 'deg', vars: { A: 0.1, B: -0.2 } })
+    expect(v.kind === 'num' && v.re.ex).toEqual([{ n: '-1', d: '10', r: 1, p: 0 }])
+  })
+})
