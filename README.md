@@ -320,7 +320,7 @@ The **topic map** on a module page shows each topic as weak, learning, secure or
 
 ### Topic packs
 
-**Create topic explanation**, under **Topic packs** on a module page, has Claude write slides that teach a topic. Name the topic, tick the study materials to base it on if you like, and choose Short, Standard or Detailed. The slides explain the topic, work through examples, then set questions, each followed by its solution. The same button is beside **Explain with Claude** when you go over a finished quiz, with that question's topic filled in. Open a pack in Tally, present it, or save it as a PDF.
+**Create topic explanation**, under **Topic packs** on a module page, has Claude write slides that teach a topic. Name the topic, tick the study materials to base it on if you like, and choose Short, Standard or Detailed. The slides explain the topic, work through examples, then set questions, each followed by its solution. The same button is beside **Explain with Claude** when you go over a finished quiz, with that question's topic filled in and the lecture it came from ticked, if Tally can tell which. You can tick more. Open a pack in Tally, present it, or save it as a PDF.
 
 ### The calculator
 

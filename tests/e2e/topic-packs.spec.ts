@@ -338,9 +338,9 @@ test('from a finished quiz: the button sits right of Explain with Claude, and th
   fs.writeFileSync(
     csv,
     [
-      'question,option_a,option_b,option_c,type,correct,marks,explanation,topic',
-      'What does an epsilon move read?,Nothing,One symbol,The whole word,single,A,1,It is free.,Epsilon-NFAs',
-      '"Which set is the **epsilon closure** of a state $q$? Choose the best description of what it contains in any automaton.",Everything reachable for free,Only $q$,Every state,single,A,1,,'
+      'question,option_a,option_b,option_c,type,correct,marks,explanation,topic,source',
+      'What does an epsilon move read?,Nothing,One symbol,The whole word,single,A,1,It is free.,Epsilon-NFAs,Lecture 3',
+      '"Which set is the **epsilon closure** of a state $q$? Choose the best description of what it contains in any automaton.",Everything reachable for free,Only $q$,Every state,single,A,1,,,'
     ].join('\n')
   )
   await page.getByRole('link', { name: 'New quiz' }).first().click()
@@ -384,6 +384,9 @@ test('from a finished quiz: the button sits right of Explain with Claude, and th
 
   await rows.first().getByTestId('topic-from-question').click()
   await expect(dialog.getByLabel('Topic')).toHaveValue('Epsilon-NFAs')
+  // The lecture the question came from is ticked already, and can be unticked.
+  await expect(dialog.getByLabel('Lecture 3')).toBeChecked()
+  await expect(dialog).toContainText('Your question came from Lecture 3')
   await both(page, '8-results-dialog')
   await dialog.getByTestId('topic-start').click()
   await expect(rows.first().getByTestId('topic-question-busy')).toBeVisible()

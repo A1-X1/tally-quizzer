@@ -10,7 +10,7 @@ Each version's section becomes its release notes, which Tally shows under **What
 - **A Level:** adds calculus, equations and inequalities, complex numbers, matrices, vectors, number bases and distributions.
 - **Graphing:** draws up to ten functions and finds roots, turning points, intersections and areas, with tables, statistics and equations.
 
-**Topic packs.** **Create topic explanation**, on a module page or beside **Explain with Claude** after a quiz, has Claude write a slideshow that teaches a topic: the explanation with diagrams, worked examples, then questions, each with its solution on the next slide. Base it on your own lectures, choose how long it is, and open it in Tally or save it as a PDF. This changes Tally's data format, so update Tally on every computer you sync.
+**Topic packs.** **Create topic explanation**, on a module page or beside **Explain with Claude** after a quiz, has Claude write a slideshow that teaches a topic: the explanation with diagrams, worked examples, then questions, each with its solution on the next slide. From a question, its topic and the lecture it came from are already chosen, and you can add more. Base it on your own lectures, choose how long it is, and open it in Tally or save it as a PDF. This changes Tally's data format, so update Tally on every computer you sync.
 
 ## 1.10.4
 

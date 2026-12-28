@@ -385,17 +385,23 @@ function TopicDialog({
 }) {
   const { data: materials, error } = useLoad(() => api('materials:list', { moduleId }), [moduleId])
   const [topic, setTopic] = useState(given)
-  const [chosen, setChosen] = useState<Set<number>>(new Set())
+  const [picked, setChosen] = useState<Set<number> | null>(null)
+  // The lecture a question came from is ticked to begin with, until the student changes anything.
+  const { data: source } = useLoad(
+    () => (question ? api('viewer:source', question).catch(() => null) : Promise.resolve(null)),
+    [question?.attemptId, question?.questionId]
+  )
+  const from = materials?.some((m) => m.id === source?.materialId) ? source : null
+  const chosen = picked ?? new Set(from ? [from.materialId] : [])
   const [length, setLength] = useState<TopicPackLength>(DEFAULT_TOPIC_LENGTH)
   const [instructions, setInstructions] = useState('')
   const all = (materials ?? []).slice(0, MAX_TOPIC_MATERIALS).map((m) => m.id)
   const request: TopicPackRequest = { moduleId, topic: topic.trim(), materialIds: [...chosen], length, instructions: instructions.trim(), question }
-  const toggle = (id: number): void =>
-    setChosen((c) => {
-      const next = new Set(c)
-      if (!next.delete(id)) next.add(id)
-      return next
-    })
+  const toggle = (id: number): void => {
+    const next = new Set(chosen)
+    if (!next.delete(id)) next.add(id)
+    setChosen(next)
+  }
 
   return (
     <Dialog
@@ -455,6 +461,7 @@ function TopicDialog({
               ))}
             </ul>
             <p className="field-hint">
+              {from && chosen.has(from.materialId) ? `Your question ${from.how === 'cited' ? 'came from' : 'best matches'} ${from.label}. ` : ''}
               {chosen.size ? 'The slides follow what you ticked and name the pages they use.' : 'With nothing ticked, Claude uses what it knows about the topic.'}
             </p>
           </div>
