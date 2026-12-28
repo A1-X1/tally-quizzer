@@ -256,6 +256,13 @@ export function mergeInto(local: DB, other: DB): MergeReport {
       insert(local, 'study_packs', p, { module_id: moduleId })
     }
 
+    // 6c. Topic packs: the same.
+    for (const p of all(other, 'SELECT * FROM topic_packs')) {
+      const moduleId = moduleMap.get(Number(p.module_id))
+      if (!alive(p) || moduleId === undefined || localIdByUid('topic_packs', p.uid) !== undefined) continue
+      insert(local, 'topic_packs', p, { module_id: moduleId })
+    }
+
     // 7. Attempts and their responses.
     const touchedQuizzes = new Set<number>()
     const attemptMap = new Map<number, number>()

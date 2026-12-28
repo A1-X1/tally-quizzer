@@ -1018,7 +1018,7 @@ export interface McpPermissions {
 }
 
 /** What Tally has Claude do. Each kind can have its own model and instructions. */
-export type ClaudeTaskKind = 'explain' | 'pack' | 'quiz' | 'mark' | 'ask'
+export type ClaudeTaskKind = 'explain' | 'pack' | 'topic' | 'quiz' | 'mark' | 'ask'
 
 export interface ClaudeTaskSettings {
   /** A model's name, or '' for the one Claude Code normally uses. */

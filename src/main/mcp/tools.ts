@@ -16,6 +16,7 @@ import type { CsvIssue } from '../../shared/types'
 import { readPermissions } from './permissions'
 import { QUIZ_CSV_GUIDE } from './guides'
 import { PACK_TOOL_DEFS } from './packTools'
+import { TOPIC_TOOL_DEFS } from './topicPackTools'
 import { MISTAKE_TOOL_DEFS } from './mistakeTools'
 import { PASSAGE_TOOL_DEFS } from './passageTools'
 import { ToolError, type ToolContext, type ToolDef } from './toolTypes'
@@ -705,6 +706,7 @@ export const TOOLS: ToolDef[] = [
     }
   },
   ...PACK_TOOL_DEFS,
+  ...TOPIC_TOOL_DEFS,
   ...MISTAKE_TOOL_DEFS,
   ...PASSAGE_TOOL_DEFS
 ]

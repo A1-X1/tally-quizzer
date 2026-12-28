@@ -4,6 +4,7 @@ import { requireDb } from '../context'
 import { createPrintWindow } from '../window'
 import * as packs from './packs'
 import { UserError } from './rows'
+import * as topicPacks from './topicPacks'
 
 export interface PackPdf {
   title: string
@@ -35,8 +36,8 @@ async function whenReady(win: BrowserWindow): Promise<void> {
   throw new Error('The page took too long.')
 }
 
-async function render(id: number, part: PackPart): Promise<Uint8Array> {
-  const win = createPrintWindow(`#/print/${id}/${part}`)
+async function render(hash: string, what: string): Promise<Uint8Array> {
+  const win = createPrintWindow(hash)
   try {
     await whenReady(win)
     const bytes = await win.webContents.printToPDF({
@@ -48,26 +49,22 @@ async function render(id: number, part: PackPart): Promise<Uint8Array> {
     return new Uint8Array(bytes)
   } catch (e) {
     console.error('[packs] PDF failed:', e)
-    throw new UserError('Tally could not lay out this study pack. Try opening it again.', 'PDF_FAILED')
+    throw new UserError(`Tally could not lay out this ${what}. Try opening it again.`, 'PDF_FAILED')
   } finally {
     if (!win.isDestroyed()) win.destroy()
   }
 }
 
-const fileName = (title: string, part: PackPart): string =>
-  `${title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, '').slice(0, 100) || 'Study pack'} (${part}).pdf`
+const fileName = (title: string, part: string, fallback: string): string =>
+  `${title.replace(/[<>:"/\\|?*\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim().replace(/\.+$/, '').slice(0, 100) || fallback} (${part}).pdf`
 
-/** A study pack's report or slides as a PDF, made on first use. */
-export async function packPdf(id: number, part: PackPart): Promise<PackPdf> {
-  const { db } = requireDb()
-  const pack = packs.get(db, id)
-  // By the pack's own id: row ids are reused after a delete, and differ between data folders.
-  const key = `${packs.packUid(db, id)}/${part}/${app.getVersion()}`
+/** The PDF kept under a key, printed on first use. */
+async function cached(key: string, hash: string, what: string): Promise<Uint8Array> {
   let pdf = made.get(key)
   if (!pdf) {
     let job = making.get(key)
     if (!job) {
-      job = render(id, part).finally(() => making.delete(key))
+      job = render(hash, what).finally(() => making.delete(key))
       making.set(key, job)
     }
     pdf = await job
@@ -79,5 +76,22 @@ export async function packPdf(id: number, part: PackPart): Promise<PackPdf> {
     if (made.size <= KEEP) break
     made.delete(k)
   }
-  return { title: pack.title, moduleId: pack.moduleId, moduleName: pack.moduleName, filename: fileName(pack.title, part), pdf }
+  return pdf
+}
+
+/** A study pack's report or slides as a PDF. */
+export async function packPdf(id: number, part: PackPart): Promise<PackPdf> {
+  const { db } = requireDb()
+  const pack = packs.get(db, id)
+  // By the pack's own id: row ids are reused after a delete, and differ between data folders.
+  const pdf = await cached(`${packs.packUid(db, id)}/${part}/${app.getVersion()}`, `#/print/${id}/${part}`, 'study pack')
+  return { title: pack.title, moduleId: pack.moduleId, moduleName: pack.moduleName, filename: fileName(pack.title, part, 'Study pack'), pdf }
+}
+
+/** A topic pack's slides as a PDF. */
+export async function topicPdf(id: number): Promise<PackPdf> {
+  const { db } = requireDb()
+  const pack = topicPacks.get(db, id)
+  const pdf = await cached(`${topicPacks.uid(db, id)}/topic/${app.getVersion()}`, `#/print-topic/${id}`, 'topic pack')
+  return { title: pack.title, moduleId: pack.moduleId, moduleName: pack.moduleName, filename: fileName(pack.title, 'slides', 'Topic pack'), pdf }
 }

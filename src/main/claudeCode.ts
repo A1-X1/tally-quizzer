@@ -11,6 +11,8 @@ import { SERVER_NAME } from './mcp/launch'
  */
 
 /** The only tools Claude Code may use while marking: Tally's two marking tools. */
+/** Topic packs: read the chosen materials, get the brief, save the finished slideshow. */
+export const TOPIC_TOOLS = ['read_material', 'topic_pack_brief', 'save_topic_pack'].map((t) => `mcp__${SERVER_NAME}__${t}`)
 /** Study packs: read the brief of wrong answers, save the finished pack. */
 export const PACK_TOOLS = [`mcp__${SERVER_NAME}__study_pack_brief`, `mcp__${SERVER_NAME}__save_study_pack`]
 /** Explaining a mistake: read the question and answer, save the explanation. */
