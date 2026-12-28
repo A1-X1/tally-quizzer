@@ -2,11 +2,11 @@
 
 import * as E from '../editor'
 import type { Row } from '../editor'
-import { CalcError, compileRow, realValue, numberOf } from '../evaluate'
+import { CalcError, compileRow, realValue, numberOf, type Real } from '../evaluate'
 import { forms } from '../format'
 import { polyRoots, solve, solveLinear } from '../numeric'
 import type { Screen } from '../types'
-import { clampTo, context, has, plain, rowText, texOf, typeInto, valueOf, type Press } from './input'
+import { clampTo, context, has, plain, realOf, rowText, texOf, typeInto, valueOf, type Press } from './input'
 import { formatSettings } from './run'
 import { number } from './stats'
 import type { EquationState, Line, State } from './state'
@@ -31,7 +31,7 @@ const sizes = (e: EquationState): number[] => (e.kind === 'siml' ? [2, 3, 4, 5, 
 
 function start(s: State, n: number): State {
   const rows = s.equation.kind === 'siml' ? n : 1
-  const cells = Array.from({ length: rows }, () => Array<number>(n + 1).fill(0))
+  const cells = Array.from({ length: rows }, () => Array.from({ length: n + 1 }, (): Real => ({ x: 0, ex: [] })))
   return withEquation(s, { view: 'grid', n, cells, row: 0, col: 0, entry: null })
 }
 
@@ -43,7 +43,9 @@ function solveGrid(s: State): State {
     if (out.kind !== 'unique') return { ...s, error: out.kind === 'none' ? 'No Solution' : 'Infinitely Many Solutions' }
     lines = out.values.map((v, i) => ({ nameTex: UNKNOWNS[i]!, valueTex: forms({ kind: 'num', re: v }, formatSettings(s))[0]!.tex }))
   } else {
-    const roots = polyRoots(cells[0]!).filter((r) => s.setup.complex || r.im.x === 0)
+    const roots = polyRoots(cells[0]!)
+      .filter((r) => s.setup.complex || r.im.x === 0)
+      .filter((r, i, all) => all.findIndex((o) => o.re.x === r.re.x && o.im.x === r.im.x) === i)
     if (!roots.length) return { ...s, error: 'No Real Roots' }
     lines = roots.map((r, i) => ({
       nameTex: `x_{${i + 1}}`,
@@ -138,19 +140,19 @@ export function pressEquation(s: State, k: Press): State {
       if (k.id === 'exit' || k.id === 'ac') return withEquation(s, { view: 'size' })
       const rows = e.cells.length
       const cols = e.n + 1
-      const set = (v: number): State => withEquation(s, { cells: e.cells.map((r, i) => r.map((old, j) => (i === e.row && j === e.col ? v : old))), entry: null })
+      const set = (v: Real): State => withEquation(s, { cells: e.cells.map((r, i) => r.map((old, j) => (i === e.row && j === e.col ? v : old))), entry: null })
       const step: Record<string, [number, number]> = { up: [-1, 0], down: [1, 0], left: [0, -1], right: [0, 1] }
       const by = step[k.id]
       if (by) return withEquation(s, { row: clampTo(e.row + by[0], 0, rows - 1), col: clampTo(e.col + by[1], 0, cols - 1), entry: null })
       if (k.id === 'f1') {
-        const kept = e.entry ? set(valueOf(s, e.entry)) : s
+        const kept = e.entry ? set(realOf(s, e.entry)) : s
         return solveGrid(kept)
       }
-      if (k.id === 'f2') return set(0)
+      if (k.id === 'f2') return set({ x: 0, ex: [] })
       if (k.id === 'f3') return start(s, e.n)
       if (k.id !== 'exe') return s
       const index = Math.min(rows * cols - 1, e.row * cols + e.col + 1)
-      const kept = e.entry ? set(valueOf(s, e.entry)) : s
+      const kept = e.entry ? set(realOf(s, e.entry)) : s
       return withEquation(kept, { row: Math.floor(index / cols), col: index % cols })
     }
     case 'results':
@@ -177,7 +179,7 @@ export function equationScreen(s: State, indicators: string[], soft: string[] | 
     }
     case 'grid': {
       const columns = Array.from({ length: e.n + 1 }, (_, i) => 'abcdefg'[i]!)
-      const rows = e.cells.map((r, i) => ({ head: e.kind === 'siml' ? String(i + 1) : '', cells: r.map(plain) }))
+      const rows = e.cells.map((r, i) => ({ head: e.kind === 'siml' ? String(i + 1) : '', cells: r.map((c) => plain(c.x)) }))
       const title = e.kind === 'siml'
         ? `${columns.slice(0, e.n).map((c, i) => `${c}${UNKNOWNS[i]}`).join('+')}=${columns[e.n]}`
         : ['ax²+bx+c=0', 'ax³+bx²+cx+d=0', 'ax⁴+bx³+cx²+dx+e=0'][e.n - 2]!

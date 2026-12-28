@@ -6,6 +6,8 @@
 //                                        throws CalcError at once for a syntax error
 //   numberOf(value): number              the real part (first part of a Pol/Rec pair)
 //   realValue(x): Value                  wrap a plain number, e.g. to store in Ans
+//   budgeted(work, ops?), outOfTime()    one limit on the work done for a key press or a drawing
+//   compileSlope(row, ctx): (x) => number  f′(x), differentiating the tree where it can
 //   class CalcError                      kinds: 'Math ERROR', 'Syntax ERROR', 'Argument ERROR', ...
 //   types EvalContext, Value, Real, AngleUnit
 //
@@ -63,6 +65,8 @@ type Ast =
   | { t: 'post'; op: string; a: Ast }
   | { t: 'call'; f: string; args: Ast[] }
   | { t: 'dms'; parts: Ast[] }
+  /** A value already worked out, while differentiating. */
+  | { t: 'lit'; v: number }
 
 const MAX_NESTING = 24
 const VARIABLE = /^[A-FMxy]$/
@@ -226,6 +230,24 @@ interface Env {
 }
 
 type Num = Extract<Value, { kind: 'num' }>
+
+// ---------- the work limit ----------
+
+/** About a quarter of a second of evaluating. */
+const KEY_OPS = 5_000_000
+let meter: { left: number } | null = null
+
+/** Everything evaluated inside `work` shares one limit, after which it is a Time Out. */
+export function budgeted<T>(work: () => T, ops = KEY_OPS): T {
+  if (meter) return work()
+  meter = { left: ops }
+  try {
+    return work()
+  } finally {
+    meter = null
+  }
+}
+export const outOfTime = (): boolean => meter !== null && meter.left < 0
 
 const math = (): CalcError => new CalcError('Math ERROR')
 
@@ -517,10 +539,12 @@ function lookup(name: string, env: Env): Value {
     if (!v?.length) throw new CalcError('Dimension ERROR')
     return { kind: 'vector', v }
   }
-  if (name === 'x' && env.x !== undefined) return num({ x: env.x })
+  if (name === 'x' && env.x !== undefined) return num(env.exact ? realValueReal(env.x) : { x: env.x })
   const v = ctx.vars?.[name] ?? 0
   return typeof v === 'number' ? realValue(v) : v
 }
+
+const realValueReal = (x: number): Real => (realValue(x) as Num).re
 
 const checked = (rows: number[][]): Value => {
   rows.forEach((row) => row.forEach((v) => real(v)))
@@ -592,13 +616,181 @@ function operate(op: string, a: Value, b: Value, env: Env): Value {
 /** f as a function of x alone, in floating point. */
 const inX = (body: Ast, env: Env) => (x: number): number => asReal(run(body, { ...env, exact: false, x })).x
 
+const heavy = (a: Ast): boolean =>
+  a.t === 'call' ? ['sum', 'int', 'diff'].includes(a.f) || a.args.some(heavy) : children(a).some(heavy)
+
+/** An integral in f, looking closely for narrow peaks unless it is being done over and over. */
+function integral(body: Ast, lo: number, hi: number, env: Env): number {
+  const scan = env.x === undefined && !heavy(body) ? 20000 : 128
+  return N.integrate(inX(body, env), lo, hi, 1e-12, scan)
+}
+
+// ---------- differentiating ----------
+
+function children(a: Ast): Ast[] {
+  switch (a.t) {
+    case 'bin': return [a.a, a.b]
+    case 'neg': case 'post': return [a.a]
+    case 'call': return a.args
+    case 'dms': return a.parts
+    default: return []
+  }
+}
+
+/** Whether x appears, other than as the variable a Σ, ∫ or d/dx runs over. */
+function usesX(a: Ast): boolean {
+  if (a.t === 'name') return a.name === 'x'
+  const inside = a.t === 'call' && ['sum', 'int', 'diff'].includes(a.f) ? a.args.slice(1) : children(a)
+  return inside.some(usesX)
+}
+
+/** A step function, a second derivative and the like, which only numbers can deal with. */
+class Unsupported extends Error {}
+
+interface Dual {
+  v: number
+  d: number
+}
+
+const slopeSum = (a: number, b: number): number => plus({ x: a }, { x: b }).x
+
+/** d(aᵇ), given v = aᵇ. */
+function powerSlope(a: Dual, b: Dual, v: number): number {
+  if (b.d !== 0) {
+    if (a.v <= 0) throw math()
+    return v * (b.d * Math.log(a.v) + (b.v * a.d) / a.v)
+  }
+  if (a.d === 0) return b.v < 1 && a.v === 0 ? fail() : 0
+  if (a.v === 0) return b.v > 1 ? 0 : b.v === 1 ? a.d : fail()
+  return (b.v * v * a.d) / a.v
+}
+const fail = (): never => {
+  throw math()
+}
+
+/** The value and the derivative of the tree at env.x, by the rules of differentiation. */
+function dual(ast: Ast, env: Env): Dual {
+  const lit = (v: number): Ast => ({ t: 'lit', v })
+  const value = (node: Ast): number => asReal(run(node, env)).x
+  if (!usesX(ast)) return { v: value(ast), d: 0 }
+  if (--env.budget.left < 0) throw new CalcError('Time Out')
+  const unit = toRadians(1, env.ctx.angle)
+  const apply = (f: string, ...args: number[]): number => value({ t: 'call', f, args: args.map(lit) })
+  switch (ast.t) {
+    case 'name': return { v: env.x!, d: 1 }
+    case 'neg': {
+      const a = dual(ast.a, env)
+      return { v: -a.v, d: -a.d }
+    }
+    case 'bin': {
+      const a = dual(ast.a, env)
+      const b = dual(ast.b, env)
+      const v = value({ t: 'bin', op: ast.op, a: lit(a.v), b: lit(b.v) })
+      switch (ast.op) {
+        case '+': return { v, d: slopeSum(a.d, b.d) }
+        case '-': return { v, d: slopeSum(a.d, -b.d) }
+        case '*': case '·': return { v, d: slopeSum(a.d * b.v, a.v * b.d) }
+        case '/': return { v, d: slopeSum(a.d, -v * b.d) / b.v }
+        case '^': return { v, d: powerSlope(a, b, v) }
+        default: throw new Unsupported()
+      }
+    }
+    case 'post': {
+      const a = dual(ast.a, env)
+      const v = value({ t: 'post', op: ast.op, a: lit(a.v) })
+      switch (ast.op) {
+        case '²': return { v, d: 2 * a.v * a.d }
+        case '³': return { v, d: 3 * a.v * a.v * a.d }
+        case '⁻¹': return { v, d: -a.d / (a.v * a.v) }
+        case '%': return { v, d: a.d / 100 }
+        case '!': throw new Unsupported()
+        default: return { v, d: a.d * value({ t: 'post', op: ast.op, a: lit(1) }) }
+      }
+    }
+    case 'call': return dualCall(ast.f, ast.args, env, apply, unit)
+    default: throw new Unsupported()
+  }
+}
+
+function dualCall(
+  f: string, args: Ast[], env: Env,
+  apply: (f: string, ...args: number[]) => number, unit: number
+): Dual {
+  if (f === 'int') {
+    const lo = dual(args[1]!, env)
+    const hi = dual(args[2]!, env)
+    const at = inX(args[0]!, env)
+    const d = (hi.d === 0 ? 0 : at(hi.v) * hi.d) - (lo.d === 0 ? 0 : at(lo.v) * lo.d)
+    return { v: integral(args[0]!, lo.v, hi.v, env), d }
+  }
+  if (f === 'sum' || f === 'diff') throw new Unsupported()
+  const all = args.map((a) => dual(a, env))
+  const [a, b, c] = all as [Dual, Dual, Dual]
+  const v = apply(f, ...all.map((x) => x.v))
+  const u = a.v
+  const du = a.d
+  const out = (d: number): Dual => ({ v, d })
+  const log = (x: Dual, base: Dual): number =>
+    x.d / x.v / Math.log(base.v) - (Math.log(x.v) * (base.d / base.v)) / Math.log(base.v) ** 2
+  switch (f) {
+    case 'frac': return out(slopeSum(du, -v * b.d) / b.v)
+    case 'mixed': {
+      const part = slopeSum(b.d, -(b.v / c.v) * c.d) / c.v
+      return out(a.v < 0 ? a.d - part : a.d + part)
+    }
+    case 'pow': return out(powerSlope(a, b, v))
+    case 'sqrt': return out(u === 0 ? fail() : du / (2 * v))
+    case 'cbrt': return out(u === 0 ? fail() : du / (3 * v * v))
+    case 'root': {
+      if (a.d === 0) return out(powerSlope(b, { v: 1 / a.v, d: 0 }, v))
+      if (b.v <= 0) throw math()
+      return out(v * (b.d / (b.v * a.v) - (Math.log(b.v) * a.d) / (a.v * a.v)))
+    }
+    case 'abs': case 'Abs':
+      if (u === 0) return out(du === 0 ? 0 : fail())
+      return out(u < 0 ? -du : du)
+    case 'ln': return out(du / u)
+    case 'log': return out(args.length === 2 ? log(b, a) : du / (u * Math.LN10))
+    case 'logb': return out(log(b, a))
+    case 'sin': return out(apply('cos', u) * unit * du)
+    case 'cos': return out(-apply('sin', u) * unit * du)
+    case 'tan': return out((1 + v * v) * unit * du)
+    case 'asin': case 'acos': {
+      if (Math.abs(u) >= 1) throw math()
+      const d = du / (Math.sqrt((1 - u) * (1 + u)) * unit)
+      return out(f === 'asin' ? d : -d)
+    }
+    case 'atan': return out(du / ((1 + u * u) * unit))
+    case 'sinh': return out(Math.cosh(u) * du)
+    case 'cosh': return out(Math.sinh(u) * du)
+    case 'tanh': return out(du / Math.cosh(u) ** 2)
+    case 'asinh': return out(du / Math.hypot(u, 1))
+    case 'acosh': return out(u <= 1 ? fail() : du / Math.sqrt((u - 1) * (u + 1)))
+    case 'atanh': return out(du / ((1 - u) * (1 + u)))
+    default: throw new Unsupported()
+  }
+}
+
+/** f′ at `at`, exactly by rule where possible, and otherwise by differences. */
+function derivativeAt(body: Ast, at: number, env: Env): number {
+  const inner: Env = { ...env, exact: false, x: at }
+  try {
+    const { d } = dual(body, inner)
+    if (!Number.isFinite(d)) throw math()
+    return d
+  } catch (e) {
+    if (!(e instanceof Unsupported)) throw e
+    return N.derivative(inX(body, env), at)
+  }
+}
+
 function call(f: string, args: Ast[], env: Env): Value {
   if (f === 'int') {
     const lo = asReal(run(args[1]!, env)).x
     const hi = asReal(run(args[2]!, env)).x
-    return num(real(N.integrate(inX(args[0]!, env), lo, hi)))
+    return num(real(integral(args[0]!, lo, hi, env)))
   }
-  if (f === 'diff') return num(real(N.derivative(inX(args[0]!, env), asReal(run(args[1]!, env)).x)))
+  if (f === 'diff') return num(real(derivativeAt(args[0]!, asReal(run(args[1]!, env)).x, env)))
   if (f === 'sum') {
     const lo = integer(asReal(run(args[1]!, env)))
     const hi = integer(asReal(run(args[2]!, env)))
@@ -607,7 +799,10 @@ function call(f: string, args: Ast[], env: Env): Value {
     const exact = env.exact && hi - lo < 200
     let total: Real = exact ? ZERO : { x: 0 }
     for (let x = lo; x <= hi; x++) {
-      const inner: Env = { ...env, exact, x: undefined, ctx: { ...env.ctx, vars: { ...env.ctx.vars, x } } }
+      // Copying the variables for every term is slow, so in floating point x is passed directly.
+      const inner: Env = exact
+        ? { ...env, exact, x: undefined, ctx: { ...env.ctx, vars: { ...env.ctx.vars, x } } }
+        : { ...env, exact, x }
       total = plus(total, asReal(run(args[0]!, inner)))
     }
     return num(total)
@@ -720,8 +915,9 @@ function postfixed(op: string, a: Value, env: Env): Value {
 }
 
 function run(ast: Ast, env: Env): Value {
-  if (--env.budget.left < 0) throw new CalcError('Time Out')
+  if (--env.budget.left < 0 || (meter && --meter.left < 0)) throw new CalcError('Time Out')
   switch (ast.t) {
+    case 'lit': return num({ x: ast.v })
     case 'num': {
       const x = Number(ast.digits + ast.rep.repeat(ast.rep ? Math.ceil(17 / ast.rep.length) : 0)) * 10 ** ast.exp
       return num(real(x, env.exact ? X.fromDecimal(ast.digits, ast.exp, ast.rep) : null))
@@ -769,11 +965,17 @@ export function compileRow(row: Row, ctx: EvalContext): (x: number) => number {
   const ast = parse(row, ctx.base)
   return (x) => {
     try {
-      const v = run(ast, { ctx, exact: false, x, budget: { left: 200_000 } })
+      const v = run(ast, { ctx, exact: false, x, budget: { left: 500_000 } })
       return v.kind === 'num' && !v.im ? v.re.x : NaN
     } catch (e) {
-      if (e instanceof CalcError) return NaN
+      // Running out of time is not "no value here": a search must not carry on as if it were.
+      if (e instanceof CalcError && e.kind !== 'Time Out') return NaN
       throw e
     }
   }
+}
+
+export function compileSlope(row: Row, ctx: EvalContext): (x: number) => number {
+  const ast = parse(row, ctx.base)
+  return (x) => derivativeAt(ast, x, { ctx, exact: false, budget: { left: 500_000 } })
 }

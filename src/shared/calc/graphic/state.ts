@@ -1,7 +1,7 @@
 // The graphing model's state (plain JSON) and the data its graph screen draws.
 
 import type { Edit } from '../editor'
-import type { AngleUnit, Value } from '../evaluate'
+import type { AngleUnit, Real, Value } from '../evaluate'
 import type { Curve, CurveType, Plot, TRange, Window } from '../graphing'
 import type { RegressionKind } from '../stats'
 
@@ -138,7 +138,7 @@ export interface EquationState {
   view: 'menu' | 'size' | 'grid' | 'results' | 'solver'
   kind: 'siml' | 'poly'
   n: number
-  cells: number[][]
+  cells: Real[][]
   row: number
   col: number
   entry: Edit | null
