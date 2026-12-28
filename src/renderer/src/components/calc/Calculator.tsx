@@ -93,7 +93,8 @@ export function Calculator({
   }, [room, onRoom])
 
   const press = useCallback((id: string) => setState((s: unknown) => machine.press(s, id)), [machine])
-  const screen = machine.screen(state)
+  // The quiz redraws every second for its clock; the display only needs to when a key is pressed.
+  const screen = useMemo(() => machine.screen(state), [machine, state])
 
   const takeFocus = (): void => panel.current?.focus({ preventScroll: true })
   /** Focus follows the calculator away and back, but never leaves an answer box. */
