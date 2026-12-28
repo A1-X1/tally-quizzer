@@ -66,7 +66,8 @@ function formulas(text: string): { tex: string; display: boolean }[] {
   return out
 }
 
-function textProblems(text: string): string[] {
+/** What stops one piece of text being shown, in a pack of the named kind. */
+export function textProblems(text: string, kind = 'study pack'): string[] {
   const out = graphProblems(text).map((p) => `${p.message} ${p.fix}`)
   const plain = findPlainMaths(text)
   if (plain) {
@@ -81,7 +82,7 @@ function textProblems(text: string): string[] {
     }
   }
   // A picture would have to come from the web, and a pack must not load anything.
-  if (mayHavePicture(text)) out.push("A study pack can't show images. Use a graph or chart block, a table or words instead.")
+  if (mayHavePicture(text)) out.push(`A ${kind} can't show images. Use a graph or chart block, a table or words instead.`)
   return out
 }
 

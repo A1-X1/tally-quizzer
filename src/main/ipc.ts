@@ -64,6 +64,7 @@ import { sync } from './sync/service'
 import { handle } from './ipc/handle'
 import { registerViewerIpc } from './ipc/viewer'
 import { registerPacksIpc } from './ipc/packs'
+import { registerTopicPacksIpc } from './ipc/topicPacks'
 import { registerMistakesIpc } from './ipc/mistakes'
 import { registerHintsIpc } from './ipc/hints'
 import { settingsSchema } from './ipc/attemptSettings'
@@ -834,7 +835,7 @@ export function registerIpc(): void {
     'claude:setTask',
     z
       .object({
-        kind: z.enum(['explain', 'pack', 'quiz', 'mark', 'ask']),
+        kind: z.enum(['explain', 'pack', 'topic', 'quiz', 'mark', 'ask']),
         model: z.string().max(200).optional(),
         instructions: z.string().max(100_000).optional()
       })
@@ -850,6 +851,7 @@ export function registerIpc(): void {
   })
   registerViewerIpc()
   registerPacksIpc()
+  registerTopicPacksIpc()
   registerMistakesIpc()
   registerHintsIpc()
   registerCramIpc()

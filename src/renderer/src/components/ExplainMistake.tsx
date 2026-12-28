@@ -5,6 +5,7 @@ import { href } from '../lib/router'
 import { ClaudeTask } from './Claude'
 import { MistakeChat } from './MistakeChat'
 import { RichText } from './RichText'
+import { QuestionTopicPack } from './TopicPacks'
 import { useToast } from './ui'
 
 // Whether to ask for similar questions too: one choice for every question, kept on this computer.
@@ -98,6 +99,7 @@ export function ExplainMistake({
           small
           testId="explain-mistake"
         />
+        <QuestionTopicPack attemptId={attemptId} moduleId={module.id} question={q} />
         <label className="mistake-similar small">
           <input type="checkbox" checked={similar} onChange={(e) => setSimilar(e.target.checked)} data-testid="explain-similar" />
           Also write similar questions

@@ -23,7 +23,7 @@ const SYNCED_TABLES_V6 = [
 ] as const
 
 /** Every table whose contents sync. Settings stay on each computer. */
-export const SYNCED_TABLES = [...SYNCED_TABLES_V6, 'quiz_assets', 'study_packs', 'doc_marks'] as const
+export const SYNCED_TABLES = [...SYNCED_TABLES_V6, 'quiz_assets', 'study_packs', 'doc_marks', 'topic_packs'] as const
 
 /** SQL for the triggers that tell sync a table has changed. */
 function clockTriggers(table: string): string {
@@ -462,6 +462,33 @@ export const MIGRATIONS: ((db: Database.Database) => void)[] = [
       END;
     `)
     db.exec(clockTriggers('doc_marks'))
+  },
+  // 14: topic packs (slideshows Claude writes to teach a topic, which Tally lays out as PDFs).
+  (db) => {
+    db.exec(`
+      CREATE TABLE topic_packs (
+        id INTEGER PRIMARY KEY,
+        uid TEXT,
+        module_id INTEGER NOT NULL REFERENCES modules(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        topic TEXT NOT NULL,
+        request_json TEXT NOT NULL,
+        materials_json TEXT NOT NULL DEFAULT '[]',
+        content_json TEXT NOT NULL,
+        source TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX topic_packs_module ON topic_packs(module_id);
+      CREATE UNIQUE INDEX topic_packs_uid ON topic_packs(uid);
+      CREATE TRIGGER topic_packs_uid AFTER INSERT ON topic_packs WHEN NEW.uid IS NULL BEGIN
+        UPDATE topic_packs SET uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+      END;
+      CREATE TRIGGER topic_packs_tombstone AFTER DELETE ON topic_packs WHEN OLD.uid IS NOT NULL BEGIN
+        INSERT OR IGNORE INTO sync_tombstones (uid, kind, deleted_at)
+          VALUES (OLD.uid, 'topic_packs', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+      END;
+    `)
+    db.exec(clockTriggers('topic_packs'))
   }
 ]
 

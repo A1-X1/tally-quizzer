@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { z } from 'zod'
 import { requireDb } from '../context'
-import { packPdf } from '../services/packPdf'
+import { packPdf, topicPdf, type PackPdf } from '../services/packPdf'
 import { UserError } from '../services/rows'
 import { questionSource } from '../services/sources'
 import { materialOriginal, openMaterial } from '../services/viewer'
@@ -13,8 +13,12 @@ import { handle } from './handle'
 const id = z.number().int().positive()
 const target = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('material'), id }).strict(),
-  z.object({ kind: z.literal('pack'), id, part: z.enum(['report', 'slides']) }).strict()
+  z.object({ kind: z.literal('pack'), id, part: z.enum(['report', 'slides']) }).strict(),
+  z.object({ kind: z.literal('topic'), id }).strict()
 ])
+
+/** The PDF of something Tally lays out itself. */
+const laidOut = (req: Exclude<z.infer<typeof target>, { kind: 'material' }>): Promise<PackPdf> => (req.kind === 'pack' ? packPdf(req.id, req.part) : topicPdf(req.id))
 
 async function pickSavePath(e: IpcMainInvokeEvent, filename: string): Promise<string | null> {
   const ext = path.extname(filename).slice(1)
@@ -38,13 +42,13 @@ async function save(write: () => Promise<void>): Promise<void> {
 
 export function registerViewerIpc(): void {
   // Addresses inside the app only: a document for the viewer's window, any page for the main one.
-  handle('viewer:window', z.object({ hash: z.string().max(20_000).regex(/^#\/view\/(material|pack)\/\d+(\?\S*)?$/) }).strict(), (req) => openViewerWindow(req.hash))
+  handle('viewer:window', z.object({ hash: z.string().max(20_000).regex(/^#\/view\/(material|pack|topic)\/\d+(\?\S*)?$/) }).strict(), (req) => openViewerWindow(req.hash))
   handle('viewer:showInMain', z.object({ hash: z.string().max(20_000).regex(/^#\/\S*$/) }).strict(), (req) => showInMain(req.hash))
 
   handle('viewer:open', target, async (req) => {
     const { db, dataDir } = requireDb()
     if (req.kind === 'material') return openMaterial(db, dataDir, req.id)
-    const p = await packPdf(req.id, req.part)
+    const p = await laidOut(req)
     // A Buffer may be a view into a larger pool; send only this document's bytes.
     return { title: p.title, moduleId: p.moduleId, moduleName: p.moduleName, filename: p.filename, pdf: new Uint8Array(p.pdf), pages: [], note: null }
   })
@@ -59,7 +63,7 @@ export function registerViewerIpc(): void {
       if (path.resolve(to) !== path.resolve(original.file)) await save(() => fs.promises.copyFile(original.file, to))
       return { path: to }
     }
-    const p = await packPdf(req.id, req.part)
+    const p = await laidOut(req)
     const to = await pickSavePath(e, p.filename)
     if (!to) return null
     await save(() => fs.promises.writeFile(to, p.pdf))

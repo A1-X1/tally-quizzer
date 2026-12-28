@@ -1018,7 +1018,7 @@ export interface McpPermissions {
 }
 
 /** What Tally has Claude do. Each kind can have its own model and instructions. */
-export type ClaudeTaskKind = 'explain' | 'pack' | 'quiz' | 'mark' | 'ask'
+export type ClaudeTaskKind = 'explain' | 'pack' | 'topic' | 'quiz' | 'mark' | 'ask'
 
 export interface ClaudeTaskSettings {
   /** A model's name, or '' for the one Claude Code normally uses. */
@@ -1131,6 +1131,7 @@ export interface SyncStatus {
 export type ViewerTarget =
   | { kind: 'material'; id: number }
   | { kind: 'pack'; id: number; part: PackPart }
+  | { kind: 'topic'; id: number }
 
 export interface ViewerDocument {
   title: string
@@ -1234,6 +1235,90 @@ export interface StudyPack extends StudyPackRow {
   moduleName: string
   stats: PackStats
   content: PackContent
+}
+
+// ---------------------------------------------------------------------------
+// Topic packs: a slideshow Claude writes to teach a topic
+
+export type TopicPackLength = 'short' | 'standard' | 'detailed'
+
+export interface TopicPackRequest {
+  moduleId: number
+  topic: string
+  /** Study materials to base it on; empty to write from the topic alone. */
+  materialIds: number[]
+  length: TopicPackLength
+  /** Anything else the student asked for. */
+  instructions: string
+  /** The question it was asked for from, when going over a finished quiz. */
+  question: { attemptId: number; questionId: number } | null
+}
+
+/** A drawing Claude made, as checked SVG. */
+export interface TopicDiagram {
+  svg: string
+  alt: string
+}
+
+/** What Claude writes. Every string may use Tally's Markdown, LaTeX, graph and chart blocks. */
+export interface TopicContent {
+  /** One to three sentences: what the topic is and why it matters. */
+  overview: string
+  /** What the student will be able to do. */
+  outcomes: string[]
+  explain: TopicSlide[]
+  examples: TopicExample[]
+  questions: TopicQuestion[]
+  /** The points to remember, for the last slide. */
+  recap: string[]
+}
+
+export interface TopicSlide {
+  title: string
+  body: string
+  terms: { term: string; meaning: string }[]
+  diagram: TopicDiagram | null
+  remember: string | null
+  /** e.g. "Lecture 3, page 12". */
+  source: string | null
+}
+
+export interface TopicExample {
+  title: string
+  question: string
+  /** The working, one step at a time. */
+  steps: string[]
+  answer: string
+  diagram: TopicDiagram | null
+}
+
+export interface TopicQuestion {
+  question: string
+  marks: number | null
+  diagram: TopicDiagram | null
+  /** The full working, shown on the slide after the question. */
+  solution: string
+  answer: string
+}
+
+export interface TopicPackRow {
+  id: number
+  moduleId: number
+  title: string
+  /** What was asked for. */
+  topic: string
+  source: string
+  createdAt: string
+  slides: number
+  examples: number
+  questions: number
+}
+
+export interface TopicPack extends TopicPackRow {
+  moduleName: string
+  /** Labels of the materials it was based on. */
+  materials: string[]
+  content: TopicContent
 }
 
 /** A quiz in the study pack picker. */

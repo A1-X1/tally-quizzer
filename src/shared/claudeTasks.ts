@@ -4,6 +4,7 @@ import type { ClaudeTaskKind } from './types'
 export const CLAUDE_TASKS: { kind: ClaudeTaskKind; label: string; where: string; example: string }[] = [
   { kind: 'explain', label: 'Explain mistakes', where: 'Explain with Claude, and your follow-up questions.', example: 'e.g. Start with an everyday analogy, then give the exam wording.' },
   { kind: 'pack', label: 'Study packs', where: 'Make a study pack.', example: 'e.g. Keep definitions to one line and add a common exam trap to each concept.' },
+  { kind: 'topic', label: 'Topic explanations', where: 'Create topic explanation.', example: 'e.g. Use an everyday analogy before each definition, and add more worked examples.' },
   { kind: 'quiz', label: 'Make quizzes', where: 'Make with Claude, and Quiz me on a page.', example: 'e.g. Use UK spelling and exam command words such as state, explain and evaluate.' },
   { kind: 'mark', label: 'Mark written answers', where: 'Mark with Claude. The mark scheme still decides the marks.', example: 'e.g. In the feedback, show how to reword my answer to get the marks.' },
   { kind: 'ask', label: 'Questions about your materials', where: 'Explain this and Ask Claude, in the document viewer.', example: 'e.g. Answer in under 100 words unless I ask for more.' }

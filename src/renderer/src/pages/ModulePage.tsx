@@ -2,6 +2,7 @@ import { CramButton } from '../components/CramButton'
 import { ExamPanel } from '../components/Exams'
 import { TopicMap } from '../components/TopicMap'
 import { StudyPacksSection } from '../components/StudyPacks'
+import { TopicPacksSection } from '../components/TopicPacks'
 import { useState } from 'react'
 import { api, errorMessage } from '../api'
 import { AttemptsTable } from '../components/AttemptsTable'
@@ -29,6 +30,7 @@ export function ModulePage({ id }: { id: number }) {
   const [busy, setBusy] = useState(false)
   const [making, setMaking] = useState(false)
   const [packAsks, setPackAsks] = useState(0)
+  const [topicAsks, setTopicAsks] = useState(0)
   const toast = useToast()
 
   if (error) return <div className="page"><ErrorNote>{error}</ErrorNote></div>
@@ -129,6 +131,11 @@ export function ModulePage({ id }: { id: number }) {
                 <Icon name="file" size={14} /> Make a study pack
               </button>
             ) : null}
+            {!m.archivedAt && data.quizzes.length > 0 ? (
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setTopicAsks((n) => n + 1)}>
+                <Icon name="file" size={14} /> Create topic explanation
+              </button>
+            ) : null}
             {!m.archivedAt ? (
               <ClaudeButton small testId="make-quiz" onClick={() => setMaking(true)}>
                 Make with Claude
@@ -187,6 +194,8 @@ export function ModulePage({ id }: { id: number }) {
       <StudySection module={m} onChanged={reload} />
 
       <StudyPacksSection moduleId={m.id} archived={!!m.archivedAt} asked={packAsks} />
+
+      <TopicPacksSection moduleId={m.id} archived={!!m.archivedAt} asked={topicAsks} />
 
       <MaterialsSection moduleId={m.id} archived={!!m.archivedAt} />
 

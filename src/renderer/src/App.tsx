@@ -19,19 +19,20 @@ import { CramPage } from './pages/Cram'
 import { SearchPalette } from './components/SearchPalette'
 import { ViewerPage, ViewerWindow } from './pages/Viewer'
 import { PrintPack } from './pages/PrintPack'
+import { PrintTopic } from './pages/PrintTopic'
 import { UploadPage } from './pages/Upload'
 import { Welcome } from './pages/Welcome'
 import { Onboarding } from './pages/Onboarding'
 import { SyncDialogs, SyncProvider } from './components/Sync'
 
 export function App() {
-  // Only the hidden window that makes a study pack's PDF opens this. It is a bare page: no
+  // Only the hidden window that makes a study or topic pack's PDF opens these. It is a bare page: no
   // shell, first-run screens, messages or update checks.
   const [print] = useState(() => {
     const r = parseHash(location.hash)
-    return r.name === 'print' ? r : null
+    return r.name === 'print' || r.name === 'printTopic' ? r : null
   })
-  if (print) return <PrintPack id={print.id} part={print.part} />
+  if (print) return print.name === 'print' ? <PrintPack id={print.id} part={print.part} /> : <PrintTopic id={print.id} />
   return new URLSearchParams(location.search).get('window') === 'viewer' ? <ViewerWindow /> : <Main />
 }
 

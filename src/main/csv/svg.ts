@@ -34,6 +34,70 @@ export function svgProblem(svg: string): string | null {
   return null
 }
 
+const NAME = '[A-Za-z_:\\u0080-\\uFFFF][-A-Za-z0-9_.:\\u0080-\\uFFFF]*'
+/** One piece of an XML file: a comment, CDATA, declaration, closing tag, opening tag or text. */
+const TOKEN = new RegExp(
+  `<!--[\\s\\S]*?-->|<!\\[CDATA\\[[\\s\\S]*?\\]\\]>|<\\?[\\s\\S]*?\\?>|</(${NAME})\\s*>|<(${NAME})((?:\\s+${NAME}\\s*=\\s*(?:"[^"]*"|'[^']*'))*)\\s*(/?)>|[^<]+`,
+  'y'
+)
+const ATTRIBUTE = new RegExp(`(${NAME})\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, 'g')
+
+/** What is wrong with the characters of some text or an attribute's value. */
+function characterProblem(text: string): string | null {
+  if (text.includes('<')) return 'has a bare < inside quotes. Write &lt; instead.'
+  const bad = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)([A-Za-z][A-Za-z0-9]*;)?/.exec(text)
+  if (!bad) return null
+  return bad[1]
+    ? `uses &${bad[1]}, which an SVG file doesn't know. Write the character itself, or its number such as &#949;.`
+    : 'has a bare &. Write &amp; instead.'
+}
+
+/**
+ * Why a drawing isn't well-formed XML, or null if it is. An <img> shows a broken picture for
+ * the slightest mistake, unlike HTML. Only for drawings being saved: stored ones are left be.
+ */
+export function svgSyntaxProblem(svg: string): string | null {
+  const text = svg.trim()
+  const open: { name: string; prefixes: string[] }[] = []
+  let roots = 0
+  TOKEN.lastIndex = 0
+  while (TOKEN.lastIndex < text.length) {
+    const at = TOKEN.lastIndex
+    const m = TOKEN.exec(text)
+    if (!m) {
+      const rest = text.slice(at, at + 60)
+      if (/^<[A-Za-z]/.test(rest)) return `has a tag that can't be read, at "${rest}". Put every attribute's value in matching quotes and end the tag with >.`
+      return `has a bare < in its text, at "${rest}". Write &lt; instead.`
+    }
+    const [piece, closing, opening, attributes, empty] = m
+    if (closing) {
+      const last = open.pop()
+      if (last?.name !== closing) return last ? `has <${last.name}> closed by </${closing}>. Close each element in turn.` : `has </${closing}> with nothing to close.`
+    } else if (opening) {
+      if (!open.length && ++roots > 1) return 'is not one <svg> element.'
+      const names: string[] = []
+      for (const [, name, double, single] of attributes.matchAll(ATTRIBUTE)) {
+        if (names.includes(name)) return `gives ${name} twice on one <${opening}>.`
+        names.push(name)
+        const why = characterProblem(double ?? single)
+        if (why) return why
+      }
+      const prefixes = names.filter((n) => n.startsWith('xmlns:')).map((n) => n.slice(6))
+      for (const name of [opening, ...names]) {
+        const prefix = name.includes(':') ? name.split(':')[0] : null
+        if (prefix && prefix !== 'xml' && prefix !== 'xmlns' && !prefixes.includes(prefix) && !open.some((e) => e.prefixes.includes(prefix))) {
+          return `uses ${name} without declaring xmlns:${prefix}. Leave the prefix out (href, not xlink:href).`
+        }
+      }
+      if (!empty) open.push({ name: opening, prefixes })
+    } else if (!piece.startsWith('<')) {
+      const why = characterProblem(piece)
+      if (why) return why
+    }
+  }
+  return open.length ? `has <${open[open.length - 1].name}> that is never closed.` : null
+}
+
 /**
  * The drawing ready to store: given the SVG namespace if it was left out (an <img> shows
  * nothing without it).
@@ -65,7 +129,7 @@ export function svgAssets(images: { path: string; svg: string }[]): { assets: Re
       problems.push(`Two images have the path "${path}". Give each its own name.`)
       continue
     }
-    const why = svgProblem(img.svg)
+    const why = svgProblem(img.svg) ?? svgSyntaxProblem(img.svg)
     if (why) {
       problems.push(`The image "${path}" ${why}`)
       continue

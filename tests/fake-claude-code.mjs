@@ -24,6 +24,7 @@ const TASKS = {
   'mcp__tally__create_quiz_from_csv,mcp__tally__get_quiz_csv_guide,mcp__tally__read_material': './fake-claude/makeQuiz.mjs',
   'mcp__tally__save_marking,mcp__tally__unmarked_answers': './fake-claude/marking.mjs',
   'mcp__tally__save_study_pack,mcp__tally__study_pack_brief': './fake-claude/pack.mjs',
+  'mcp__tally__read_material,mcp__tally__save_topic_pack,mcp__tally__topic_pack_brief': './fake-claude/topicPack.mjs',
   'mcp__tally__get_mistake,mcp__tally__save_mistake_explanation': './fake-claude/mistake.mjs',
   'mcp__tally__get_passage,mcp__tally__save_passage_answer': './fake-claude/ask.mjs',
   'mcp__tally__passage_quiz_guide,mcp__tally__save_passage_quiz': './fake-claude/passageQuiz.mjs'

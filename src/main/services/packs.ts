@@ -425,6 +425,20 @@ function describer(db: DB): (m: Mistake, history: Answer[]) => Record<string, un
   }
 }
 
+/**
+ * One answered question as the brief describes a mistake: the question, what the student
+ * answered, the right answer and the explanation. The answer may have been right.
+ */
+export function describeAnswered(db: DB, attemptId: number, questionId: number): Record<string, unknown> | null {
+  const moduleId = db.prepare('SELECT q.module_id FROM attempts a JOIN quizzes q ON q.id = a.quiz_id WHERE a.id = ?').pluck().get(attemptId) as number | undefined
+  const responseId = db.prepare('SELECT id FROM responses WHERE attempt_id = ? AND question_id = ?').pluck().get(attemptId, questionId) as number | undefined
+  if (moduleId === undefined || responseId === undefined) return null
+  const a = moduleAnswers(db, moduleId).find((x) => x.responseId === responseId)
+  if (!a) return null
+  const { marks_lost: _lost, missed: _missed, right_in_another_attempt: _other, ...body } = describer(db)({ key: a.key, topic: a.topic, wrong: [a], lost: 0 }, [a])
+  return { ...(a.topic ? { topic: a.topic } : {}), ...body }
+}
+
 export interface PackBrief {
   scope: PackScope
   moduleName: string

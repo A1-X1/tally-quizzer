@@ -9,7 +9,7 @@ import { ErrorNote, Loading, Segmented, ToastProvider, useToast } from '../compo
 import { go, href, parseHash, useRoute } from '../lib/router'
 import { ThemeProvider } from '../lib/theme'
 
-const keyOf = (t: ViewerTarget): string => (t.kind === 'pack' ? `pack-${t.id}-${t.part}` : `material-${t.id}`)
+const keyOf = (t: ViewerTarget): string => (t.kind === 'pack' ? `pack-${t.id}-${t.part}` : `${t.kind}-${t.id}`)
 
 const PROBLEMS: Record<PdfProblem, string> = {
   damaged: 'This PDF is damaged, so its pages can’t be shown.',
@@ -36,7 +36,7 @@ function NewWindow({ place, onOpened }: { place: () => string; onOpened?: () => 
   )
 }
 
-/** A material or a study pack. Embedded with `compact` beside the results, or whole in ViewerPage. */
+/** A material, study pack or topic pack. Embedded with `compact` beside the results, or whole in ViewerPage. */
 export function DocumentViewer({
   target,
   page,
@@ -240,9 +240,12 @@ export function ViewerPage({ target, page, find, ownWindow = false }: { target: 
         <div className="viewer-title">
           <h1 title={doc?.title}>{doc?.title ?? 'Document'}</h1>
           {doc ? (
-            <a className="small" href={href({ name: 'module', id: doc.moduleId })}>
-              {doc.moduleName}
-            </a>
+            <span className="viewer-where">
+              <a className="small" href={href({ name: 'module', id: doc.moduleId })}>
+                {doc.moduleName}
+              </a>
+              {target.kind === 'topic' ? <span className="tag">Topic pack</span> : null}
+            </span>
           ) : null}
         </div>
         {target.kind === 'pack' ? (
@@ -258,7 +261,7 @@ export function ViewerPage({ target, page, find, ownWindow = false }: { target: 
         ) : null}
         {ownWindow ? null : <NewWindow place={() => location.hash} />}
         <button type="button" className="btn btn-secondary btn-sm" onClick={() => void save()} disabled={!doc || saving} data-testid="viewer-save">
-          <Icon name="download" size={15} /> Save a copy
+          <Icon name="download" size={15} /> {target.kind === 'topic' ? 'Save as PDF' : 'Save a copy'}
         </button>
       </header>
       <DocumentViewer target={target} page={page} find={find} onDocument={setDoc} onPage={onPage} />

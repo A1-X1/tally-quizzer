@@ -210,6 +210,10 @@ function readIndex(db: DB, clock: number, old: Index | undefined): Index {
     const m = moduleOf(p.module_id)
     add('pack', p.title, '', m.name, m.archived, `#/view/pack/${p.id}?part=report`)
   }
+  for (const p of db.prepare('SELECT id, title, topic, module_id FROM topic_packs ORDER BY id DESC').all() as { id: number; title: string; topic: string; module_id: number }[]) {
+    const m = moduleOf(p.module_id)
+    add('pack', p.title, p.topic, m.name, m.archived, `#/view/topic/${p.id}`)
+  }
 
   type MarkRow = { page: number; quote: string; note: string; question: string | null; answer: string | null; material_id: number }
   const notes: Note[] = []

@@ -1,4 +1,4 @@
-// Making a printed study pack fit its pages. Paper can't scroll, so anything too wide is shrunk,
+// Making printed study and topic packs fit their pages. Paper can't scroll, so anything too wide is shrunk,
 // a slide's text is sized to fill the slide, and a concept with more than one slide can hold at a
 // readable size is dealt out over as many as it needs, under the same heading.
 //
@@ -11,6 +11,7 @@ export function fitWidth(el: HTMLElement): void {
   for (const x of el.querySelectorAll<HTMLElement>(`.math-display, .rich-table, .proof, ${inlineMaths}`)) {
     x.style.zoom = ''
     const inline = x.matches(inlineMaths)
+    if (inline) keepWhole(x)
     // An inline formula breaks between its parts, so only one part can be too wide.
     const room = inline ? (x.closest<HTMLElement>('p, li, td, th, .rich')?.parentElement?.clientWidth ?? 0) : x.clientWidth
     const need = inline
@@ -18,6 +19,16 @@ export function fitWidth(el: HTMLElement): void {
       : (x.matches('.rich-table') ? (x.firstElementChild as HTMLElement) : x).scrollWidth
     if (room > 0 && need > room + 1) x.style.zoom = String(Math.max(0.3, room / need))
   }
+}
+
+/** On topic slides, a formula that fits on a line isn't broken across two. */
+function keepWhole(x: HTMLElement): void {
+  if (!x.closest('.print-topic') || x.closest('table')) return
+  x.style.whiteSpace = 'nowrap'
+  const line = x.closest<HTMLElement>('p, li, dd, dt, div')
+  if (!line) return
+  const style = getComputedStyle(line)
+  if (x.offsetWidth > line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) x.style.whiteSpace = ''
 }
 
 /** Text sizes to try, largest first. A concept that fits at none of them gets more slides. */
@@ -29,18 +40,56 @@ const LONG_SIZES = [0.94, 0.88]
 
 const over = (el: HTMLElement): boolean => el.scrollHeight > el.clientHeight + 1
 
-export function fitSlide(slide: HTMLElement): void {
-  const page = slide.querySelector<HTMLElement>('.ps-fit')
-  if (!page) return
+/** How one kind of slide is made to fit. */
+export interface Fit {
+  /** The box that mustn't overflow. */
+  page: string
+  /** The pieces dealt out over more slides, in reading order, and those of them never split. */
+  parts: string
+  whole: string
+  /** The class of each column of a dealt slide. */
+  column: string
+  /** Sizes for a slide on its own, largest first. */
+  sizes: number[]
+  /** Sizes for a slide that runs on; empty when it has to stay one slide. */
+  longSizes: number[]
+  /** Mark the heading of a slide that carries on. */
+  again: (heading: HTMLElement) => HTMLElement
+}
+
+/** The heading again, but only once in the PDF's outline. */
+export function repeatHeading(heading: HTMLElement, className: string): HTMLElement {
+  const p = document.createElement('p')
+  p.className = className
+  p.append(...heading.childNodes)
+  heading.replaceWith(p)
+  return p
+}
+
+function packFit(slide: HTMLElement): Fit {
   const concept = slide.classList.contains('ps-concept')
-  for (const size of concept ? SIZES : [...SIZES, ...SMALLER]) {
+  return {
+    page: '.ps-fit',
+    parts: '.ps-part, .ps-remember',
+    whole: '.ps-remember',
+    column: 'ps-col',
+    sizes: concept ? SIZES : [...SIZES, ...SMALLER],
+    longSizes: concept ? LONG_SIZES : [],
+    again: (h) => repeatHeading(h, 'ps-again')
+  }
+}
+
+export function fitSlide(slide: HTMLElement, fit: Fit = packFit(slide)): void {
+  const page = slide.querySelector<HTMLElement>(fit.page)
+  if (!page) return
+  for (const size of fit.sizes) {
     slide.style.setProperty('--fs', String(size))
     fitWidth(slide)
     if (!over(page)) return
   }
-  if (!concept) return
-  const tries = LONG_SIZES.map((size) => {
-    const pages = deal(slide, size)
+  if (!fit.longSizes.length) return
+  const tries = fit.longSizes.map((size) => {
+    const pages = deal(slide, size, fit)
     for (const p of pages) p.remove()
     return pages
   })
@@ -51,22 +100,26 @@ export function fitSlide(slide: HTMLElement): void {
 function piecesOf(part: HTMLElement): { holder: HTMLElement[]; piece: Node }[] {
   const out: { holder: HTMLElement[]; piece: Node }[] = []
   const shell = (el: HTMLElement): HTMLElement => el.cloneNode(false) as HTMLElement
+  /** A list is dealt out item by item, each inside a copy of the list it came from. */
+  const items = (holder: HTMLElement[], list: HTMLElement): void => {
+    const first = Number(list.getAttribute('start') ?? 1)
+    ;[...list.children].forEach((li, i) => {
+      const copy = shell(list)
+      if (list.matches('ol')) copy.setAttribute('start', String(first + i))
+      // The list is told apart by its original, so items that stay together share one copy.
+      out.push({ holder: [...holder, Object.assign(copy, { from: list })], piece: li })
+    })
+  }
   for (const child of [...part.children] as HTMLElement[]) {
     if (child.matches('h3')) continue
     if (child.matches('dl')) for (const d of [...child.children]) out.push({ holder: [child], piece: d })
     else if (child.matches('.rich-block')) {
       for (const block of [...child.children] as HTMLElement[]) {
-        if (block.matches('ul, ol')) {
-          const first = Number(block.getAttribute('start') ?? 1)
-          ;[...block.children].forEach((li, i) => {
-            const list = shell(block)
-            if (block.matches('ol')) list.setAttribute('start', String(first + i))
-            // The list is told apart by its original, so items that stay together share one copy.
-            out.push({ holder: [child, Object.assign(list, { from: block })], piece: li })
-          })
-        } else out.push({ holder: [child], piece: block })
+        if (block.matches('ul, ol')) items([child], block)
+        else out.push({ holder: [child], piece: block })
       }
-    } else out.push({ holder: [], piece: child })
+    } else if (child.matches('ul, ol')) items([], child)
+    else out.push({ holder: [], piece: child })
   }
   return out
 }
@@ -76,15 +129,15 @@ function wordsOf(el: HTMLElement): Node[] {
   return [...el.childNodes].flatMap((n) => (n.nodeType === Node.TEXT_NODE ? (n.textContent ?? '').split(/(?<=\s)/).map((w) => document.createTextNode(w)) : [n]))
 }
 
-/** Lay a long concept out over several slides, in two columns each, in reading order. */
-function deal(slide: HTMLElement, size: number): HTMLElement[] {
+/** Lay a long slide out over several, in two columns each, in reading order. */
+function deal(slide: HTMLElement, size: number, fit: Fit): HTMLElement[] {
   const pages: HTMLElement[] = []
-  const parts = [...slide.querySelectorAll<HTMLElement>('.ps-part, .ps-remember')]
-  const work = parts.map((part) => ({ part, pieces: part.matches('.ps-remember') ? [] : piecesOf(part) }))
+  const parts = [...slide.querySelectorAll<HTMLElement>(fit.parts)]
+  const work = parts.map((part) => ({ part, pieces: part.matches(fit.whole) ? [] : piecesOf(part) }))
   const blank = slide.cloneNode(true) as HTMLElement
   blank.style.setProperty('--fs', String(size))
   blank.classList.add('is-dealt')
-  blank.querySelector('.ps-fit')!.innerHTML = '<div class="ps-col"></div><div class="ps-col"></div>'
+  blank.querySelector(fit.page)!.innerHTML = `<div class="${fit.column}"></div>`.repeat(2)
 
   let last: HTMLElement = slide
   let cols: HTMLElement[] = []
@@ -97,19 +150,13 @@ function deal(slide: HTMLElement, size: number): HTMLElement[] {
     }
     const page = blank.cloneNode(true) as HTMLElement
     if (last !== slide) {
-      // The same heading, but only once in the PDF's outline.
-      const h = page.querySelector('h2')
-      if (h) {
-        const p = document.createElement('p')
-        p.className = 'ps-again'
-        p.append(...h.childNodes)
-        h.replaceWith(p)
-      }
+      const h = page.querySelector<HTMLElement>('h2')
+      if (h) fit.again(h)
     }
     last.after(page)
     last = page
     pages.push(page)
-    cols = [...page.querySelectorAll<HTMLElement>('.ps-col')]
+    cols = [...page.querySelectorAll<HTMLElement>(`.${fit.column}`)]
     col = cols[0]
   }
   nextColumn()
@@ -161,6 +208,22 @@ function deal(slide: HTMLElement, size: number): HTMLElement[] {
       open = open.filter((o) => o.el.isConnected)
     }
     pieces.forEach(({ holder, piece: original }, i) => {
+      // A line ending in a colon leads into what follows, so it goes where that goes.
+      const next = pieces[i + 1]
+      if (next && (original as HTMLElement).matches?.('p') && original.textContent?.trim().endsWith(':')) {
+        const lead = original.cloneNode(true) as HTMLElement
+        const led = next.piece.cloneNode(true) as HTMLElement
+        place(holder, lead, i === 0)
+        place(next.holder, led, false)
+        fitWidth(col)
+        const apart = over(col)
+        undo(led)
+        undo(lead)
+        if (apart && col.childElementCount > 0) {
+          nextColumn()
+          box = null
+        }
+      }
       const piece = original.cloneNode(true) as HTMLElement
       const start = i === 0
       place(holder, piece, start)
