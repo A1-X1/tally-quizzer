@@ -97,11 +97,19 @@ export function Calculator({
   const screen = useMemo(() => machine.screen(state), [machine, state])
 
   const takeFocus = (): void => panel.current?.focus({ preventScroll: true })
-  /** Focus follows the calculator away and back, but never leaves an answer box. */
-  const show = (next: boolean): void => {
+  /**
+   * Focus follows the calculator away and back, but never leaves an answer box. Hidden with the
+   * mouse, it goes to the quiz instead, so that Enter is the next question and not the calculator.
+   */
+  const show = (next: boolean, byMouse: boolean): void => {
     const follow = !isTextBox(document.activeElement)
     setHidden(!next)
-    if (follow) requestAnimationFrame(() => (next ? takeFocus() : tab.current?.focus({ preventScroll: true })))
+    if (!follow) return
+    requestAnimationFrame(() => {
+      if (next) takeFocus()
+      else if (byMouse) (document.activeElement as HTMLElement | null)?.blur()
+      else tab.current?.focus({ preventScroll: true })
+    })
   }
 
   const onKeyDown = (e: React.KeyboardEvent): void => {
@@ -187,7 +195,7 @@ export function Calculator({
                 </button>
               ))}
             </div>
-            <button type="button" className="calc-hide" onClick={() => show(false)}>
+            <button type="button" className="calc-hide" onClick={(e) => show(false, e.detail > 0)}>
               Hide
             </button>
           </div>
@@ -206,7 +214,7 @@ export function Calculator({
           ref={tab}
           style={{ top: Math.min(at.y + 48, bounds.height - 148) }}
           onMouseDown={(e) => e.preventDefault()}
-          onClick={() => show(true)}
+          onClick={(e) => show(true, e.detail > 0)}
           data-testid="calc-tab"
         >
           Calculator

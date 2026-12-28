@@ -124,6 +124,9 @@ test('the calculator is chosen on the setup page, floats over the quiz and keeps
   // Hidden to the side and brought back to where it was, with its working.
   const at = (await calc.boundingBox())!
   await calc.getByRole('button', { name: 'Hide' }).click()
+  // The keyboard is the quiz's again: Enter mustn't bring the calculator back.
+  await expect(page.getByTestId('calc-tab')).toBeVisible()
+  await expect.poll(() => page.evaluate(() => document.activeElement?.tagName)).toBe('BODY')
   await expect(calc).toBeHidden()
   await page.getByTestId('next').click()
   await expect(number).toHaveText('Question 2 of 2')
