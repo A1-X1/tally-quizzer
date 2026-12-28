@@ -7,7 +7,7 @@ import type { CsvIssue, PackContent } from '../../shared/types'
 import { percentage } from '../marking'
 import { validateDraft } from '../services/drafts'
 import { contentProblems, contentShape } from '../services/packContent'
-import { brief, checkScope, save } from '../services/packs'
+import { brief, checkScope, save, type PackIntro } from '../services/packs'
 import { UserError } from '../services/rows'
 import { QUIZ_CSV_GUIDE } from './guides'
 import { ToolError, type ToolDef } from './toolTypes'
@@ -38,6 +38,31 @@ const HOW_TO_WRITE = `How to write a study pack
 - ${GRAPH_RULE} In a study pack, use them wherever a curve or a comparison of numbers makes the idea clearer.
 - Text can use Markdown: lists, tables, bold and code. Images are not allowed.`
 
+/** Quizzes, and topics from the weakest, named in the overview. Tally lists them all in the pack itself. */
+const MAX_LISTED = 30
+
+/** The first page's instructions and overview. */
+const intro: PackIntro = (b) => ({
+  overview: {
+    score: `${percentage(b.stats.awarded, b.stats.available)}%`,
+    marks: `${b.stats.awarded} of ${b.stats.available}`,
+    questions_answered: b.stats.questions,
+    questions_wrong: b.stats.wrong,
+    minutes: Math.round(b.stats.seconds / 6) / 10,
+    quizzes: b.stats.quizzes.slice(0, MAX_LISTED).map((q) => ({ title: q.title, attempts: q.attempts, score: `${q.percentage}%` })),
+    topics: [...b.stats.topics].sort((x, y) => x.percentage - y.percentage).slice(0, MAX_LISTED).map((t) => ({ topic: t.topic, score: `${t.percentage}%`, wrong: `${t.wrong} of ${t.questions}` })),
+    traps: b.stats.traps
+  },
+  ...(b.unmarked ? { unmarked_written_answers_left_out: b.unmarked } : {}),
+  ...(b.leftOut ? { note: `The ${b.leftOut} least costly mistakes are left out to keep this brief a readable size.` } : {}),
+  how_to_write: HOW_TO_WRITE,
+  ...(b.scope.practice
+    ? {
+        practice: `Also write 5 to 20 NEW questions that test the same ideas in different settings, as Tally CSV in practice_csv. Don't reuse the questions below. Pictures can't be sent with a study pack, so use only graph and chart blocks. The format:\n\n${QUIZ_CSV_GUIDE}`
+      }
+    : {})
+})
+
 const issue = (e: CsvIssue): string => `practice_csv, ${e.row ? `row ${e.row}` : 'the CSV'}${e.column ? ` (${e.column})` : ''}: ${e.message} ${e.fix}`.trim()
 
 export const PACK_TOOL_DEFS: ToolDef[] = [
@@ -50,33 +75,14 @@ export const PACK_TOOL_DEFS: ToolDef[] = [
     needs: 'studyHelp',
     readOnly: true,
     run: ({ db }, a) => {
-      const b = brief(db, fromToolScope(a.scope as PackToolScope), (a.page as number | undefined) ?? 1)
+      const b = brief(db, fromToolScope(a.scope as PackToolScope), (a.page as number | undefined) ?? 1, intro)
       const first = b.page === 1
       return {
         module: b.moduleName,
         page: b.page,
         pages: b.pages,
         ...(first
-          ? {
-              overview: {
-                score: `${percentage(b.stats.awarded, b.stats.available)}%`,
-                marks: `${b.stats.awarded} of ${b.stats.available}`,
-                questions_answered: b.stats.questions,
-                questions_wrong: b.stats.wrong,
-                minutes: Math.round(b.stats.seconds / 6) / 10,
-                quizzes: b.stats.quizzes.map((q) => ({ title: q.title, attempts: q.attempts, score: `${q.percentage}%` })),
-                topics: b.stats.topics.map((t) => ({ topic: t.topic, score: `${t.percentage}%`, wrong: `${t.wrong} of ${t.questions}` })),
-                traps: b.stats.traps
-              },
-              ...(b.unmarked ? { unmarked_written_answers_left_out: b.unmarked } : {}),
-              ...(b.leftOut ? { note: `The ${b.leftOut} least costly mistakes are left out to keep this brief a readable size.` } : {}),
-              how_to_write: HOW_TO_WRITE,
-              ...(b.scope.practice
-                ? {
-                    practice: `Also write 5 to 20 NEW questions that test the same ideas in different settings, as Tally CSV in practice_csv. Don't reuse the questions below. Pictures can't be sent with a study pack, so use only graph and chart blocks. The format:\n\n${QUIZ_CSV_GUIDE}`
-                  }
-                : {})
-            }
+          ? intro(b)
           : {}),
         max_slides: b.scope.maxSlides,
         topics: b.topics,

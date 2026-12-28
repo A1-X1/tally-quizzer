@@ -736,7 +736,10 @@ export async function callTool(ctx: ToolContext, name: string, rawArgs: unknown)
   }
 }
 
-export function toolList(): { name: string; title: string; description: string; inputSchema: unknown; annotations: Record<string, unknown> }[] {
+/** Without this, Claude Code shows Claude only the first 2 KB of a reply over about 50,000 characters. */
+const MAX_REPLY_CHARS = 200_000
+
+export function toolList(): { name: string; title: string; description: string; inputSchema: unknown; annotations: Record<string, unknown>; _meta: Record<string, number> }[] {
   return TOOLS.map((t) => {
     const schema = z.toJSONSchema(t.input, { io: 'input' }) as Record<string, unknown>
     delete schema.$schema
@@ -745,7 +748,8 @@ export function toolList(): { name: string; title: string; description: string; 
       title: t.title,
       description: t.description,
       inputSchema: schema,
-      annotations: { title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, idempotentHint: t.readOnly, openWorldHint: false }
+      annotations: { title: t.title, readOnlyHint: t.readOnly, destructiveHint: false, idempotentHint: t.readOnly, openWorldHint: false },
+      _meta: { 'anthropic/maxResultSizeChars': MAX_REPLY_CHARS }
     }
   })
 }

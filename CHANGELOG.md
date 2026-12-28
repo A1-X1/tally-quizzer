@@ -2,6 +2,10 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.11.1
+
+Fixed: a study pack covering many mistakes, with practice questions ticked, could stop with “Claude finished without saving a study pack”. Tally sent Claude more than it could be shown at once. It now sends it in smaller pages.
+
 ## 1.11.0
 
 **A calculator in quizzes.** Turn on **Calculator** in a quiz's settings before you start, and choose GCSE scientific, A Level scientific or Graphing. Drag it anywhere, change its size, or hide it to the side; your working stays while you move between questions.

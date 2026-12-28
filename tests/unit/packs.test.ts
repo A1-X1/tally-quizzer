@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { openDatabase, type DB } from '../../src/main/db/connection'
 import { PACK_TOOLS, runClaudeCode } from '../../src/main/claudeCode'
 import { PACK_TOOL_DEFS } from '../../src/main/mcp/packTools'
+import { callTool, toolList } from '../../src/main/mcp/tools'
 import { writePermissions } from '../../src/main/mcp/permissions'
 import * as attempts from '../../src/main/services/attempts'
 import { createDraft } from '../../src/main/services/drafts'
@@ -134,7 +135,7 @@ describe('what a study pack covers', () => {
     const s = scope({ quizIds: [q] })
     const first = packs.brief(db, s)
     expect(first.pages).toBeGreaterThan(1)
-    expect(first.pages).toBeLessThanOrEqual(6)
+    expect(first.pages).toBeLessThanOrEqual(8)
     const seen = Array.from({ length: first.pages }, (_, i) => packs.brief(db, s, i + 1)).flatMap((b) => {
       expect(JSON.stringify(b.topics, null, 1).length).toBeLessThan(45_000)
       return b.topics.flatMap((t) => t.mistakes.map((m) => String(m.question)))
@@ -143,6 +144,39 @@ describe('what a study pack covers', () => {
     expect(seen.length + first.leftOut).toBe(200)
     expect(seen.some((x) => x.startsWith('199 '))).toBe(true)
     expect(() => packs.brief(db, s, first.pages + 1)).toThrow(/there is no page/)
+  })
+})
+
+describe('the size of what Claude is sent', () => {
+  // Claude Code shows Claude only the first 2 KB of a reply over about 50,000 characters.
+  it('counts the instructions and the overview in each page, not only the mistakes', async () => {
+    const { db, quiz, take, scope } = setup()
+    writePermissions(db, { studyHelp: true })
+    const maths = 'Find $\\\\frac{a}{b}$ again. '.repeat(30)
+    const ids = Array.from({ length: 60 }, (_, n) => {
+      const q = quiz(`Quiz number ${n} with a fairly long title`, [choice(`${n} ${maths}`, `A topic with a long name, ${n}`)])
+      take(q, [0], '2026-11-01T10:00:00.000Z')
+      return q
+    })
+    for (const practice of [true, false]) {
+      const asked = toToolScope(scope({ quizIds: ids, practice }))
+      const seen: string[] = []
+      let pages = 1
+      for (let page = 1; page <= pages; page++) {
+        const r = await callTool({ db, dataDir: '', client: 'Claude' }, 'study_pack_brief', { scope: asked, page })
+        expect(r.isError).toBe(false)
+        expect(r.text.length).toBeLessThan(30_000)
+        const b = JSON.parse(r.text)
+        pages = b.pages
+        if (page === 1) expect(b.how_to_write).toBeTruthy()
+        for (const t of b.topics) for (const m of t.mistakes) seen.push(m.question)
+      }
+      expect(new Set(seen).size).toBe(60)
+    }
+  })
+
+  it('asks Claude Code to show every reply in full', () => {
+    for (const t of toolList()) expect(t._meta['anthropic/maxResultSizeChars']).toBeGreaterThanOrEqual(200_000)
   })
 })
 

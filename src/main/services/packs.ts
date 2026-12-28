@@ -283,9 +283,13 @@ function coverMistakes(db: DB, scope: PackScope): Covered & { mistakes: Mistake[
 // ---------------------------------------------------------------------------
 // The brief Claude writes from
 
-/** Each page of the brief fits comfortably in one tool reply; the pages together in one conversation. */
-const PAGE_CHARS = 30_000
-const MAX_PAGES = 6
+/**
+ * Each page of the brief fits comfortably in one tool reply, with everything sent beside the
+ * mistakes; the pages together fit in one conversation. Claude Code shows Claude only the start
+ * of a reply over about 50,000 characters.
+ */
+const PAGE_CHARS = 24_000
+const MAX_PAGES = 8
 const MAX_MISTAKES = 150
 /** With every answer covered: the most wrong answers shown for one question. */
 const MAX_ANSWERS_EACH = 3
@@ -452,8 +456,17 @@ export interface PackBrief {
   topics: { topic: string | null; mistakes: Record<string, unknown>[] }[]
 }
 
-/** One page of the brief: the mistakes grouped by topic, costliest topic and question first. */
-export function brief(db: DB, asked: PackScope, page = 1): PackBrief {
+/** What comes before the mistakes on the first page. */
+export type PackIntro = (b: Pick<PackBrief, 'scope' | 'stats' | 'unmarked' | 'leftOut'>) => Record<string, unknown>
+
+/** As sent: indented inside its topic. */
+const sizeOf = (value: unknown): number => JSON.stringify([[[value]]], null, 1).length
+
+/**
+ * One page of the brief: the mistakes grouped by topic, costliest topic and question first. The
+ * first page leaves room for the intro, and holds only that when the intro fills it.
+ */
+export function brief(db: DB, asked: PackScope, page = 1, intro?: PackIntro): PackBrief {
   const c = coverMistakes(db, asked)
   const describe = describer(db)
   const items: { m: Mistake; body: Record<string, unknown>; size: number }[] = []
@@ -461,7 +474,7 @@ export function brief(db: DB, asked: PackScope, page = 1): PackBrief {
   for (const m of c.mistakes) {
     if (items.length >= MAX_MISTAKES) break
     const body = describe(m, c.history.get(m.key) ?? m.wrong)
-    const size = JSON.stringify(body, null, 1).length
+    const size = sizeOf(body)
     // Leave room for pages that don't fill exactly.
     if (items.length && total + size > PAGE_CHARS * (MAX_PAGES - 1)) break
     total += size
@@ -473,7 +486,8 @@ export function brief(db: DB, asked: PackScope, page = 1): PackBrief {
     .sort((a, b) => b[1] - a[1])
     .flatMap(([topic]) => items.filter((x) => x.m.topic === topic))
   const pages: (typeof items)[] = [[]]
-  let used = 0
+  const leftOut = c.mistakes.length - items.length
+  let used = intro ? sizeOf(intro({ scope: c.scope, stats: c.stats, unmarked: c.unmarked, leftOut })) : 0
   for (const x of ordered) {
     if (used && used + x.size > PAGE_CHARS) {
       pages.push([])
@@ -496,7 +510,7 @@ export function brief(db: DB, asked: PackScope, page = 1): PackBrief {
     pages: pages.length,
     stats: c.stats,
     unmarked: c.unmarked,
-    leftOut: c.mistakes.length - items.length,
+    leftOut,
     topics
   }
 }
