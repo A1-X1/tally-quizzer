@@ -2,6 +2,16 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.11.0
+
+**A calculator in quizzes.** Turn on **Calculator** in a quiz's settings before you start, and choose GCSE scientific, A Level scientific or Graphing. Drag it anywhere, change its size, or hide it to the side; your working stays while you move between questions.
+
+- **GCSE:** exact fractions and surds, trig, prime factors, recurring decimals, statistics, tables and ratio.
+- **A Level:** adds calculus, equations and inequalities, complex numbers, matrices, vectors, number bases and distributions.
+- **Graphing:** draws up to ten functions and finds roots, turning points, intersections and areas, with tables, statistics and equations.
+
+**Topic packs.** **Create topic explanation**, on a module page or beside **Explain with Claude** after a quiz, has Claude write a slideshow that teaches a topic: the explanation with diagrams, worked examples, then questions, each with its solution on the next slide. Base it on your own lectures, choose how long it is, and open it in Tally or save it as a PDF. This changes Tally's data format, so update Tally on every computer you sync.
+
 ## 1.10.4
 
 Fixed: quitting Tally while Claude was working left Claude to finish in the background, using your limit. Quitting now stops it.

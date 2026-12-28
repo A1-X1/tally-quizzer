@@ -34,7 +34,9 @@ Everything stays on your computer in a single file you choose. There is no accou
 - **Study packs:** choose quizzes (or all of them) and Claude writes a report on your mistakes and a slide per concept, as PDFs, with new practice questions.
 - **Explain with Claude** on any answer that lost marks, with follow-up questions, and similar questions if you want them.
 - Choose Claude's model, and add your own instructions, for each thing it does in Tally.
-- A PDF viewer for course materials and study packs, and **Open the source** to see the page a question came from beside your results, or in its own window.
+- **Topic packs:** Claude writes a slideshow that teaches a topic, from your own lectures if you like: explanation, worked examples, then questions with solutions.
+- **A calculator in quizzes:** GCSE scientific, A Level scientific or graphing. Drag it, or hide it to the side.
+- A PDF viewer for course materials, study packs and topic packs, and **Open the source** to see the page a question came from beside your results, or in its own window.
 - Pace against the exam's target per question, traps fallen for, and every answer exportable as CSV or JSON.
 - A dashboard with score trends (per attempt, weekly or as a spread), a twelve-week activity calendar, time by module, and time against accuracy by topic; module pages; and a filterable, exportable history.
 - Light and dark themes.
@@ -315,6 +317,14 @@ The **topic map** on a module page shows each topic as weak, learning, secure or
 ### Study packs
 
 **Make a study pack**, beside the quizzes on a module page, lets you tick the quizzes to cover, or all of them, and choose topics, how many slides, and whether to use each question's latest answer or every answer. On a result, the same button covers just that attempt. Tally works out the scores and times itself and gives Claude only the questions you lost marks on. Claude writes the analysis and one slide per concept (definitions, why your answer was wrong, the right idea, an example), and can write new practice questions, which wait in the module as a draft quiz. Tally lays the pack out as two PDFs, a report and slides, which open in Tally and can be saved.
+
+### Topic packs
+
+**Create topic explanation**, under **Topic packs** on a module page, has Claude write slides that teach a topic. Name the topic, tick the study materials to base it on if you like, and choose Short, Standard or Detailed. The slides explain the topic, work through examples, then set questions, each followed by its solution. The same button is beside **Explain with Claude** when you go over a finished quiz, with that question's topic filled in. Open a pack in Tally, present it, or save it as a PDF.
+
+### The calculator
+
+Turn on **Calculator** in the settings before you start a quiz, and choose GCSE scientific, A Level scientific or Graphing. Tally remembers the choice. Drag it by its top edge, change its size with S, M and L, or press **Hide** to tuck it at the side. Click it to type on it with your keyboard; press Escape to go back to the quiz. Your working stays as you move between questions, and is cleared when you leave the quiz.
 
 ### Explain with Claude
 

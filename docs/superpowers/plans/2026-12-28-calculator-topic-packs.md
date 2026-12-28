@@ -7,14 +7,14 @@
 **Tech stack:** what is already there (Electron, React 19, TypeScript, better-sqlite3, zod, KaTeX, pdf.js, Vitest, Playwright). No new dependencies.
 
 ## What the student asked for
-- Quiz settings page: a calculator toggle, off by default, with a drop-down: GCSE, A Level, Graphing. Modelled on the usual Casio exam calculators (fx-83GTX, fx-991EX, fx-CG50): same key places and shifted functions, no branding.
+- Quiz settings page: a calculator toggle, off by default, with a drop-down: GCSE, A Level, Graphing. Modelled on the usual UK exam calculators: same key places and shifted functions, no branding.
 - In the quiz the calculator can be dragged, and hidden to the side.
 - "Topic pack" section on the module page, like Study packs. "Create topic explanation" makes a detailed slideshow like the student's own lecture slides: explanation, then examples, then questions, with solutions.
 - "Create topic explanation" also sits directly to the right of "Explain with Claude" when going over a finished quiz.
 - Screenshots of all new UI. Nothing goes to main until approved.
 
 ## Global constraints
-- Never use the names Casio, ClassWiz, fx or cg-50 in the app, its files or its docs. Say GCSE, A Level (scientific) and Graphing.
+- No brand or model names in the app, its files or its docs. Say GCSE, A Level (scientific) and Graphing.
 - British English, plain words, sentence case. Follow the existing design tokens; both themes; visible keyboard focus.
 - Never use `eval` or `new Function`. No new network access. Never edit a shipped migration (1 to 13).
 - Everything Claude sends is data: validate it with zod, refuse the whole save on any problem and list every problem.
