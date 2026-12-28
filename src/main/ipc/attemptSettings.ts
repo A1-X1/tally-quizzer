@@ -20,6 +20,7 @@ export const settingsSchema = z
     // Sent back when retrying the questions missed in an attempt; the pace is worked out again.
     paceSeconds: z.number().nullable().optional(),
     hints: z.boolean().optional(),
+    calculator: z.enum(['gcse', 'alevel', 'graphic']).optional(),
     set: z
       .object({ kind: z.enum(['bank', 'mistakes', 'review']), label: z.string().max(500), quizId: z.number().int().positive().nullable() })
       .strict()

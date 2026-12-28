@@ -1,3 +1,4 @@
+import type { CalcModel } from './calc/types'
 import type {
   CramRequest,
   CramStatus,
@@ -216,6 +217,8 @@ export interface IpcContract {
   'attempts:unsure': [{ attemptId: number; questionId: number; unsure: boolean }, void]
   'settings:getHints': [void, boolean]
   'settings:setHints': [{ on: boolean }, void]
+  'settings:getCalculator': [void, { on: boolean; model: CalcModel }]
+  'settings:setCalculator': [{ on: boolean; model: CalcModel }, void]
   'cram:start': [CramRequest, { attemptId: number }]
   'cram:next': [{ attemptId: number }, { attemptId: number }]
   'cram:status': [{ attemptId: number }, CramStatus]
@@ -395,6 +398,8 @@ export const CHANNELS = [
   'attempts:unsure',
   'settings:getHints',
   'settings:setHints',
+  'settings:getCalculator',
+  'settings:setCalculator',
   'cram:start',
   'cram:next',
   'cram:status',

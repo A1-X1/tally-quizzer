@@ -1,6 +1,7 @@
 // Types shared by the main process, the preload bridge and the renderer.
 // Nothing in here may import Node or Electron modules.
 
+import type { CalcModel } from './calc/types'
 
 export type QuestionType = 'single' | 'multi' | 'written' | 'short' | 'match'
 /**
@@ -420,6 +421,8 @@ export interface AttemptSettings {
   hints?: boolean
   /** One round of a cram session. */
   cram?: CramInfo
+  /** The on-screen calculator offered in this attempt. Missing: none. */
+  calculator?: CalcModel
 }
 
 /** What ties the rounds of a cram session together; saved in each round's attempt. */
