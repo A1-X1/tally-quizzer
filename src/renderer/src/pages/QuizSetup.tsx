@@ -1,3 +1,4 @@
+import { CalculatorSetting, useCalculatorChoice } from '../components/calc/CalculatorSetting'
 import { HintsToggle, useHints } from '../components/Hints'
 import { useEffect, useState } from 'react'
 import type { AiStatus, AttemptSettings, MarkingMode, QuizSettings, QuizTiming } from '../../../shared/types'
@@ -27,6 +28,7 @@ export function QuizSetup({ id }: { id: number }) {
   const { data, error, reload } = useLoad(() => api('quizzes:detail', { id }), [id])
   const [s, setS] = useState<AttemptSettings>(DEFAULTS)
   const hints = useHints()
+  const [calculator, setCalculator] = useCalculatorChoice()
   const [aiStatus, setAiStatus] = useState<AiStatus | null>(null)
   useEffect(() => {
     api('ai:status')
@@ -78,7 +80,8 @@ export function QuizSetup({ id }: { id: number }) {
           timeLimitMinutes: !s.practice && limitOn ? Math.max(1, Math.min(600, Math.round(limit))) : null,
           feedback: s.practice ? 'each' : s.feedback,
           shuffleOptions: s.shuffleOptions && q.settings.shuffleOptions,
-          hints: v.hintCount > 0 ? (hints ?? undefined) : false
+          hints: v.hintCount > 0 ? (hints ?? undefined) : false,
+          calculator: calculator?.on ? calculator.model : undefined
         },
         practiceFromAttemptId: null,
         replaceInProgress: replace
@@ -266,6 +269,7 @@ export function QuizSetup({ id }: { id: number }) {
                 <span className="muted small">None in this quiz. New quizzes from Claude come with them.</span>
               </div>
             )}
+            <CalculatorSetting choice={calculator} onChange={setCalculator} />
             <Toggle
               checked={s.shuffleQuestions}
               onChange={(x) => setS({ ...s, shuffleQuestions: x })}

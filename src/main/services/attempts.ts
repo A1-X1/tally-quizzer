@@ -5,6 +5,7 @@ import { blankMarking, markingTotal } from '../ai/mark'
 import { describeAnswer } from '../../shared/answers'
 import { MAX_TICK_SECONDS } from '../../shared/api'
 import { readQuizSettings } from './quizSettings'
+import { CALC_MODELS, type CalcModel } from '../../shared/calc/types'
 import { paceSeconds } from '../../shared/study'
 import { prefixImagePath, prefixImagePaths } from '../../shared/assets'
 import { historyByKey, paceOf, recordOf, trapCounts } from './study'
@@ -248,6 +249,7 @@ export function startAttempt(db: DB, req: StartAttemptRequest, random: () => num
     paceSeconds: (isPractice ? req.settings.paceSeconds : null) ?? paceSeconds(paceLimit, questionIds.length),
     showPace: req.settings.showPace ?? quizSettings.showPace,
     hints: req.settings.hints,
+    ...(req.settings.calculator ? { calculator: req.settings.calculator } : {}),
     ...(isPractice && req.settings.set
       ? { set: { ...req.settings.set, label: req.settings.set.label.startsWith('Retry: ') ? req.settings.set.label : `Retry: ${req.settings.set.label}` } }
       : {})
@@ -764,6 +766,24 @@ export function setUnsure(db: DB, attemptId: number, questionId: number, unsure:
     `UPDATE responses SET unsure = 1, answered_at = ?, selected_option_ids_json = '[]', match_json = NULL,
        written_answer = NULL, working = NULL WHERE id = ?`
   ).run(nowIso(), r.id)
+}
+
+export interface CalculatorChoice {
+  on: boolean
+  model: CalcModel
+}
+
+/** The calculator as last chosen on the setup page. Off at first; kept on this computer. */
+export function calculatorChoice(db: DB): CalculatorChoice {
+  const stored = db.prepare(`SELECT value FROM settings WHERE key = 'calculator'`).pluck().get() as string | undefined
+  const [state, model] = stored?.split(':') ?? []
+  return { on: state === 'on', model: CALC_MODELS.find((m) => m.id === model)?.id ?? 'gcse' }
+}
+
+export function setCalculatorChoice(db: DB, choice: CalculatorChoice): void {
+  db.prepare(`INSERT INTO settings (key, value) VALUES ('calculator', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value`).run(
+    `${choice.on ? 'on' : 'off'}:${choice.model}`
+  )
 }
 
 /** Whether new attempts offer hints, as last chosen when starting one. Off at first; kept on this computer. */

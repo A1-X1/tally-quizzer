@@ -16,6 +16,7 @@ import './styles/topics.css'
 import './styles/marks.css'
 import './styles/passages.css'
 import './styles/hints.css'
+import './styles/calculator.css'
 import { App } from './App'
 
 const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches

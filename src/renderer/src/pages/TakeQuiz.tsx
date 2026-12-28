@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AttemptSession, MatchAnswer, QuestionFeedback, SessionQuestion } from '../../../shared/types'
 import { api, errorCode, errorMessage } from '../api'
+import { Calculator } from '../components/calc/Calculator'
 import { CramTimeUp, useCramClock } from '../components/CramClock'
 import { MatchPicker } from '../components/MatchPicker'
 import { Icon } from '../components/Icon'
@@ -76,6 +77,8 @@ export function TakeQuiz({ id }: { id: number }) {
   const revealingRef = useRef<number | null>(null)
   // Goes up when an answer is cleared or brought back, so the typing boxes start again from it.
   const [boxes, setBoxes] = useState(0)
+  // Moves the quiz over while the calculator is docked, so that it need not sit on the answers.
+  const [calcRoom, setCalcRoom] = useState(0)
 
   useEffect(() => {
     api('attempts:session', { id })
@@ -368,6 +371,8 @@ export function TakeQuiz({ id }: { id: number }) {
       if (!s || exitOpen || blankOpen || submitting || pausedRef.current) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
       const target = e.target as HTMLElement | null
+      // The calculator's keys are its own.
+      if (e.target instanceof Element && e.target.closest('[data-calculator]')) return
       if (target && (target.tagName === 'TEXTAREA' || target.tagName === 'INPUT') && e.key === 'Escape') {
         target.blur()
         return
@@ -453,7 +458,7 @@ export function TakeQuiz({ id }: { id: number }) {
 
   return (
     <QuizAssetsProvider assets={session.assets}>
-    <div className="take">
+    <div className="take" style={calcRoom ? { paddingRight: calcRoom } : undefined}>
       <header className="take-bar">
         <button type="button" className="btn btn-secondary take-exit" onClick={() => setExitOpen(true)} aria-label="Exit quiz">
           Save and exit
@@ -849,6 +854,10 @@ export function TakeQuiz({ id }: { id: number }) {
           </section>
         )}
       </div>
+
+      {session.settings.calculator ? (
+        <Calculator key={session.id} model={session.settings.calculator} paused={paused} onRoom={setCalcRoom} />
+      ) : null}
 
       <Dialog
         open={blankOpen}

@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { requireDb } from '../context'
-import { hintsOn, setHintsOn, setUnsure, useHint } from '../services/attempts'
+import { calculatorChoice, hintsOn, setCalculatorChoice, setHintsOn, setUnsure, useHint } from '../services/attempts'
 import { handle } from './handle'
 
 const id = z.number().int().positive()
@@ -13,4 +13,8 @@ export function registerHintsIpc(): void {
   )
   handle('settings:getHints', null, () => hintsOn(requireDb().db))
   handle('settings:setHints', z.object({ on: z.boolean() }).strict(), (req) => setHintsOn(requireDb().db, req.on))
+  handle('settings:getCalculator', null, () => calculatorChoice(requireDb().db))
+  handle('settings:setCalculator', z.object({ on: z.boolean(), model: z.enum(['gcse', 'alevel', 'graphic']) }).strict(), (req) =>
+    setCalculatorChoice(requireDb().db, req)
+  )
 }
