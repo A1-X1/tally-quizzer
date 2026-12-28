@@ -17,6 +17,9 @@ import type {
   PackQuizChoice,
   StudyPack,
   StudyPackRow,
+  TopicPack,
+  TopicPackRequest,
+  TopicPackRow,
   ExportFormat,
   ModuleSettings,
   StartSetRequest,
@@ -204,6 +207,11 @@ export interface IpcContract {
   'packs:prompt': [PackScope, { prompt: string }]
   'packs:make': [PackScope, StudyPackRow]
   'packs:remove': [{ id: number }, void]
+  'topicPacks:list': [{ moduleId: number }, TopicPackRow[]]
+  'topicPacks:get': [{ id: number }, TopicPack]
+  'topicPacks:prompt': [TopicPackRequest, { prompt: string }]
+  'topicPacks:make': [TopicPackRequest, TopicPackRow]
+  'topicPacks:remove': [{ id: number }, void]
   'attempts:hint': [{ attemptId: number; questionId: number }, { hint: string }]
   'attempts:unsure': [{ attemptId: number; questionId: number; unsure: boolean }, void]
   'settings:getHints': [void, boolean]
@@ -378,6 +386,11 @@ export const CHANNELS = [
   'packs:prompt',
   'packs:make',
   'packs:remove',
+  'topicPacks:list',
+  'topicPacks:get',
+  'topicPacks:prompt',
+  'topicPacks:make',
+  'topicPacks:remove',
   'attempts:hint',
   'attempts:unsure',
   'settings:getHints',
