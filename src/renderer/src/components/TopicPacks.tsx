@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { DEFAULT_TOPIC_LENGTH, MAX_TOPIC, MAX_TOPIC_INSTRUCTIONS, MAX_TOPIC_MATERIALS, TOPIC_LENGTHS, topicSlideCount } from '../../../shared/topicPrompt'
+import { DEFAULT_TOPIC_LENGTH, MAX_TOPIC, MAX_TOPIC_INSTRUCTIONS, MAX_TOPIC_MATERIALS, TOPIC_LENGTHS, findNewPack, packKey, topicSlideCount } from '../../../shared/topicPrompt'
 import { plainLine } from '../../../shared/searchText'
 import type { ReviewQuestion, TopicPackLength, TopicPackRequest, TopicPackRow } from '../../../shared/types'
 import { api, errorMessage } from '../api'
@@ -72,10 +72,12 @@ const TASK_TEXT = {
 /** The Claude side of making a pack: what ClaudeTask needs, and what happens at the end. */
 function useTopicTask(onChanged: () => void, onMade: (pack: TopicPackRow, stillHere: boolean) => void) {
   const request = useRef<TopicPackRequest | null>(null)
-  const before = useRef<Set<number> | null>(null)
+  const before = useRef<Set<string> | null>(null)
   const made = useRef<TopicPackRow | null>(null)
   const mounted = useRef(true)
   const [busy, setBusy] = useState(false)
+  /** Claude Desktop has the prompt, and Tally is waiting for what it saves. */
+  const [waiting, setWaiting] = useState(false)
   const [starts, setStarts] = useState(0)
   useEffect(() => {
     mounted.current = true
@@ -88,10 +90,6 @@ function useTopicTask(onChanged: () => void, onMade: (pack: TopicPackRow, stillH
     if (!request.current) throw new Error('Choose what the topic explanation should cover first.')
     return request.current
   }
-  const lookAtWhatThereIs = async (moduleId: number): Promise<void> => {
-    made.current = null
-    before.current = new Set((await api('topicPacks:list', { moduleId })).map((p) => p.id))
-  }
   const found = (pack: TopicPackRow, q: Question | null): void => {
     made.current = pack
     if (q) remember(q, pack)
@@ -99,7 +97,10 @@ function useTopicTask(onChanged: () => void, onMade: (pack: TopicPackRow, stillH
 
   return {
     busy,
+    waiting,
     start: (r: TopicPackRequest): void => {
+      // The request being waited for mustn't be swapped for another.
+      if (busy || waiting) return
       request.current = r
       setStarts((n) => n + 1)
     },
@@ -108,12 +109,15 @@ function useTopicTask(onChanged: () => void, onMade: (pack: TopicPackRow, stillH
       startOn: starts,
       prompt: async () => {
         const r = asked()
-        await lookAtWhatThereIs(r.moduleId)
-        return (await api('topicPacks:prompt', r)).prompt
+        made.current = null
+        before.current = new Set((await api('topicPacks:list', { moduleId: r.moduleId })).map(packKey))
+        const { prompt } = await api('topicPacks:prompt', r)
+        setWaiting(true)
+        return prompt
       },
       run: async () => {
         const r = asked()
-        await lookAtWhatThereIs(r.moduleId)
+        made.current = null
         // Noted here rather than in the page, which may be gone by the time Claude finishes.
         const job = api('topicPacks:make', r).then((pack) => {
           found(pack, r.question)
@@ -136,11 +140,13 @@ function useTopicTask(onChanged: () => void, onMade: (pack: TopicPackRow, stillH
         const r = request.current
         const known = before.current
         if (!r || !known) return false
-        const pack = (await api('topicPacks:list', { moduleId: r.moduleId })).find((p) => !known.has(p.id))
+        const pack = findNewPack(await api('topicPacks:list', { moduleId: r.moduleId }), known, r.topic)
         if (pack) found(pack, r.question)
         return !!pack
       },
+      onStop: () => setWaiting(false),
       onDone: () => {
+        setWaiting(false)
         const pack = made.current
         if (!pack) return
         if (mounted.current) onChanged()
@@ -158,7 +164,7 @@ export function TopicPacksSection({ moduleId, archived, asked = 0 }: { moduleId:
   const [choosing, setChoosing] = useState(false)
   const [removing, setRemoving] = useState<TopicPackRow | null>(null)
   const toast = useToast()
-  const { busy, start, task } = useTopicTask(reload, (pack, here) => {
+  const { busy, waiting, start, task } = useTopicTask(reload, (pack, here) => {
     toast(here ? 'Your topic explanation is ready.' : elsewhere(pack.title), 'good')
     if (here) go({ name: 'view', target: { kind: 'topic', id: pack.id }, page: null, find: null })
   })
@@ -170,9 +176,9 @@ export function TopicPacksSection({ moduleId, archived, asked = 0 }: { moduleId:
   useEffect(() => {
     if (asked === seen.current) return
     seen.current = asked
-    if (busy || busyElsewhere) section.current?.scrollIntoView({ block: 'center' })
+    if (busy || waiting || busyElsewhere) section.current?.scrollIntoView({ block: 'center' })
     else setChoosing(true)
-  }, [asked, busy, busyElsewhere])
+  }, [asked, busy, waiting, busyElsewhere])
 
   const save = async (p: TopicPackRow): Promise<void> => {
     try {
@@ -185,7 +191,7 @@ export function TopicPacksSection({ moduleId, archived, asked = 0 }: { moduleId:
 
   if (archived && !data?.length) return null
   const make = !archived ? (
-    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setChoosing(true)} disabled={busy || busyElsewhere} data-testid="topic-choose">
+    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setChoosing(true)} disabled={busy || waiting || busyElsewhere} data-testid="topic-choose">
       <Icon name="plus" size={14} /> Create topic explanation
     </button>
   ) : undefined
@@ -305,13 +311,13 @@ export function QuestionTopicPack({ attemptId, moduleId, question: q }: { attemp
   const packs = useLoad(() => api('topicPacks:list', { moduleId }), [moduleId, attemptId, q.id])
   const [choosing, setChoosing] = useState(false)
   const toast = useToast()
-  const { busy, start, task } = useTopicTask(packs.reload, (pack, here) => toast(here ? 'Your topic explanation is ready. Open it under the question.' : elsewhere(pack.title), 'good'))
+  const { busy, waiting, start, task } = useTopicTask(packs.reload, (pack, here) => toast(here ? 'Your topic explanation is ready. Open it under the question.' : elsewhere(pack.title), 'good'))
   const busyElsewhere = useRunElsewhere((run) => run.question === keyOf(asked), keyOf(asked), packs.reload)
 
   const mine = readMade()[keyOf(asked)]
   // Ids are reused after a delete, so the time has to match too.
   const made = mine ? packs.data?.find((p) => p.id === mine.id && p.createdAt === mine.createdAt) : undefined
-  const working = busy || busyElsewhere
+  const working = busy || waiting || busyElsewhere
 
   return (
     <>

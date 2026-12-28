@@ -28,7 +28,7 @@ const SAMPLE: TopicPack = {
   examples: 2,
   questions: 2,
   moduleName: 'Cell biology',
-  materials: ['Lecture 3'],
+  materials: Array.from({ length: 30 }, (_, i) => `Lecture ${i + 1}`),
   content: {
     overview: 'Osmosis is the net movement of water across a partially permeable membrane. It decides whether a cell swells, shrinks or stays as it is, so it sits under most of transport biology.',
     outcomes: ['Define osmosis in terms of water potential', 'Predict which way water will move between two solutions', 'Explain what happens to animal and plant cells in each case', 'Calculate a water potential from its two parts'],
@@ -112,7 +112,7 @@ async function openSlides(r: Running, id: number): Promise<void> {
 }
 
 /** Every slide's kind, and anything on any slide that falls outside the room it has. */
-async function inspect(page: Page): Promise<{ kinds: string[]; clipped: string[]; titles: string[]; numbers: string[]; smallest: number }> {
+async function inspect(page: Page): Promise<{ kinds: string[]; clipped: string[]; titles: string[]; numbers: string[]; smallest: number; orphans: string[]; broken: string[]; sources: string[] }> {
   return page.evaluate(() => {
     const slides = [...document.querySelectorAll<HTMLElement>('.tp')]
     const clipped: string[] = []
@@ -136,7 +136,31 @@ async function inspect(page: Page): Promise<{ kinds: string[]; clipped: string[]
       }
       if (s.getBoundingClientRect().height !== 720) clipped.push(`${n + 1}: slide is not 720 tall`)
     })
+    // A line that leads into something must be on the same side as it.
+    const orphans = [...document.querySelectorAll('.tp-col')]
+      .map((c) => [...c.querySelectorAll('p, li, table')].at(-1))
+      .filter((last) => last?.matches('p') && last.textContent?.trim().endsWith(':'))
+      .map((last) => last?.textContent?.slice(0, 40) ?? '')
+    // A formula that would fit on one line stays on one.
+    const broken = [...document.querySelectorAll<HTMLElement>('.tp .math:not(.math-display)')]
+      .filter((m) => {
+        const rects = [...m.querySelectorAll('.base')].map((b) => b.getBoundingClientRect())
+        const block = m.closest<HTMLElement>('p, li, dd, dt, div, h1, h2')
+        if (!block || m.closest('table') || rects.length < 2) return false
+        const whole = rects.reduce((sum, r) => sum + r.width, 0)
+        return whole < block.getBoundingClientRect().width - 70 && rects.some((r) => r.top > rects[0].bottom - 4)
+      })
+      .map((m) => m.closest('.tp')?.querySelector('.tp-page')?.textContent ?? '')
+    // Where each source line sits.
+    const sources = [...document.querySelectorAll('.tp-source')].map((s) => {
+      const r = s.getBoundingClientRect()
+      const slide = (s.closest('.tp') as Element).getBoundingClientRect()
+      return `${Math.round(r.left - slide.left)},${Math.round(slide.bottom - r.bottom)}`
+    })
     return {
+      orphans,
+      broken,
+      sources,
       kinds: slides.map((s) => s.dataset.kind ?? ''),
       titles: slides.map((s) => s.querySelector('h1, h2, .tp-again')?.textContent ?? ''),
       numbers: slides.slice(1).map((s) => s.querySelector('.tp-page')?.textContent ?? ''),
@@ -159,6 +183,12 @@ test('topic slides: in order, readable, carried on when too long, and nothing cu
   const found = await inspect(page)
   expect(found.clipped).toEqual([])
   expect(found.smallest).toBeGreaterThanOrEqual(15)
+  expect(found.orphans).toEqual([])
+  expect(found.broken).toEqual([])
+  expect(new Set(found.sources).size).toBe(1)
+  await expect(page.locator('.tp-title-foot')).toContainText('From Lecture 1, Lecture 2, Lecture 3 and 27 more')
+  // A long working has no room for the drawing again.
+  await expect(page.locator('.tp-solution img')).toHaveCount(0)
   expect(collapse(found.kinds)).toEqual(['title', 'outcomes', 'explain', 'example', 'question', 'solution', 'question', 'solution', 'recap'])
   // The long explanation and the long solution each run on, and say so.
   expect(found.kinds.filter((k) => k === 'explain').length).toBeGreaterThan(SAMPLE.content.explain.length)
@@ -256,6 +286,11 @@ test('make a topic explanation from a module, open it, save it and delete it', a
   expect(found.clipped).toEqual([])
   expect(collapse(found.kinds)).toEqual(['title', 'outcomes', 'explain', 'example', 'question', 'solution', 'question', 'solution', 'question', 'solution', 'question', 'solution', 'question', 'solution', 'recap'])
   expect(viewerCount).toContain(String(found.kinds.length))
+  expect(found.orphans).toEqual([])
+  expect(found.broken).toEqual([])
+  expect(new Set(found.sources).size).toBe(1)
+  // The first question has a drawing, which shows again beside its solution.
+  await expect(page.locator('.tp-solution').first().locator('img')).toBeVisible()
   if (shots) {
     const all = page.locator('.tp')
     for (let i = 0; i < found.kinds.length; i++) await all.nth(i).screenshot({ path: path.join(shots, `fake-${String(i + 1).padStart(2, '0')}.png`) })
@@ -417,5 +452,56 @@ test('a pack saved before Claude failed is kept and offered', async () => {
   await expect(page.getByTestId('pdf-viewer')).toHaveAttribute('data-ready', 'true', { timeout: 45_000 })
   await expect(page.getByTestId('sidebar-claude')).toHaveCount(0)
   expect(r.consoleErrors).toEqual([])
+  await close(r)
+})
+
+test('waiting for Claude Desktop: one request at a time, and only its own pack is claimed', async () => {
+  const env = newEnv()
+  const r = await launch(env)
+  const { page } = r
+  await setupDefault(page)
+  await newModule(r, env.root)
+  // As on a computer with Claude Desktop and no Claude Code. The test plays the part of saving.
+  await r.app.evaluate(({ ipcMain }) => {
+    const g = globalThis as unknown as { packs: unknown[] }
+    g.packs = []
+    const stub = (channel: string, data: () => unknown): void => {
+      ipcMain.removeHandler(channel)
+      ipcMain.handle(channel, () => ({ ok: true, data: data() }))
+    }
+    stub('claude:status', () => ({ codeInstalled: false, desktopInstalled: true }))
+    stub('topicPacks:list', () => g.packs)
+  })
+  const add = (id: number, topic: string): Promise<void> =>
+    r.app.evaluate(
+      (_e, p) => {
+        ;(globalThis as unknown as { packs: unknown[] }).packs.push(p)
+      },
+      { id, moduleId: 1, title: topic, topic, source: 'Claude', createdAt: `2026-12-28T10:00:0${id}.000Z`, slides: 9, examples: 1, questions: 2 }
+    )
+  const section = page.getByTestId('topic-packs')
+  await section.getByTestId('topic-choose').click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByLabel('Topic').fill('  Epsilon   closure ')
+  await dialog.getByTestId('topic-start').click()
+  await expect(dialog).toContainText('The prompt is copied')
+  await expect(dialog).toContainText('Epsilon closure')
+  await dialog.getByRole('button', { name: 'Close' }).first().click()
+  await expect(section.getByTestId('topic-choose')).toBeDisabled()
+
+  // A pack on something else turning up, say from another computer, is not the answer.
+  await add(1, 'Pumping lemma')
+  await page.waitForTimeout(4500)
+  await expect(page.getByTestId('topic-make-busy')).toContainText('Waiting for Claude')
+  await expect(page).toHaveURL(/#\/modules\/\d+/)
+  await page.getByRole('button', { name: 'Stop waiting' }).click()
+  await expect(section.getByTestId('topic-choose')).toBeEnabled()
+
+  await section.getByTestId('topic-choose').click()
+  await dialog.getByLabel('Topic').fill('Epsilon closure')
+  await dialog.getByTestId('topic-start').click()
+  await dialog.getByRole('button', { name: 'Close' }).first().click()
+  await add(2, 'Epsilon closure')
+  await expect(page).toHaveURL(/#\/view\/topic\/2/, { timeout: 15_000 })
   await close(r)
 })

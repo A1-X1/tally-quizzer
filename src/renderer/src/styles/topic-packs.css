@@ -272,10 +272,36 @@
   font-weight: 500;
 }
 
-.print .tp-source {
-  margin-top: auto;
+.print .tp > .tp-source {
+  flex: none;
+  padding: 8px 72px 0;
   font-size: 15px;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   color: var(--ink-3);
+}
+
+/* A question's drawing again, smaller, beside or under its working. */
+.tp-layout.has-again {
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+}
+
+.tp-again-figure {
+  margin: 0;
+}
+
+.tp-again-figure img {
+  display: block;
+  width: 100%;
+  height: 260px;
+  object-fit: contain;
+}
+
+.is-below > .tp-again-figure img {
+  height: 170px;
 }
 
 /* Worked examples: the question, then numbered steps joined into one line of working. */

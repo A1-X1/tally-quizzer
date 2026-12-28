@@ -27,6 +27,16 @@ export const MAX_TOPIC_MATERIALS = 30
 export const topicSlideCount = (c: Pick<TopicContent, 'explain' | 'examples' | 'questions'>): number =>
   2 + c.explain.length + c.examples.length + 2 * c.questions.length + 1
 
+/** A topic as it is saved. */
+export const tidyTopic = (topic: string): string => topic.trim().replace(/\s+/g, ' ').slice(0, MAX_TOPIC)
+
+/** Tells packs apart after a delete too: row ids are used again, and the time isn't. */
+export const packKey = (p: { id: number; createdAt: string }): string => `${p.id}:${p.createdAt}`
+
+/** The pack on this topic among those not there before. */
+export const findNewPack = <T extends { id: number; createdAt: string; topic: string }>(packs: T[], known: Set<string>, topic: string): T | undefined =>
+  packs.find((p) => !known.has(packKey(p)) && p.topic === tidyTopic(topic))
+
 /** The request as Claude passes it to topic_pack_brief and save_topic_pack. */
 export interface TopicToolScope {
   module_id: number

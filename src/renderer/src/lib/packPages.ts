@@ -11,6 +11,7 @@ export function fitWidth(el: HTMLElement): void {
   for (const x of el.querySelectorAll<HTMLElement>(`.math-display, .rich-table, .proof, ${inlineMaths}`)) {
     x.style.zoom = ''
     const inline = x.matches(inlineMaths)
+    if (inline) keepWhole(x)
     // An inline formula breaks between its parts, so only one part can be too wide.
     const room = inline ? (x.closest<HTMLElement>('p, li, td, th, .rich')?.parentElement?.clientWidth ?? 0) : x.clientWidth
     const need = inline
@@ -18,6 +19,16 @@ export function fitWidth(el: HTMLElement): void {
       : (x.matches('.rich-table') ? (x.firstElementChild as HTMLElement) : x).scrollWidth
     if (room > 0 && need > room + 1) x.style.zoom = String(Math.max(0.3, room / need))
   }
+}
+
+/** On topic slides, a formula that fits on a line isn't broken across two. */
+function keepWhole(x: HTMLElement): void {
+  if (!x.closest('.print-topic') || x.closest('table')) return
+  x.style.whiteSpace = 'nowrap'
+  const line = x.closest<HTMLElement>('p, li, dd, dt, div')
+  if (!line) return
+  const style = getComputedStyle(line)
+  if (x.offsetWidth > line.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)) x.style.whiteSpace = ''
 }
 
 /** Text sizes to try, largest first. A concept that fits at none of them gets more slides. */
@@ -197,6 +208,22 @@ function deal(slide: HTMLElement, size: number, fit: Fit): HTMLElement[] {
       open = open.filter((o) => o.el.isConnected)
     }
     pieces.forEach(({ holder, piece: original }, i) => {
+      // A line ending in a colon leads into what follows, so it goes where that goes.
+      const next = pieces[i + 1]
+      if (next && (original as HTMLElement).matches?.('p') && original.textContent?.trim().endsWith(':')) {
+        const lead = original.cloneNode(true) as HTMLElement
+        const led = next.piece.cloneNode(true) as HTMLElement
+        place(holder, lead, i === 0)
+        place(next.holder, led, false)
+        fitWidth(col)
+        const apart = over(col)
+        undo(led)
+        undo(lead)
+        if (apart && col.childElementCount > 0) {
+          nextColumn()
+          box = null
+        }
+      }
       const piece = original.cloneNode(true) as HTMLElement
       const start = i === 0
       place(holder, piece, start)

@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { TOPIC_LIMITS } from '../../shared/topicPrompt'
 import type { TopicContent, TopicDiagram } from '../../shared/types'
-import { MAX_SVG_BYTES, normaliseSvg, svgProblem } from '../csv/svg'
+import { mayHavePicture } from '../../shared/assets'
+import { MAX_SVG_BYTES, normaliseSvg, svgProblem, svgSyntaxProblem } from '../csv/svg'
 import { textProblems } from './packContent'
 
 // What Claude writes for a topic pack: its shape, its limits, and the checks on its text and drawings.
@@ -85,11 +86,18 @@ const contentSchema = z.object(contentShape).strict()
 export function readContent(json: string): TopicContent | null {
   try {
     const r = contentSchema.safeParse(JSON.parse(json))
-    // A pack from elsewhere gets the same checks on its drawings as one saved here.
-    return r.success && !diagramsOf(r.data).some((d) => svgProblem(d.diagram.svg)) ? r.data : null
+    // A pack from elsewhere must not run or load anything either.
+    return r.success && !diagramsOf(r.data).some((d) => svgProblem(d.diagram.svg)) && !textsOf(r.data).some(mayHavePicture) ? r.data : null
   } catch {
     return null
   }
+}
+
+/** Every piece of a pack's text; drawings and their descriptions are never read as Markdown. */
+function textsOf(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+  if (!value || typeof value !== 'object') return []
+  return Object.entries(value).flatMap(([key, v]) => (key === 'diagram' ? [] : textsOf(v)))
 }
 
 /** Every drawing in a pack, with where it is. */
@@ -141,11 +149,13 @@ export function contentProblems(title: string, c: TopicContent): string[] {
 
   let bytes = 0
   for (const { where, diagram: d } of diagramsOf(c)) {
-    bytes += Buffer.byteLength(d.svg, 'utf8')
-    const why = svgProblem(d.svg)
+    // As it will be stored, so what is saved can always be read back.
+    const svg = normaliseSvg(d.svg)
+    bytes += Buffer.byteLength(svg, 'utf8')
+    const why = svgProblem(svg) ?? svgSyntaxProblem(svg)
     if (why) out.push(`${where}: the drawing ${why}`)
     // Without one the drawing has no shape of its own and can't be scaled to the slide.
-    else if (!/<svg\b[^>]*\sviewBox\s*=/.test(d.svg)) out.push(`${where}: the drawing has no viewBox. Add one to the <svg> element, such as viewBox="0 0 400 240".`)
+    else if (!/<svg\b[^>]*\sviewBox\s*=/.test(svg)) out.push(`${where}: the drawing has no viewBox. Add one to the <svg> element, such as viewBox="0 0 400 240".`)
   }
   if (bytes > MAX_TOPIC_SVG_BYTES) out.push(`The drawings together are larger than ${MAX_TOPIC_SVG_BYTES / 1024} KB. Simplify them or leave some out.`)
   return out

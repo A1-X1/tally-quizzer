@@ -66,7 +66,10 @@ export function PrintTopic({ id }: { id: number }) {
       await Promise.all([...el.querySelectorAll('img')].map((i) => i.decode().catch(() => undefined)))
       if (!live) return
       fitWidth(el)
-      for (const s of el.querySelectorAll<HTMLElement>('.tp')) fitSlide(s, s.dataset.kind === 'title' ? TITLE_FIT : FIT)
+      for (const s of el.querySelectorAll<HTMLElement>('.tp')) {
+        dropWhatDoesNotFit(s)
+        fitSlide(s, s.dataset.kind === 'title' ? TITLE_FIT : FIT)
+      }
       finishPages(el)
       void el.offsetHeight
       await document.fonts.ready
@@ -84,6 +87,17 @@ export function PrintTopic({ id }: { id: number }) {
       <Slides pack={pack} />
     </div>
   )
+}
+
+/** A solution shows its question's drawing again only when the working leaves room for it. */
+function dropWhatDoesNotFit(slide: HTMLElement): void {
+  const again = slide.querySelector('.tp-again-figure')
+  const page = slide.querySelector<HTMLElement>('.tp-fit')
+  if (!again || !page) return
+  fitWidth(slide)
+  if (page.scrollHeight <= page.clientHeight + 1) return
+  again.parentElement!.className = 'tp-layout is-plain'
+  again.remove()
 }
 
 /** Once every slide is made: give a question that ran on its room to work, and number the pages. */
@@ -134,7 +148,24 @@ function Figure({ d }: { d: TopicDiagram }) {
 // ---------------------------------------------------------------------------
 // The slides
 
-function Slide({ kind, section, heading, count, moduleName, children }: { kind: Kind; section: Section | null; heading: ReactNode; count?: string; moduleName: string; children: ReactNode }) {
+function Slide({
+  kind,
+  section,
+  heading,
+  count,
+  source,
+  moduleName,
+  children
+}: {
+  kind: Kind
+  section: Section | null
+  heading: ReactNode
+  count?: string
+  /** Outside the text that is fitted, so it sits in one place and stays on a slide that runs on. */
+  source?: string | null
+  moduleName: string
+  children: ReactNode
+}) {
   return (
     <section className={`tp tp-${kind}`} data-kind={kind}>
       <header className="tp-head">
@@ -142,6 +173,7 @@ function Slide({ kind, section, heading, count, moduleName, children }: { kind: 
         {count ? <p className="tp-count">{count}</p> : null}
       </header>
       <div className="tp-fit">{children}</div>
+      {source ? <p className="tp-source">Source: {source}</p> : null}
       <footer className="tp-foot">
         <span className="tp-module">{moduleName}</span>
         <ol className="tp-track">
@@ -210,7 +242,7 @@ function Explain({ s, moduleName }: { s: TopicSlide; moduleName: string }) {
   // With no drawing the terms have the right-hand side to themselves.
   const terms = s.terms.length ? <Terms terms={s.terms} /> : null
   return (
-    <Slide kind="explain" section="explain" heading={<RichText text={s.title} />} moduleName={moduleName}>
+    <Slide kind="explain" section="explain" heading={<RichText text={s.title} />} source={s.source} moduleName={moduleName}>
       <Layout diagram={s.diagram} aside={s.diagram ? undefined : terms}>
         <Body text={s.body} />
         {s.diagram ? terms : null}
@@ -221,7 +253,6 @@ function Explain({ s, moduleName }: { s: TopicSlide; moduleName: string }) {
           </div>
         ) : null}
       </Layout>
-      {s.source ? <p className="tp-part tp-whole tp-source">Source: {s.source}</p> : null}
     </Slide>
   )
 }
@@ -261,16 +292,28 @@ function Question({ q, n, of, moduleName }: { q: TopicQuestion; n: number; of: n
         </Layout>
       </Slide>
       <Slide kind="solution" section="questions" heading={`Question ${n}: solution`} moduleName={moduleName}>
-        <div className="tp-layout is-plain">
+        <div className={`tp-layout ${!q.diagram ? 'is-plain' : isWide(q.diagram) ? 'is-below' : 'has-again'}`}>
           <div className="tp-text">
             {recall ? <Body text={q.question} className="tp-recall" /> : null}
             <Body text={q.solution} />
             <Answer text={q.answer} />
           </div>
+          {q.diagram ? (
+            <figure className="tp-again-figure">
+              <img src={pictureOf(q.diagram.svg)} alt={q.diagram.alt} />
+            </figure>
+          ) : null}
         </div>
       </Slide>
     </>
   )
+}
+
+/** The materials a pack came from, the first few by name. */
+function basedOn(materials: string[]): string {
+  if (!materials.length) return ''
+  const more = materials.length - 3
+  return `From ${materials.slice(0, 3).join(', ')}${more > 0 ? ` and ${more} more` : ''}`
 }
 
 function Slides({ pack }: { pack: TopicPack }) {
@@ -291,7 +334,7 @@ function Slides({ pack }: { pack: TopicPack }) {
             </div>
           </div>
           <p className="tp-title-foot">
-            <span>{pack.materials.length ? `From ${pack.materials.join(', ')}` : ''}</span>
+            <span>{basedOn(pack.materials)}</span>
             <span>{fmtDate(pack.createdAt)}</span>
           </p>
         </div>

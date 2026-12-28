@@ -1,6 +1,7 @@
+import { mayHavePicture } from '../../shared/assets'
 import type { DB } from '../db/connection'
 import { nowIso } from '../db/connection'
-import { MAX_TOPIC, MAX_TOPIC_INSTRUCTIONS, MAX_TOPIC_MATERIALS, topicPrompt, topicSlideCount } from '../../shared/topicPrompt'
+import { MAX_TOPIC_INSTRUCTIONS, MAX_TOPIC_MATERIALS, tidyTopic, topicPrompt, topicSlideCount } from '../../shared/topicPrompt'
 import type { TopicContent, TopicPack, TopicPackRequest, TopicPackRow } from '../../shared/types'
 import { readPermissions } from '../mcp/permissions'
 import { getModule } from './modules'
@@ -18,7 +19,7 @@ interface Material {
 /** Check a request and tidy it. Everything in it must belong to its module. */
 export function checkRequest(db: DB, asked: TopicPackRequest): { request: TopicPackRequest; materials: Material[] } {
   const mod = getModule(db, asked.moduleId)
-  const topic = asked.topic.trim().replace(/\s+/g, ' ').slice(0, MAX_TOPIC)
+  const topic = tidyTopic(asked.topic)
   const ids = [...new Set(asked.materialIds)].slice(0, MAX_TOPIC_MATERIALS)
   if (!topic && !ids.length) throw new UserError('Write a topic or tick a study material first, so Claude knows what to explain.')
   const find = db.prepare('SELECT id, label FROM materials WHERE id = ? AND module_id = ?')
@@ -98,7 +99,7 @@ function raw(db: DB, id: number): RawTopicPack {
 export function get(db: DB, id: number): TopicPack {
   const r = raw(db, id)
   const content = readContent(r.content_json)
-  if (!content) throw new UserError("This topic pack is damaged and can't be shown. Delete it and make a new one.", 'DAMAGED')
+  if (!content || mayHavePicture(r.title)) throw new UserError("This topic pack is damaged and can't be shown. Delete it and make a new one.", 'DAMAGED')
   let materials: string[] = []
   try {
     materials = (JSON.parse(r.materials_json) as unknown[]).filter((x): x is string => typeof x === 'string')
@@ -140,7 +141,7 @@ export const uids = (db: DB, moduleId: number): Set<string> => new Set(db.prepar
 /** The pack added since `before`: the one on this topic if there is a choice, else the newest. */
 export function addedSince(db: DB, before: Set<string>, request: TopicPackRequest): TopicPackRow | null {
   const added = (db.prepare('SELECT * FROM topic_packs WHERE module_id = ? ORDER BY id DESC').all(request.moduleId) as RawTopicPack[]).filter((r) => !before.has(r.uid))
-  const topic = request.topic.trim().replace(/\s+/g, ' ')
+  const topic = tidyTopic(request.topic)
   const hit = added.find((r) => r.topic === topic) ?? added[0]
   return hit ? rowOf(hit) : null
 }

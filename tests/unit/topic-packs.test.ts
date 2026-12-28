@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { MAX_SVG_BYTES } from '../../src/main/csv/svg'
 import { openDatabase, type DB } from '../../src/main/db/connection'
 import { MIGRATIONS, SCHEMA_VERSION, SYNCED_TABLES } from '../../src/main/db/schema'
 import { runClaudeCode, TOPIC_TOOLS } from '../../src/main/claudeCode'
@@ -17,7 +18,7 @@ import * as topics from '../../src/main/services/topicPacks'
 import { backupTo, createDataFolder, DATA_FOLDER_NAME, DB_FILE } from '../../src/main/storage'
 import { mergeInto } from '../../src/main/sync/merge'
 import { CLAUDE_TASKS } from '../../src/shared/claudeTasks'
-import { fromTopicScope, TOPIC_LENGTHS, topicPrompt, topicSlideCount, toTopicScope } from '../../src/shared/topicPrompt'
+import { findNewPack, fromTopicScope, packKey, TOPIC_LENGTHS, topicPrompt, topicSlideCount, toTopicScope } from '../../src/shared/topicPrompt'
 import type { TopicPackRequest } from '../../src/shared/types'
 import { freshDb, tmpDir } from './helpers'
 
@@ -174,6 +175,45 @@ describe('saving a topic pack', () => {
     }
     const big = `<svg viewBox="0 0 1 1"><!--${'x'.repeat(190_000)}--></svg>`
     expect(() => save(db, request(), { explain: Array(4).fill({ ...slide, diagram: { svg: big, alt: 'big' } }) })).toThrow(/drawings together/)
+  })
+
+  it('refuses a drawing that would show as a broken picture', async () => {
+    const { db, moduleId, request } = await setup()
+    const broken = { svg: '<svg viewBox="0 0 1 1"><text>&epsilon;</text></svg>', alt: 'x' }
+    expect(problems(() => save(db, request(), { explain: [{ ...slide, diagram: broken }, slide, slide] }))).toMatch(/explanation slide 1 \(diagram\).*&#949;/)
+    expect(topics.list(db, moduleId)).toEqual([])
+  })
+
+  it('measures a drawing as it will be stored, so a saved pack can always be read', async () => {
+    const { db, moduleId, request } = await setup()
+    // Just under the limit as sent, just over once the namespace is added.
+    const head = '<svg viewBox="0 0 1 1"><!--'
+    const near = `${head}${'x'.repeat(MAX_SVG_BYTES - head.length - '--></svg>'.length - 5)}--></svg>`
+    expect(problems(() => save(db, request(), { explain: [{ ...slide, diagram: { svg: near, alt: 'x' } }, slide, slide] }))).toMatch(/larger than 200 KB/)
+    expect(topics.list(db, moduleId)).toEqual([])
+  })
+
+  it('will not show text from elsewhere that could load a picture from the web', async () => {
+    const { db, request } = await setup()
+    const { topic_pack_id: id } = save(db, request())
+    const stored = db.prepare('SELECT content_json FROM topic_packs WHERE id = ?').pluck().get(id) as string
+    const set = db.prepare('UPDATE topic_packs SET content_json = ?, title = ? WHERE id = ?')
+    const picture = '![x](https://example.com/a.png)'
+    const changed = JSON.parse(stored)
+    changed.explain[0].terms[0].meaning = picture
+    set.run(JSON.stringify(changed), 'Fine', id)
+    expect(() => topics.get(db, id)).toThrow(/damaged/)
+    set.run(stored, picture, id)
+    expect(() => topics.get(db, id)).toThrow(/damaged/)
+    set.run(stored, 'Fine', id)
+    expect(topics.get(db, id).title).toBe('Fine')
+  })
+
+  it('claims only a new pack on the topic asked for, however row ids are reused', () => {
+    const row = (id: number, topic: string, createdAt: string) => ({ id, topic, createdAt })
+    const known = new Set([packKey(row(1, 'Old', 'a')), packKey(row(2, 'Deleted since', 'b'))])
+    expect(findNewPack([row(1, 'Old', 'a'), row(3, 'Another topic', 'c')], known, 'Epsilon NFAs')).toBeUndefined()
+    expect(findNewPack([row(3, 'Another topic', 'c'), row(2, 'Epsilon NFAs', 'd')], known, '  Epsilon \n NFAs ')).toMatchObject({ createdAt: 'd' })
   })
 
   it('finds the pack a run added, preferring the one for its topic', async () => {

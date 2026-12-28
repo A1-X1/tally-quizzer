@@ -10,9 +10,9 @@ import { SERVER_NAME } from './mcp/launch'
  * through Tally's own MCP server. Claude Code uses the student's own Claude sign-in.
  */
 
-/** The only tools Claude Code may use while marking: Tally's two marking tools. */
 /** Topic packs: read the chosen materials, get the brief, save the finished slideshow. */
 export const TOPIC_TOOLS = ['read_material', 'topic_pack_brief', 'save_topic_pack'].map((t) => `mcp__${SERVER_NAME}__${t}`)
+
 /** Study packs: read the brief of wrong answers, save the finished pack. */
 export const PACK_TOOLS = [`mcp__${SERVER_NAME}__study_pack_brief`, `mcp__${SERVER_NAME}__save_study_pack`]
 /** Explaining a mistake: read the question and answer, save the explanation. */
@@ -25,6 +25,7 @@ export const PASSAGE_QUIZ_TOOLS = [`mcp__${SERVER_NAME}__passage_quiz_guide`, `m
 /** A whole quiz: read the chosen materials and the quiz guide, save the draft. */
 export const MAKE_QUIZ_TOOLS = ['read_material', 'get_quiz_csv_guide', 'create_quiz_from_csv'].map((t) => `mcp__${SERVER_NAME}__${t}`)
 
+/** The only tools Claude Code may use while marking: Tally's two marking tools. */
 export const MARKING_TOOLS = [`mcp__${SERVER_NAME}__unmarked_answers`, `mcp__${SERVER_NAME}__save_marking`]
 
 const exeNames = (platform: NodeJS.Platform): string[] => (platform === 'win32' ? ['claude.exe', 'claude.cmd'] : ['claude'])
