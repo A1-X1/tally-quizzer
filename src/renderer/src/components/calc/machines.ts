@@ -1,5 +1,6 @@
 // The calculator behind each model. The machine here is a small stand-in (four operations and
 // one screen of each kind behind MENU) until the real ones replace it in `machineFor`.
+import { alevelMachine, gcseMachine } from '../../../../shared/calc/scientific'
 import { CURSOR_CLASS, type CalcModel, type KeyDef, type Machine, type Screen } from '../../../../shared/calc/types'
 
 interface Demo {
@@ -149,7 +150,10 @@ function demo(model: CalcModel): Machine<Demo> {
   }
 }
 
-const machines: Partial<Record<CalcModel, Machine<unknown>>> = {}
+const machines: Partial<Record<CalcModel, Machine<unknown>>> = {
+  gcse: gcseMachine as Machine<unknown>,
+  alevel: alevelMachine as Machine<unknown>
+}
 
 export function machineFor(model: CalcModel): Machine<unknown> {
   return (machines[model] ??= demo(model))

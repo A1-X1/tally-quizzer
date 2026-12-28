@@ -80,6 +80,9 @@ test('the calculator is chosen on the setup page, floats over the quiz and keeps
   await page.keyboard.press('Enter')
   await expect(spoken).toHaveText('5')
   for (const key of ['b', 'f', '?', 'ArrowRight']) await page.keyboard.press(key)
+  // The arrow has reopened the working, as it does on a real one.
+  await page.keyboard.press('Enter')
+  await expect(spoken).toHaveText('5')
   await expect(number).toHaveText('Question 1 of 2')
   for (const l of 'ABCD') await expect(page.getByTestId(`option-${l}`)).toHaveAttribute('aria-checked', 'false')
   await expect(page.getByRole('button', { name: 'Flag to review' })).toHaveAttribute('aria-pressed', 'false')

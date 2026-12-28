@@ -21,8 +21,10 @@ export function Display({ screen }: { screen: Screen }) {
     const pad = 8 * zoom
     if (t.right > b.right - pad) box.scrollLeft += (t.right - b.right + pad) / zoom
     else if (t.left < b.left + pad) box.scrollLeft -= (b.left + pad - t.left) / zoom
+    // A table's column names stay at the top, over whatever scrolls under them.
+    const head = box.querySelector('thead')?.getBoundingClientRect().height ?? 0
     if (t.bottom > b.bottom) box.scrollTop += (t.bottom - b.bottom) / zoom
-    else if (t.top < b.top) box.scrollTop -= (b.top - t.top) / zoom
+    else if (t.top < b.top + head) box.scrollTop -= (b.top + head - t.top) / zoom
   })
 
   return (

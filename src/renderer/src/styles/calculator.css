@@ -408,6 +408,9 @@
 }
 
 .calc-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--lcd);
   text-align: center;
 }
 
@@ -439,7 +442,7 @@
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 2px 4px;
+  padding: 4px 4px;
   border-radius: 3px;
   font-size: 16px;
 }
