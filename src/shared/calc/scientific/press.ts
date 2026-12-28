@@ -85,13 +85,13 @@ function toStart(edit: Edit): Edit {
 
 function typeIntoLine(s: State, typed: Typed, p: Press): State {
   const { line } = s
-  if (!line.value) return { ...s, line: { ...line, edit: typed(line.edit), error: null, note: null } }
+  if (!line.value) return { ...s, undo: line.edit, line: { ...line, edit: typed(line.edit), error: null, note: null } }
   let start = emptyEdit()
   if (continues(p.key, p.shift, p.alpha)) {
     const kind = line.value.kind
     start = insert(start, kind === 'matrix' ? 'MatAns' : kind === 'vector' ? 'VctAns' : 'Ans')
   }
-  return { ...s, recall: null, line: newLine(typed(start)) }
+  return { ...s, undo: start, recall: null, line: newLine(typed(start)) }
 }
 
 const BASE_KEYS: Record<string, Base> = { square: 'dec', power: 'hex', log: 'bin', ln: 'oct' }
@@ -328,7 +328,9 @@ function inLine(s: State, p: Press): State {
     const all = done.line.value ? forms(done.line.value, formatSettings(done)) : []
     return withLine(done, { show: { as: 'form', index: Math.max(0, all.findIndex((f) => f.id === 'decimal')) } })
   }
-  if (key === 'ac') return { ...s, recall: null, line: newLine() }
+  if (key === 'ac') return { ...s, undo: line.edit, recall: null, line: newLine() }
+  // Undoing again puts the change back.
+  if (key === 'del' && alpha && p.model === 'gcse') return s.undo ? { ...s, undo: line.edit, recall: null, line: newLine(s.undo) } : s
   if (key === 'optn') return { ...s, menu: { id: 'options', at: 0 } }
   if (isArrow(key)) {
     if (line.value || line.error) {
@@ -342,7 +344,7 @@ function inLine(s: State, p: Press): State {
   if (key === 'del') {
     if (shift) return { ...s, overwrite: !s.overwrite }
     if (line.value || line.error) return { ...s, recall: null, line: newLine(editOf(line.edit.root)) }
-    return withLine(s, { edit: del(line.edit) })
+    return { ...withLine(s, { edit: del(line.edit) }), undo: line.edit }
   }
   if (key === 'sd' && !alpha) return toggleForm(s, shift)
   if (key === 'sto' && !alpha) return shift ? { ...s, menu: { id: 'recall', at: 0 } } : { ...s, storing: true }

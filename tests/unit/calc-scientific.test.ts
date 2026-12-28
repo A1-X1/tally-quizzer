@@ -157,7 +157,22 @@ describe('gcse only', () => {
     expect(items(screen(g, 'menu'))).toEqual(['1:Calculate', '2:Statistics', '3:Table', '4:Ratio'])
   })
   it('takes recurring decimals', () => {
-    expect(result(g, '0. alpha sqrt 3 right =')).toBe('\\frac{1}{3}')
+    expect(result(g, '0. shift square 3 right =')).toBe('\\frac{1}{3}')
+  })
+  it('has a cube key', () => {
+    expect(result(g, '2 cube =')).toBe('8')
+    expect(result(g, '3= cube =')).toBe('27')
+  })
+  it('undoes the last edit, and again puts it back', () => {
+    expect(result(g, '12 del alpha del =')).toBe('12')
+    expect(result(g, '1+2 alpha del =')).toBe('Syntax ERROR')
+    expect(result(g, '12 ac alpha del =')).toBe('12')
+    expect(result(g, '12 del alpha del alpha del =')).toBe('1')
+  })
+  it('has hyperbolics under OPTN 1 and angle units under OPTN 2', () => {
+    expect(result(g, 'optn 1 1 0 ) =')).toBe('0')
+    expect(items(screen(g, 'optn 2')).map((i) => i.split(':')[1]![0])).toEqual(['°', 'r', 'g'])
+    expect(result(g, 'shift exp optn 2 2 =')).toBe('180')
   })
   it('has GCD and LCM', () => {
     expect(result(g, 'alpha times 12 shift close 18 ) =')).toBe('6')

@@ -27,11 +27,41 @@ export function Display({ screen }: { screen: Screen }) {
     else if (t.top < b.top + head) box.scrollTop -= (b.top + head - t.top) / zoom
   })
 
+  // A list or table shows whole rows, with a mark when there are more above or below.
+  useLayoutEffect(() => {
+    const rows = [...(ref.current?.querySelectorAll<HTMLElement>('[data-scroll] > .calc-title, [data-scroll] li, [data-scroll] tbody tr') ?? [])]
+    const box = rows[0]?.closest<HTMLElement>('[data-scroll]')
+    let above = false
+    let below = false
+    if (box) {
+      for (const row of rows) row.style.visibility = ''
+      const zoom = box.getBoundingClientRect().width / box.offsetWidth || 1
+      const head = box.querySelector('thead')?.getBoundingClientRect().height ?? 0
+      const edge = (): number => box.getBoundingClientRect().top + head
+      if (box.scrollTop > 0) {
+        const next = rows.map((row) => row.getBoundingClientRect().top - edge()).find((gap) => gap >= -0.5)
+        if (next !== undefined) box.scrollTop += next / zoom
+      }
+      const bottom = box.getBoundingClientRect().bottom
+      for (const row of rows) {
+        const r = row.getBoundingClientRect()
+        const cutAbove = r.top < edge() - 1
+        const cutBelow = r.bottom > bottom + 1
+        if (cutAbove || cutBelow) row.style.visibility = 'hidden'
+        above ||= cutAbove
+        below ||= cutBelow
+      }
+    }
+    const mark = ref.current?.querySelector<HTMLElement>('.calc-more')
+    if (mark) mark.textContent = `${above ? '▲' : ''}${below ? '▼' : ''}`
+  })
+
   return (
     <div className="calc-screen" data-kind={screen.kind} data-testid="calc-screen" ref={ref}>
       {screen.kind === 'off' ? null : (
         <>
           <div className="calc-indicators">
+            <span className="calc-more" aria-hidden="true" />
             {screen.indicators.map((i) => (
               <span key={i} className={i === 'S' ? 'is-shift' : i === 'A' ? 'is-alpha' : undefined}>
                 {i}

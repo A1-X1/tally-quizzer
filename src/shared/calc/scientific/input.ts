@@ -32,7 +32,7 @@ function lookup(s: State, key: string, shift: boolean, alpha: boolean): Typed | 
   if (alpha) {
     if (key in LETTERS) return tokens(LETTERS[key]!)
     const table: Record<string, Typed> = {
-      calc: tokens('='), eng: tokens('i'), sqrt: recurring, exp: tokens('e'), point: tokens('RanInt#('),
+      calc: tokens('='), eng: tokens('i'), exp: tokens('e'), point: tokens('RanInt#('),
       times: tokens('GCD('), divide: tokens('LCM('), plus: tokens('Int('), minus: tokens('Intg(')
     }
     return table[key] ?? null
@@ -49,7 +49,7 @@ function lookup(s: State, key: string, shift: boolean, alpha: boolean): Typed | 
   }
   if (/^[0-9]$/.test(key)) return tokens(key)
   const table: Record<string, Typed> = {
-    point: tokens('.'), plus: tokens('+'), minus: tokens('-'), times: tokens('×'), divide: tokens('÷'),
+    cube: tokens('³'), point: tokens('.'), plus: tokens('+'), minus: tokens('-'), times: tokens('×'), divide: tokens('÷'),
     exp: tokens('×10^'), ans: tokens('Ans'), neg: tokens('neg'), open: tokens('('), close: tokens(')'), dms: tokens('dms'),
     frac: template('frac'), sqrt: template('sqrt'), square: tokens('²'), power: template('pow'),
     logb: template('logb'), ln: tokens('ln('), inverse: tokens('⁻¹'), sin: tokens('sin('), cos: tokens('cos('), tan: tokens('tan('),
@@ -71,6 +71,7 @@ export function typedBy(s: State, model: 'gcse' | 'alevel', key: string, shift: 
   // The GCSE log key is base ten; the A Level one takes any base.
   const typed = key === 'log' && !shift && !alpha
     ? model === 'gcse' ? tokens('log(') : template('logb')
+    : key === 'square' && shift && model === 'gcse' ? recurring
     : lookup(s, key, shift, alpha)
   return typed && s.overwrite ? overwriting(typed) : typed
 }
@@ -79,5 +80,5 @@ export function typedBy(s: State, model: 'gcse' | 'alevel', key: string, shift: 
 export function continues(key: string, shift: boolean, alpha: boolean): boolean {
   if (alpha) return key === 'times' || key === 'divide'
   if (shift) return ['square', 'power', 'inverse', 'times', 'divide', 'ans'].includes(key)
-  return ['plus', 'minus', 'times', 'divide', 'exp', 'frac', 'square', 'power', 'inverse'].includes(key)
+  return ['plus', 'minus', 'times', 'divide', 'exp', 'frac', 'cube', 'square', 'power', 'inverse'].includes(key)
 }

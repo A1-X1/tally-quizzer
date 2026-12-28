@@ -260,6 +260,10 @@
   font-weight: 650;
 }
 
+.calc-more {
+  margin-right: auto;
+}
+
 .calc-case-graphic .calc-indicators {
   height: 17px;
   padding-top: 2px;

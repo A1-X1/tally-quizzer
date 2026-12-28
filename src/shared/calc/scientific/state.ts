@@ -81,6 +81,8 @@ export interface State {
   storing: boolean
   /** Typing replaces what is after the cursor (SHIFT DEL). */
   overwrite: boolean
+  /** The working before the last change to it, for ALPHA DEL. */
+  undo: Edit | null
   mode: ModeId
   settings: Settings
   base: Base
@@ -101,7 +103,7 @@ export interface State {
 
 export function initialState(): State {
   return {
-    on: true, shift: false, alpha: false, storing: false, overwrite: false,
+    on: true, shift: false, alpha: false, storing: false, overwrite: false, undo: null,
     mode: 'calc', settings: DEFAULT_SETTINGS, base: 'dec',
     vars: {}, ans: null, matrices: {}, vectors: {},
     line: newLine(), history: [], recall: null, menu: null, view: { v: 'line' },

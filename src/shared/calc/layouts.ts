@@ -52,10 +52,10 @@ const memory = (engShift: string, engAlpha?: string): KeyDef[] => line(4, 1, [
 
 const digit = (d: string, shift?: string): Spec => [d, d, 'number', { keys: [d], shift }]
 
-const numbers = (seven?: string, eight?: string, four?: string, five?: string): KeyDef[] => [
+const numbers = (undo?: string, seven?: string, eight?: string, four?: string, five?: string): KeyDef[] => [
   ...line(5, 1.2, [
     digit('7', seven), digit('8', eight), digit('9', 'RESET'),
-    ['del', 'DEL', 'delete', { name: 'delete', keys: ['Backspace'], shift: 'INS' }],
+    ['del', 'DEL', 'delete', { name: 'delete', keys: ['Backspace'], shift: 'INS', alpha: undo }],
     ['ac', 'AC', 'delete', { name: 'all clear', keys: ['Delete'], shift: 'OFF' }]
   ]),
   ...line(6, 1.2, [
@@ -80,19 +80,21 @@ const numbers = (seven?: string, eight?: string, four?: string, five?: string): 
 export const gcseLayout: KeyDef[] = [
   ...top,
   key(1, 0, ['optn', 'OPTN', 'function', { name: 'options' }]),
+  key(1, 1, ['cube', 'x^3', 'function', { tex: true, name: 'cubed' }]),
   key(1, 4, ['logb', logBase, 'function', { tex: true, name: 'log to a base' }]),
   key(1, 5, variable),
   ...line(2, 1, [
     fraction,
-    ['sqrt', '\\sqrt{\\square}', 'function', { tex: true, name: 'square root', alpha: 'recur', ...tex('\\sqrt[3]{\\square}') }],
-    squared,
+    ['sqrt', '\\sqrt{\\square}', 'function', { tex: true, name: 'square root', ...tex('\\sqrt[3]{\\square}') }],
+    // SHIFT on this one types a recurring decimal; there is a key of its own for cubes.
+    ['square', 'x^2', 'function', { tex: true, name: 'squared', shift: 'recur' }],
     power,
     ['log', '\\log', 'function', { tex: true, name: 'log', ...tex('10^{\\square}') }],
     ln
   ]),
   ...trig({}),
   ...memory('←'),
-  ...numbers()
+  ...numbers('UNDO')
 ]
 
 export const alevelLayout: KeyDef[] = [
@@ -111,5 +113,5 @@ export const alevelLayout: KeyDef[] = [
   ]),
   ...trig({ shift: 'log' }),
   ...memory('∠ ←', 'i'),
-  ...numbers('CONST', 'CONV', 'MATRIX', 'VECTOR')
+  ...numbers(undefined, 'CONST', 'CONV', 'MATRIX', 'VECTOR')
 ]
