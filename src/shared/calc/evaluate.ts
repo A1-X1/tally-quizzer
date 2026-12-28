@@ -67,7 +67,7 @@ type Ast =
 const MAX_NESTING = 24
 const VARIABLE = /^[A-FMxy]$/
 const DIGIT = /^[0-9.]$/
-const NAMES = /^([A-FMxy]|π|e|i|Ans|Ran#|(Mat|Vct)(A|B|C|D|Ans))$/
+const NAMES = /^([A-FMxy]|π|e|i|Ans|Ran#|(Mat|Vct)(A|B|C|D|E|F|Ans))$/
 const POSTFIX = new Set(['!', '%', '²', '³', '⁻¹', '°', 'ʳ', 'ᵍ'])
 const ARITY: Record<string, [number, number]> = {
   log: [1, 2], Pol: [2, 2], Rec: [2, 2], 'RanInt#': [2, 2], GCD: [2, 2], LCM: [2, 2], Angle: [2, 2]

@@ -71,7 +71,7 @@ function Body({ screen }: { screen: Exclude<Screen, { kind: 'off' }> }) {
       )
     case 'menu':
       return (
-        <div className="calc-body" data-scroll>
+        <div className="calc-body" data-scroll data-menu={screen.title ?? undefined}>
           {screen.title ? <div className="calc-title">{screen.title}</div> : null}
           <ul className="calc-menu" style={{ gridTemplateColumns: `repeat(${screen.columns}, minmax(0, 1fr))` }}>
             {screen.items.map((item) => (

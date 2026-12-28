@@ -58,7 +58,7 @@ const SYMBOL_TEX: Record<string, string> = {
   '²': '{}^{2}', '³': '{}^{3}', '⁻¹': '{}^{-1}',
   nPr: '\\,\\mathbf{P}\\,', nCr: '\\,\\mathbf{C}\\,', '∠': '\\angle ', '·': '\\cdot ', '×10^': '{\\times}_{10}',
   and: '\\,\\text{and}\\,', or: '\\,\\text{or}\\,', xor: '\\,\\text{xor}\\,', xnor: '\\,\\text{xnor}\\,',
-  ...Object.fromEntries(['A', 'B', 'C', 'D', 'Ans'].flatMap((n) => [
+  ...Object.fromEntries(['A', 'B', 'C', 'D', 'E', 'F', 'Ans'].flatMap((n) => [
     [`Mat${n}`, `\\text{Mat${n}}`], [`Vct${n}`, `\\text{Vct${n}}`]
   ]))
 }
