@@ -15,6 +15,8 @@ export type Route =
   | { name: 'view'; target: ViewerTarget; page: number | null; find: string | null }
   /** A study pack laid out for printing to PDF; opened only by a hidden window. */
   | { name: 'print'; id: number; part: PackPart }
+  /** A topic pack's slides laid out for printing; opened only by a hidden window. */
+  | { name: 'printTopic'; id: number }
   /** Between and after the rounds of a cram session, by any of its attempts. */
   | { name: 'cram'; attemptId: number }
   | { name: 'upload'; moduleId: number | null; materialIds?: number[]; quizId?: number | null; extend?: boolean }
@@ -48,13 +50,16 @@ export function parseHash(hash: string): Route {
     case 'view': {
       const id = num(parts[2])
       if (!id) return { name: 'dashboard' }
-      const target: ViewerTarget = parts[1] === 'pack' ? { kind: 'pack', id, part: q.get('part') === 'slides' ? 'slides' : 'report' } : { kind: 'material', id }
+      const target: ViewerTarget =
+        parts[1] === 'pack' ? { kind: 'pack', id, part: q.get('part') === 'slides' ? 'slides' : 'report' } : { kind: parts[1] === 'topic' ? 'topic' : 'material', id }
       return { name: 'view', target, page: num(q.get('page')), find: q.get('find') }
     }
     case 'cram':
       return num(parts[1]) ? { name: 'cram', attemptId: num(parts[1]) as number } : { name: 'dashboard' }
     case 'print':
       return num(parts[1]) ? { name: 'print', id: num(parts[1]) as number, part: parts[2] === 'slides' ? 'slides' : 'report' } : { name: 'dashboard' }
+    case 'print-topic':
+      return num(parts[1]) ? { name: 'printTopic', id: num(parts[1]) as number } : { name: 'dashboard' }
     case 'upload':
       return {
         name: 'upload',
@@ -108,6 +113,8 @@ export function href(r: Route): string {
       return `#/cram/${r.attemptId}`
     case 'print':
       return `#/print/${r.id}/${r.part}`
+    case 'printTopic':
+      return `#/print-topic/${r.id}`
     case 'upload': {
       const q = new URLSearchParams()
       if (r.moduleId) q.set('module', String(r.moduleId))

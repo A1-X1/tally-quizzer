@@ -446,7 +446,7 @@ export function HelpPage({ section }: { section: string | null }) {
                 <strong>Exam date</strong> on a module page shows the days left, how many questions aren’t secure yet, and about how long one pass takes at your pace, once you’ve answered 5. Coming exams are on the dashboard. A date never locks or schedules anything.
               </li>
               <li>
-                <strong>Search</strong> with Ctrl+K (Cmd+K on a Mac) finds modules, quizzes, questions, words inside materials, study packs, notes and pages. It never shows answers or hints, and is off while you take a quiz.
+                <strong>Search</strong> with Ctrl+K (Cmd+K on a Mac) finds modules, quizzes, questions, words inside materials, study and topic packs, notes and pages. It never shows answers or hints, and is off while you take a quiz.
               </li>
             </ul>
           </section>
@@ -491,6 +491,11 @@ export function HelpPage({ section }: { section: string | null }) {
                 <strong>Make a study pack</strong>, beside the quizzes on a module page: tick the quizzes to cover, or all of them, and Claude writes a report on your
                 mistakes and a slide per concept, as PDFs that open in Tally. New practice questions wait in the module’s Drafts. A result has the same
                 button for that attempt.
+              </li>
+              <li>
+                <strong>Create topic explanation</strong>, under Topic packs on a module page: name a topic, tick the study materials to base it on if you like, and
+                Claude writes slides that explain it, work through examples and then set you questions, each with its solution on the next slide. It opens in
+                Tally, where you can present it or save it as a PDF. The same button sits beside Explain with Claude when you go over a finished quiz.
               </li>
               <li>
                 <strong>Explain with Claude</strong>, under an answer that lost marks, says why it was wrong and how to spot it next time. Written answers

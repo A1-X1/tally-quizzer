@@ -225,7 +225,7 @@ function Palette({ onClose }: { onClose: () => void }) {
           </span>
         ) : null}
       </span>
-      {shownTyped ? <span className="search-kind">{KINDS[h.kind].label}</span> : null}
+      {shownTyped ? <span className="search-kind">{h.href.startsWith('#/view/topic/') ? 'Topic pack' : KINDS[h.kind].label}</span> : null}
     </div>
   )
 
