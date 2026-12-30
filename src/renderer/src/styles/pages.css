@@ -721,7 +721,19 @@
   font-size: 14.5px;
 }
 
+.qpreview-text {
+  min-width: 0;
+}
+
+.qpreview-options .opt-feedback {
+  margin-top: 2px;
+  padding-top: 0;
+  border-top: 0;
+  font-size: 13.5px;
+}
+
 .qpreview-options .opt-key {
+  flex: none;
   width: 24px;
   height: 24px;
   font-size: 12px;

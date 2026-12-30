@@ -2,6 +2,14 @@
 
 Each version's section becomes its release notes, which Tally shows under **What's new** when it offers the update.
 
+## 1.12.0
+
+**Negative marking.** Turn it on in **Make with Claude**, and every multiple-choice question is “select all that apply”, worth 10 marks. Right options share the 10, a wrong one is −5, and a tempting trap is −10. A question never scores below 0. The marks stay hidden until you answer; then every option shows its mark, and every wrong one says why it’s wrong.
+
+**Reuse your own questions.** Slide **Reuse questions from this module** to choose how much of a new quiz comes from the module's quizzes. Claude picks the best fit, starting with ones you got wrong, and they keep their history.
+
+**Drafts with negative marking hide their answers** when you look them over, until you press **Show answers**.
+
 ## 1.11.1
 
 Fixed: a study pack covering many mistakes, with practice questions ticked, could stop with “Claude finished without saving a study pack”. Tally sent Claude more than it could be shown at once. It now sends it in smaller pages.

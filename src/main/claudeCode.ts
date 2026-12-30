@@ -23,7 +23,7 @@ export const ASK_TOOLS = [`mcp__${SERVER_NAME}__get_passage`, `mcp__${SERVER_NAM
 export const PASSAGE_QUIZ_TOOLS = [`mcp__${SERVER_NAME}__passage_quiz_guide`, `mcp__${SERVER_NAME}__save_passage_quiz`]
 
 /** A whole quiz: read the chosen materials and the quiz guide, save the draft. */
-export const MAKE_QUIZ_TOOLS = ['read_material', 'get_quiz_csv_guide', 'create_quiz_from_csv'].map((t) => `mcp__${SERVER_NAME}__${t}`)
+export const MAKE_QUIZ_TOOLS = ['read_material', 'get_quiz_csv_guide', 'reusable_questions', 'create_quiz_from_csv'].map((t) => `mcp__${SERVER_NAME}__${t}`)
 
 /** The only tools Claude Code may use while marking: Tally's two marking tools. */
 export const MARKING_TOOLS = [`mcp__${SERVER_NAME}__unmarked_answers`, `mcp__${SERVER_NAME}__save_marking`]

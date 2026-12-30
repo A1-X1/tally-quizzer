@@ -531,7 +531,7 @@ export function HelpPage({ section }: { section: string | null }) {
                   Connect Claude Desktop or Claude Code once in <a href={href({ name: 'settings' })}>Settings → Claude</a>. It
                   uses your Claude plan, with no key. Press <strong>Make with Claude</strong> on a module’s page, choose the
                   number of questions, the materials and anything specific, and the quiz arrives in the module as a draft for you
-                  to review. You can also ask Claude itself. It can draw diagrams for questions and use every question
+                  to review. In the same form you can reuse a share of the module’s own questions, and turn on negative marking. You can also ask Claude itself. It can draw diagrams for questions and use every question
                   type. On a result, <strong>Mark with Claude</strong> marks written
                   answers against their mark schemes. Claude can also find your weak topics and go through questions you
                   missed.

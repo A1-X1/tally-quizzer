@@ -148,7 +148,8 @@ function PreviewHint({ text }: { text: string }) {
   ) : null
 }
 
-export function QuestionPreview({ q }: { q: ParsedQuestion }) {
+/** A question before it is taken. With hideAnswers, only what the student will see. */
+export function QuestionPreview({ q, hideAnswers = false }: { q: ParsedQuestion; hideAnswers?: boolean }) {
   return (
     <article className="qpreview">
       <header className="qpreview-head">
@@ -170,7 +171,7 @@ export function QuestionPreview({ q }: { q: ParsedQuestion }) {
       <div className="qpreview-prompt">
         <RichText text={q.prompt} large />
       </div>
-      {q.type === 'short' ? (
+      {q.type === 'short' && !hideAnswers ? (
         <p className="qpreview-model">
           <span className="mini-h">{(q.answers ?? []).length === 1 ? 'Accepted answer' : 'Accepted answers'}</span>{' '}
           {(q.answers ?? []).map((a) => describeAnswer(a, q.answerRules ?? null)).join(' · ')}
@@ -180,12 +181,18 @@ export function QuestionPreview({ q }: { q: ParsedQuestion }) {
         <ol className="qpreview-items">
           {(q.items ?? []).map((item, i) => (
             <li key={i}>
-              <RichText text={item} /> <span className="faint">→</span> <strong>{q.matches?.[i]}</strong>
+              <RichText text={item} />
+              {hideAnswers ? null : (
+                <>
+                  {' '}
+                  <span className="faint">→</span> <strong>{q.matches?.[i]}</strong>
+                </>
+              )}
             </li>
           ))}
         </ol>
       ) : null}
-      {q.type === 'written' ? (
+      {q.type === 'written' && !hideAnswers ? (
         <div className="qpreview-written">
           <MarkSchemeList points={q.markScheme ?? []} />
           {q.modelAnswer ? (
@@ -198,22 +205,24 @@ export function QuestionPreview({ q }: { q: ParsedQuestion }) {
       ) : null}
       <ul className="qpreview-options">
         {q.options.map((o) => (
-          <li key={o.label} className={o.isCorrect ? 'is-correct' : ''}>
+          <li key={o.label} className={o.isCorrect && !hideAnswers ? 'is-correct' : ''}>
             <span className={`opt-key opt-key-${q.type}`}>{o.label}</span>
-            <RichText text={o.text} large />
-            {o.marks !== null && o.marks !== undefined ? <OptionMarks marks={o.marks} ticked /> : null}
+            <span className="qpreview-text">
+              <RichText text={o.text} large />
+              {o.feedback && !hideAnswers ? (
+                <span className="opt-feedback">
+                  <RichText text={o.feedback} />
+                </span>
+              ) : null}
+            </span>
+            {o.marks !== null && o.marks !== undefined && !hideAnswers ? <OptionMarks marks={o.marks} ticked /> : null}
             {o.pinned ? <span className="tag faint" title="Stays in place when options are shuffled">Pinned</span> : null}
-            {o.feedback ? (
-              <span className="opt-feedback">
-                <RichText text={o.feedback} />
-              </span>
-            ) : null}
-            {o.isCorrect ? <span className="sr-only">(correct)</span> : null}
+            {o.isCorrect && !hideAnswers ? <span className="sr-only">(correct)</span> : null}
           </li>
         ))}
       </ul>
       {q.hint ? <PreviewHint text={q.hint} /> : null}
-      {q.explanation ? (
+      {q.explanation && !hideAnswers ? (
         <div className="qpreview-expl">
           <RichText text={q.explanation} />
         </div>

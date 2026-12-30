@@ -1492,6 +1492,10 @@ export interface MakeQuizRequest {
   /** Anything else the student asked for. */
   instructions: string
   materialIds: number[]
+  /** Multiple choice as "select all that apply", where wrong ticks lose marks. */
+  negativeMarking: boolean
+  /** Out of 100: how many of the questions to take from the module's own quizzes. */
+  reusePercent: number
 }
 
 /** Passages to write questions from. */

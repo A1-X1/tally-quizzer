@@ -40,6 +40,79 @@
   line-height: 20px;
 }
 
+/* Reusing questions, and negative marking */
+.quiz-extras {
+  display: grid;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+}
+
+.quiz-extra {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 16px;
+}
+
+.quiz-extra + .quiz-extra {
+  border-top: 1px solid var(--rule);
+}
+
+.quiz-extra .field-hint {
+  margin: 0;
+}
+
+.quiz-extra .field-hint strong {
+  color: var(--ink);
+}
+
+.quiz-extra-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.quiz-extra-value {
+  font-weight: 650;
+}
+
+.quiz-extra input[type='range'] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+.negative-rules {
+  display: grid;
+  gap: 12px;
+  margin: 6px 0 0 50px;
+}
+
+.negative-rules dl {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.negative-rules dl > div {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  align-items: baseline;
+}
+
+.negative-rules dd {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+/* A draft whose answers wait to be asked for */
+.draft-sample-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
 /* The form is tall, so while Claude works the way out stays on the same line. */
 .dialog:has(.make-quiz) .page-quiz-foot:has(> .claude-marking) {
   flex-direction: row-reverse;

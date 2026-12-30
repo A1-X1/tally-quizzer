@@ -22,7 +22,7 @@ async function setup() {
   const add = async (m: number, label: string): Promise<number> => (await addMaterial(db, dataDir, m, `${label}.md`, new TextEncoder().encode(`[Page 1]\nNotes on ${label}: water moves from high to low water potential across a membrane.`), label)).id
   const lecture = await add(moduleId, 'Lecture 3')
   const foreign = await add(other, 'Waves')
-  const req = (r: Partial<MakeQuizRequest> = {}): MakeQuizRequest => ({ moduleId, count: 12, format: 'mixed', difficulty: 'hard', topic: 'Osmosis', instructions: 'Two calculations.', materialIds: [lecture], ...r })
+  const req = (r: Partial<MakeQuizRequest> = {}): MakeQuizRequest => ({ moduleId, count: 12, format: 'mixed', difficulty: 'hard', topic: 'Osmosis', instructions: 'Two calculations.', materialIds: [lecture], negativeMarking: false, reusePercent: 0, ...r })
   return { db, dataDir, moduleId, other, lecture, foreign, req }
 }
 
@@ -31,7 +31,7 @@ describe('a quiz made from the form', () => {
     const { db, moduleId, lecture, req } = await setup()
     const p = planMakeQuiz(db, req())
     for (const s of ['12 questions', `module ${moduleId}`, `material_id ${lecture}`, 'Lecture 3', 'Osmosis', 'Two calculations.', 'hard', 'get_quiz_csv_guide', 'create_quiz_from_csv', 'Markdown table', 'SVG']) expect(p).toContain(s)
-    expect(MAKE_QUIZ_TOOLS.map((t) => t.replace('mcp__tally__', '')).sort()).toEqual(['create_quiz_from_csv', 'get_quiz_csv_guide', 'read_material'])
+    expect(MAKE_QUIZ_TOOLS.map((t) => t.replace('mcp__tally__', '')).sort()).toEqual(['create_quiz_from_csv', 'get_quiz_csv_guide', 'read_material', 'reusable_questions'])
   })
 
   it('without materials it does not ask Claude to read any', async () => {

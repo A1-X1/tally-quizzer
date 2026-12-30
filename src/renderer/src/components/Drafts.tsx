@@ -4,6 +4,7 @@ import { api, errorMessage } from '../api'
 import { fmtRelativeInline, plural } from '../lib/format'
 import { Icon } from './Icon'
 import { QuestionPreview } from './QuestionView'
+import '../styles/make-quiz.css'
 import { QuizAssetsProvider } from './RichText'
 import { Dialog, ErrorNote, useToast } from './ui'
 import '../styles/drafts.css'
@@ -128,10 +129,12 @@ function DraftReviewDialog({ id, onClose, onDone }: { id: number | null; onClose
   const [title, setTitle] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [shown, setShown] = useState(false)
   const toast = useToast()
   useEffect(() => {
     setData(null)
     setError(null)
+    setShown(false)
     if (id === null) return
     api('drafts:preview', { id })
       .then((d) => {
@@ -156,6 +159,8 @@ function DraftReviewDialog({ id, onClose, onDone }: { id: number | null; onClose
 
   const d = data?.draft
   const p = data?.preview
+  // With marks for each option, those stay hidden until the question is answered, or asked for here.
+  const secret = p?.sample.some((q) => q.options.some((o) => typeof o.marks === 'number')) ?? false
   return (
     <Dialog
       open={id !== null}
@@ -208,11 +213,19 @@ function DraftReviewDialog({ id, onClose, onDone }: { id: number | null; onClose
             {d.note ? ` Claude’s note: ${d.note}` : ''}
           </p>
           {!p.ok ? <ErrorNote>This draft no longer passes Tally’s checks, so it can’t be added. Discard it and make it again.</ErrorNote> : null}
-          <h3 className="settings-sub">A few of the questions</h3>
+          <div className="draft-sample-head">
+            <h3 className="settings-sub">A few of the questions</h3>
+            {secret ? (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShown(!shown)}>
+                {shown ? 'Hide answers' : 'Show answers'}
+              </button>
+            ) : null}
+          </div>
+          {secret && !shown ? <p className="field-hint">The answers and marks are hidden so you can take the quiz first.</p> : null}
           <div className="draft-sample">
             <QuizAssetsProvider assets={p.assets}>
               {p.sample.map((q) => (
-                <QuestionPreview key={q.row} q={q} />
+                <QuestionPreview key={q.row} q={q} hideAnswers={secret && !shown} />
               ))}
             </QuizAssetsProvider>
           </div>

@@ -139,7 +139,7 @@ function closestColumn(name: string): string | null {
   return bestScore <= 3 ? best : null
 }
 
-function normaliseHeader(h: string): string {
+export function normaliseHeader(h: string): string {
   return h.trim().toLowerCase().replace(/\s+/g, '_')
 }
 

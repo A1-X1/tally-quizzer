@@ -9,6 +9,7 @@ import { writePermissions } from '../mcp/permissions'
 import { withInstructions } from '../services/claudeTasks'
 import { madeDraft, planMakeQuiz } from '../services/makeQuiz'
 import { draftUids } from '../services/passageQuiz'
+import { reusableCount } from '../services/reuse'
 import { UserError } from '../services/rows'
 import { handle } from './handle'
 
@@ -20,7 +21,9 @@ const request: z.ZodType<MakeQuizRequest> = z
     difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']),
     topic: z.string().max(2000),
     instructions: z.string().max(2000),
-    materialIds: z.array(z.number().int().positive()).max(MAX_MAKE_MATERIALS)
+    materialIds: z.array(z.number().int().positive()).max(MAX_MAKE_MATERIALS),
+    negativeMarking: z.boolean(),
+    reusePercent: z.number().min(0).max(100)
   })
   .strict()
 
@@ -52,6 +55,7 @@ async function make(req: MakeQuizRequest): Promise<QuizDraftRow> {
 
 export function registerMakeQuizIpc(): void {
   handle('quizzes:make', request, make)
+  handle('quizzes:reusable', z.object({ moduleId: z.number().int().positive(), format: z.enum(['choice', 'mixed', 'written']) }).strict(), (r) => reusableCount(requireDb().db, r.moduleId, r.format))
   handle('quizzes:makePrompt', request, (req) => {
     const { db } = requireDb()
     const prompt = withInstructions(db, 'quiz', planMakeQuiz(db, req))

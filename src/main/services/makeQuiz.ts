@@ -1,9 +1,10 @@
 import type { MakeQuizRequest, QuizDraftRow } from '../../shared/types'
-import { clampMakeCount, makeQuizPrompt } from '../../shared/makeQuizPrompt'
+import { clampMakeCount, makeQuizPrompt, reuseCount } from '../../shared/makeQuizPrompt'
 import type { DB } from '../db/connection'
 import { readPermissions } from '../mcp/permissions'
 import { getDraft, listDrafts, MAX_DRAFTS_PER_MODULE } from './drafts'
 import { getModule } from './modules'
+import { reusableCount } from './reuse'
 import { UserError } from './rows'
 
 /** What to ask Claude for a quiz chosen in the form, or a message saying what is missing. */
@@ -25,15 +26,18 @@ export function planMakeQuiz(db: DB, req: MakeQuizRequest): string {
     if (!m) throw new UserError('One of those study materials is not in this module any more. Close this and open it again.', 'NOT_FOUND')
     return m
   })
+  const count = clampMakeCount(req.count)
   return makeQuizPrompt({
     moduleId: mod.id,
     moduleName: mod.name,
-    count: clampMakeCount(req.count),
+    count,
     format: req.format,
     difficulty: req.difficulty,
     topic,
     instructions: req.instructions.trim(),
-    materials
+    materials,
+    negativeMarking: req.negativeMarking,
+    reuse: req.reusePercent > 0 ? reuseCount(count, req.reusePercent, reusableCount(db, mod.id, req.format)) : 0
   })
 }
 

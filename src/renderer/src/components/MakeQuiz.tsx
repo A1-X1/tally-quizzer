@@ -7,6 +7,7 @@ import { href } from '../lib/router'
 import { ClaudeTask } from './Claude'
 import { DRAFT_SAVED } from './Drafts'
 import { Icon } from './Icon'
+import { QuizExtrasFields, readExtras, saveExtras, type QuizExtras } from './QuizExtras'
 import { Dialog, ErrorNote, Field, Segmented, useLoad, useToast } from './ui'
 import '../styles/page-quiz.css'
 import '../styles/make-quiz.css'
@@ -29,6 +30,8 @@ function useMakeQuiz(moduleId: number): { fields: ReactNode; action: ReactNode; 
   const [count, setCount] = useState(String(DEFAULT_MAKE_COUNT))
   const [format, setFormat] = useState<GenerateFormat>('mixed')
   const [difficulty, setDifficulty] = useState<Difficulty>('mixed')
+  const [extras, setExtras] = useState<QuizExtras>(readExtras)
+  const { data: available } = useLoad(() => api('quizzes:reusable', { moduleId, format }), [moduleId, format])
   const [busy, setBusy] = useState(false)
   const [other, setOther] = useState(running !== null)
   const [draft, setDraft] = useState<QuizDraftRow | null>(null)
@@ -72,7 +75,8 @@ function useMakeQuiz(moduleId: number): { fields: ReactNode; action: ReactNode; 
     difficulty,
     topic: topic.trim(),
     instructions: instructions.trim(),
-    materialIds: [...chosen]
+    materialIds: [...chosen],
+    ...extras
   }
   const working = busy || other
   const all = (materials ?? []).slice(0, MAX_MAKE_MATERIALS).map((m) => m.id)
@@ -205,6 +209,16 @@ function useMakeQuiz(moduleId: number): { fields: ReactNode; action: ReactNode; 
           />
         </div>
       </div>
+      <QuizExtrasFields
+        value={extras}
+        onChange={(v) => {
+          setExtras(v)
+          saveExtras(v)
+        }}
+        count={asked.count}
+        format={format}
+        available={available ?? null}
+      />
       <Field label="Anything specific? (optional)" htmlFor="make-extra">
         <textarea
           id="make-extra"

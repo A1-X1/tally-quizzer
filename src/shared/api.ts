@@ -36,6 +36,7 @@ import type {
   QuizDraftRow,
   AiStatus,
   MaterialRow,
+  GenerateFormat,
   GenerateRequest,
   GenerateResult,
   SourceFile,
@@ -239,6 +240,8 @@ export interface IpcContract {
   /** Have Claude Code write a quiz and save it as a draft. */
   'quizzes:make': [MakeQuizRequest, QuizDraftRow]
   /** The same request as a prompt for Claude Desktop. */
+  /** How many of a module's questions a new quiz could reuse. */
+  'quizzes:reusable': [{ moduleId: number; format: GenerateFormat }, number]
   'quizzes:makePrompt': [MakeQuizRequest, { prompt: string }]
   'mistakes:prompt': [{ attemptId: number; questionId: number; similar: boolean }, { prompt: string }]
   /** A follow-up question about an explanation. Answers with the attempt, the answer in it. */
@@ -418,6 +421,7 @@ export const CHANNELS = [
   'passages:quizPrompt',
   'quizzes:make',
   'quizzes:makePrompt',
+  'quizzes:reusable',
   'mistakes:prompt',
   'mistakes:ask',
   'mistakes:explain',

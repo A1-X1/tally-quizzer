@@ -76,7 +76,7 @@ describe('MCP server protocol', () => {
     const tools = (await call('tools/list')).result?.tools as { name: string; inputSchema: { type: string }; annotations: { readOnlyHint: boolean } }[]
     expect(tools.map((t) => t.name)).toEqual([
       'list_modules', 'list_quizzes', 'get_quiz', 'search', 'get_attempts', 'get_attempt', 'weak_topics',
-      'missed_questions', 'list_materials', 'read_material', 'create_quiz', 'get_quiz_csv_guide', 'create_quiz_from_csv',
+      'missed_questions', 'list_materials', 'read_material', 'create_quiz', 'get_quiz_csv_guide', 'reusable_questions', 'create_quiz_from_csv',
       'add_material', 'create_module',
       'unmarked_answers', 'save_marking',
       'study_pack_brief', 'save_study_pack', 'topic_pack_brief', 'save_topic_pack', 'get_mistake', 'save_mistake_explanation',
